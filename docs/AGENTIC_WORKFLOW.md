@@ -6,10 +6,15 @@ Neon owns the feature from dispatch through the PR to `uat`. Review and test the
 
 ```mermaid
 flowchart TD
-    A["Neon scopes the task and assigns roles"] --> B["Astra implements and runs unit and live E2E tests"]
+    A["Neon scopes the task"] -->|New feature or open-ended design| A1["Neon posts scope, assumptions and acceptance criteria"]
+    A1 -->|User approves brief| B["Astra implements and runs unit and live E2E tests"]
+    A -->|Explicit spec or proceed directly| B
+    A -->|Small-task fast path| B2["Neon edits directly and runs required checks"]
     B --> C["Neon reviews the integrated diff and test evidence"]
+    B2 --> C
     C -->|Changes required| D["Neon fixes tiny issues or assigns rework to Astra"]
-    D -->|Retest| B
+    D -->|Astra rework| B
+    D -->|Fast-path rework| B2
     C -->|Approved| E["Neon commits the verified change"]
     E -->|New PR| F["Neon presents the Status-Column Dashboard"]
     E -->|Existing PR| K["Neon pushes the verified fix"]
@@ -25,16 +30,16 @@ flowchart TD
 
 | Stage | Owner | Exit condition |
 | --- | --- | --- |
-| 1. Dispatch | Neon orchestrator | Each worker has a brief, a worktree and measurable acceptance criteria. |
-| 2. Execute & Test | Astra 6.3 worker | Return the diff, unit and live E2E test evidence and remaining risks to Neon. |
-| 3. Review | Neon orchestrator | Approve the integrated diff and test evidence against the brief and jam rules, or request corrections and retesting. |
-| 4. Commit & Advance | Neon orchestrator | Commit the approved change. For a new PR, present the Status-Column Dashboard and wait for explicit user approval. |
+| 1. Scope & Sign-off | Neon orchestrator | For new features or open-ended work, user approves the short brief (scope, assumptions, acceptance criteria). Skipped for explicit specs, direct-build requests or small fast-path tasks. |
+| 2. Execute & Verify | Astra 6.3 worker (or Neon on fast path) | Astra returns the diff, unit and live E2E test evidence and remaining risks. On the small-task fast path, Neon edits directly and runs repo checks (docs/config-only) or unit + live E2E tests (runtime/code). |
+| 3. Review | Neon orchestrator | Approve the integrated diff and verification evidence against the brief and jam rules, or request corrections and retesting. |
+| 4. Commit & Advance | Neon orchestrator | Commit the approved change. For a new PR, present the Status-Column Dashboard and wait for explicit user approval before opening the `uat` PR. |
 
 ## Assign roles
 
 | Role | Responsibility | Handoff |
 | --- | --- | --- |
-| Neon orchestrator and initial reviewer | Define interfaces, coordinate writers, integrate changes and review the full diff and test evidence. | Coordinate fixes and retesting, approve the change and own commits and PRs. |
+| Neon orchestrator and initial reviewer | Align on feature briefs with the user, handle small-task fast-path edits directly, define interfaces, coordinate writers, integrate changes and review the full diff and test evidence. | Coordinate fixes and retesting, approve the change and own commits and PRs. |
 | Astra 6.3 Primary Engineer | Architecture, implementation, gameplay and engine systems, tooling, shaders, physics, debugging and integration. | Run unit and live E2E tests and return the diff and evidence to Neon. |
 | Astra 6.3 Primary Designer | Game systems, level and encounter layout, UX and HUD, art and audio direction, visual readability, polish specifications and assets. | Run unit and live E2E tests and return design decisions, deliverables, diff and evidence to Neon. |
 | Clean-room PR reviewers | Inspect the PR head against its base in isolated checkouts after publication. | Return independent verdicts through the [deployment pipeline](DEPLOYMENT_PIPELINE.md). |
@@ -43,9 +48,9 @@ Count both Astra roles together. Queue additional work unless the user explicitl
 
 | Model | Setting | Use |
 | --- | --- | --- |
-| `gemini-4-neon` | `thought_level: high` | Orchestration and initial review |
+| `gemini-4-neon` | `thought_level: high` | Orchestration, initial review and small-task fast-path edits |
 | `gpt-6-luna` | `reasoningEffort: medium` | Clean-room review of verified Dependabot dependency bumps to `uat` |
-| `gpt-6.3-astra` | `reasoningEffort: medium` | Small, scoped tasks |
+| `gpt-6.3-astra` | `reasoningEffort: medium` | Scoped engineering or design tasks beyond the fast path |
 | `gpt-6.3-astra` | `reasoningEffort: high` | Substantial features or designs |
 | `gpt-6.3-astra` | `reasoningEffort: xhigh` | Complex architecture or debugging |
 | `gpt-6.3-astra` | `reasoningEffort: persistent` | Huge, self-verifiable autonomous runs only |
@@ -61,6 +66,18 @@ Count both Astra roles together. Queue additional work unless the user explicitl
 
 ## Check each handoff
 
+### Feature brief sign-off → user
+
+- [ ] For new features, multi-file changes or open-ended design requests, post a brief summary of proposed scope, key assumptions, owned areas and measurable acceptance criteria.
+- [ ] Wait for explicit user approval before dispatching Astra. Skip this gate only when the user already supplied a complete spec or explicitly asked Neon to proceed directly (for example, "just build it").
+
+### Small-task fast path (Neon direct edit)
+
+- [ ] Use only for small, low-risk edits: docs or copy updates, minor config tweaks, or tiny 1–2 file mechanical fixes. Route substantive features, gameplay/engine implementation, non-trivial debugging and design work to Astra.
+- [ ] Work in a dedicated `feature/*` worktree branched from `origin/uat`.
+- [ ] For docs/config-only edits, run applicable repository checks (`npm run typecheck`, `npm test`, script syntax, `node scripts/lint-workflows.mjs` and Markdown link checks) instead of browser E2E tests. For runtime or code edits, run unit tests and live E2E tests before committing.
+- [ ] Present the verified changes in the Status-Column Dashboard and wait for user approval before opening the `uat` PR. Once opened, the PR still requires `checks` and clean-room `agent-review/neon` before auto-merging into `uat`.
+
 ### Orchestrator brief → Astra
 
 - [ ] Specify role, effort, base revision, worktree, owned files and exclusions.
@@ -75,13 +92,13 @@ Count both Astra roles together. Queue additional work unless the user explicitl
 
 ### Orchestrator review & PR readiness
 
-- [ ] Inspect the integrated diff, untracked files and Astra’s unit and E2E evidence for scope, quality, architecture or design fit, regressions and jam compliance. Check required log and disclosure edits.
-- [ ] Fix tiny issues directly or send Astra specific locations, expected behavior and evidence for rework. Have Astra retest the revised change before reviewing it again.
+- [ ] Inspect the integrated diff, untracked files and verification evidence (Astra’s unit/E2E report, or Neon’s fast-path checks) for scope, quality, architecture or design fit, regressions and jam compliance. Check required log and disclosure edits.
+- [ ] Fix tiny issues directly or send Astra specific locations, expected behavior and evidence for rework. Rerun required checks or have Astra retest the revised change before reviewing it again.
 - [ ] After approval, confirm the staged diff matches the verified change and commit with a clear proof-of-work message. For a new PR, present the verified changes in the [AGENTS.md Status-Column Dashboard](../AGENTS.md#suggested-format-for-status-updates-and-multi-point-reports) and await explicit user approval before pushing and opening the PR.
 
 ## Resolve failures and advance
 
-Report failures to Neon. A blocked required check keeps the gate open. If integration or a correction changes the tested result, Astra reruns unit and E2E tests on the integrated change and Neon reviews the updated diff and evidence before committing.
+Report failures to Neon. A blocked required check keeps the gate open. If integration or a correction changes the tested result, rerun required checks (or have Astra rerun unit and E2E tests) on the integrated change and review the updated diff and evidence before committing.
 
 Never open PRs automatically. Pass `stack: false` when creating PRs to `uat`. For an existing PR, push the verified fix directly to its branch. Clean-room reviewers never merge PRs. Follow the [review isolation rules](DEPLOYMENT_PIPELINE.md#run-the-review-loop) for initial reviews and retries.
 
@@ -92,7 +109,7 @@ Once approved by the user and opened to `uat`, the originating Neon orchestrator
 - **All required gates pass**
   - **`uat` PR** — Automatically merge the verified head into `uat` (squash for features; merge commit for `main` → `uat` sync PRs).
   - **`main` RC PR** — Do **not** merge. Call `unwatch_pull_request` and hand off for explicit human merge approval.
-- **Review denied or checks fail** — Assess every finding. If no change is needed, post concrete counter-evidence on the PR and [requeue review or rerun the failed check](DEPLOYMENT_PIPELINE.md#pr-review-outcomes). Otherwise, coordinate fixes, have Astra rerun unit and E2E tests and review the revised diff and evidence. After approval, commit and push the new head for fresh checks and clean-room review (for `main` RC PRs, land fixes through a `feature/*` → `uat` PR to advance the RC head). Keep watching through retries and pushes until the `uat` PR is merged or the `main` RC PR is green and handed off for human merge approval.
+- **Review denied or checks fail** — Assess every finding. If no change is needed, post concrete counter-evidence on the PR and [requeue review or rerun the failed check](DEPLOYMENT_PIPELINE.md#pr-review-outcomes). Otherwise, coordinate fixes (directly with required re-verification for small fast-path edits, or through Astra with unit and E2E retesting) and review the revised diff and evidence. After approval, commit and push the new head for fresh checks and clean-room review (for `main` RC PRs, land fixes through a `feature/*` → `uat` PR to advance the RC head). Keep watching through retries and pushes until the `uat` PR is merged or the `main` RC PR is green and handed off for human merge approval.
 
 If GitHub rejects a synchronous merge for a PR that belongs or previously belonged to a stack, use `pull_request_merge` with `stack: true` for an [asynchronous merge](https://docs.github.com/en/pull-requests/reference/stacked-pull-requests-apis-and-webhooks). First verify every open layer below it is authorized to merge too. Preserve the required method (`merge` for RCs and syncs, `squash` for features).
 
