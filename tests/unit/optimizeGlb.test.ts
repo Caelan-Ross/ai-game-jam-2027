@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { Document, NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 // @ts-expect-error Standalone ESM utility.
 import { assetBytes, optimizeAsset } from '../../scripts/optimize-glb.mjs';
 
@@ -50,6 +50,79 @@ it.each([
   expect(before.has(decodeURIComponent(sidecar))).toBe(false);
   await expectReadableTriangle(input);
   await expectReadableTriangle(output);
+});
+
+function jsonGlb(json: unknown) {
+  const chunk = Buffer.from(JSON.stringify(json));
+  const length = Math.ceil(chunk.length / 4) * 4;
+  const glb = Buffer.alloc(20 + length, 0x20);
+  glb.write('glTF');
+  glb.writeUInt32LE(2, 4);
+  glb.writeUInt32LE(glb.length, 8);
+  glb.writeUInt32LE(length, 12);
+  glb.write('JSON', 16);
+  chunk.copy(glb, 20);
+  return glb;
+}
+
+it('protects and counts a GLB external buffer that matches the default output', async () => {
+  const input = path.join(dir, 'mesh.glb');
+  const uri = 'mesh.opt.glb';
+  const doc = triangle();
+  doc.getRoot().listBuffers()[0].setURI(uri);
+  const { json, resources } = await io.writeJSON(doc);
+  const glb = jsonGlb(json);
+  fs.writeFileSync(input, glb);
+  expect(resources[uri]).toHaveLength(36);
+  fs.writeFileSync(path.join(dir, uri), resources[uri]);
+  const original = snapshot();
+  expect(assetBytes(input)).toBe(glb.length + 36);
+  await expect(optimizeAsset(input)).rejects.toThrow(/Refusing to overwrite source file/);
+  expect(snapshot()).toEqual(original);
+  const mesh = (await io.read(input)).getRoot().listMeshes()[0];
+  expect(mesh.listPrimitives()[0].getAttribute('POSITION')!.getArray())
+    .toEqual(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]));
+
+  const output = path.join(dir, 'mesh.clean.glb');
+  expect((await optimizeAsset(input, output)).beforeBytes).toBe(glb.length + 36);
+  for (const [file, bytes] of original) expect(fs.readFileSync(path.join(dir, file))).toEqual(bytes);
+  await expectReadableTriangle(output);
+});
+
+it('protects encoded GLB image URIs through hard links and skips embedded images', async () => {
+  const input = path.join(dir, 'mesh.GLB');
+  const image = path.join(dir, 'my image.png');
+  fs.writeFileSync(image, Buffer.alloc(23));
+  fs.linkSync(image, path.join(dir, 'mesh.opt.GLB'));
+  const glb = jsonGlb({ images: [{ uri: 'my%20image.png' }, { uri: 'data:image/png;base64,AA==' }] });
+  fs.writeFileSync(input, glb);
+  expect(assetBytes(input)).toBe(glb.length + 23);
+  await expect(optimizeAsset(input)).rejects.toThrow(/Refusing to overwrite source file/);
+});
+
+it.each([0, 4, 8, 12, 16])('rejects a corrupt GLB header field at byte %i', offset => {
+  const input = path.join(dir, 'invalid.glb');
+  const glb = jsonGlb({});
+  glb.writeUInt32LE(0xffffffff, offset);
+  fs.writeFileSync(input, glb);
+  expect(() => assetBytes(input)).toThrow(/Invalid GLB/);
+});
+
+it('reports the original write failure when a sidecar disappears before rollback', async () => {
+  const input = path.join(dir, 'mesh.gltf');
+  await io.write(input, triangle());
+  const original = snapshot();
+  const failure = new Error('Could not publish asset');
+  const rename = vi.spyOn(fs, 'renameSync').mockImplementationOnce(() => {
+    fs.unlinkSync(path.join(dir, 'mesh.opt.0.bin'));
+    throw failure;
+  });
+  try {
+    await expect(optimizeAsset(input)).rejects.toBe(failure);
+    expect(snapshot()).toEqual(original);
+  } finally {
+    rename.mockRestore();
+  }
 });
 
 it('writes uppercase GLB as binary without external buffers', async () => {
@@ -150,4 +223,10 @@ it('counts shared, URI-encoded images once and skips embedded data', () => {
     images: [{ uri: 'shared%20image.png' }, { uri: './shared%20image.png' }, { uri: 'data:image/png;base64,AA==' }],
   }));
   expect(assetBytes(file)).toBe(fs.statSync(file).size + 23);
+});
+
+it('rejects a truncated GLB shorter than the 20-byte header', async () => {
+  const file = path.join(dir, 'short.glb');
+  fs.writeFileSync(file, Buffer.from('glTF'));
+  await expect(optimizeAsset(file)).rejects.toThrow(/Truncated GLB/);
 });

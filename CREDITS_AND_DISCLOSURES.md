@@ -26,7 +26,7 @@ Sections 1 and 2 inventory available resources. Confirm actual use in each submi
 | `stats.js` (`0.17.0`) + `@types/stats.js` | Performance Monitor | https://github.com/mrdoob/stats.js | MIT | `2026-12-30 20:43 CST` / `2026-12-31T02:43Z` | Dev-time FPS/MS/MB overlay |
 | `vite` (`8.4.6`) | Build Tool / Bundler | https://github.com/vitejs/vite | MIT | `2026-12-30 20:43 CST` / `2026-12-31T02:43Z` | Standalone relative-path HTML5 build pipeline |
 | `typescript` (`7.1.2`) + `@types/node` | Language / Typechecker | https://github.com/microsoft/TypeScript | Apache-2.0 / MIT | `2026-12-30 20:43 CST` / `2026-12-31T02:43Z` | Static typing & compilation checks |
-| `fflate` (`0.8.4`) | ZIP Compression | https://github.com/101arrowz/fflate | MIT | `2026-12-30 20:43 CST` / `2026-12-31T02:43Z` | Deflate-only itch.io standalone ZIP packaging script |
+| `fflate` (`0.8.4`) | ZIP Compression | https://github.com/101arrowz/fflate | MIT | `2026-12-30 20:43 CST` / `2026-12-31T02:43Z` | Stored and Deflate compression for standalone itch.io ZIPs |
 | `miniplex` (`2.0.0`) | ECS Library | https://github.com/hmans/miniplex | MIT | `2026-12-30 20:48 CST` / `2026-12-31T02:48Z` | General-purpose TypeScript Entity-Component-System for 2D/3D |
 | `@gltf-transform/core`, `functions`, `extensions` (`4.5.1`) | 3D Asset Optimizer | https://github.com/donmccurdy/glTF-Transform | MIT | `2026-12-30 20:48 CST` / `2026-12-31T02:48Z` | Dev-time `.glb`/`.gltf` deduplication, pruning, welding, quantization |
 | `toolkit/src/*` (`FixedTimestepLoop`, `InputManager`, `AudioManager`, `SaveStorage`, `Prng`, `CameraShake`, `Camera2DController`, `OrbitCamera3D`, `FirstPersonCamera3D`, `glslSnippets`, `EventBus`, `AssetLoader`, `PerfOverlay`) | Reusable Utility Library (In-Repo) | Local (`toolkit/src/index.ts`) | Project Repo | `2026-12-30 20:43–20:48 CST` / `2026-12-31T02:43–02:48Z` | Game-agnostic reusable browser 2D/3D utility modules & GLSL snippets prepared pre-jam |
@@ -41,6 +41,7 @@ Sections 1 and 2 inventory available resources. Confirm actual use in each submi
 | [GitHub App authentication](scripts/github-app-auth.mjs) and [native review CLI](scripts/agent-review-status.mjs) | Reusable CI / Governance Tooling (In-Repo) | Local (`scripts/`) | Project Repo | `2026-12-30 23:55:50 CST` / `2026-12-31T05:55:50Z` | Repository-scoped bot authentication, native pull request reviews and linked commit statuses using Node built-ins. |
 | [Clean-room runner](scripts/clean-room-runner.mjs) | Review automation | Local (`scripts/`) | Project Repo | `2026-12-31 00:51 CST` / `2026-12-31T06:51Z` | Isolated checks on proposed changes |
 | [Build budget report](scripts/report-build-budget.mjs) | Build diagnostics | Local (`scripts/`) | Project Repo | `2026-12-31 00:59 CST` / `2026-12-31T06:59Z` | Report build size and packaging limits |
+| [Workflow linter](scripts/lint-workflows.mjs), [pipeline gate policy](scripts/pipeline-gate-policy.mjs) and [housekeeping](scripts/housekeeping.mjs) | Reusable CI / Repository Utilities (In-Repo) | Local (`scripts/`) | Project Repo | `2026-12-31 01:30 CST` / `2026-12-31T07:30Z` | Validate workflow definitions, check release and review rules, and identify completed worktrees for cleanup. |
 
 ---
 

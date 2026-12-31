@@ -17,7 +17,7 @@ Checked December 31, 2026 against the [official rules](https://joinaigamejam.com
 
 - [ ] Play through a working Windows PC or browser build from a clear beginning to a clear ending. Confirm at least 30 minutes of gameplay. Keep play free throughout the event.
 - [ ] Test dependencies and livestream suitability. Exclude credential collection, undisclosed tracking, hidden downloads, malware and requests to disable security software.
-- [ ] Verify one standalone ZIP with at most 512 MiB compressed, 2 GiB unpacked, 10,000 entries and 512 MiB per file. Use stored or Deflate entries only. Exclude passwords, nested archives and links, including symlinks. Include the playable export for browser entries.
+- [ ] Verify one standalone ZIP with at most 512 MiB compressed, 2 GiB unpacked, 10,000 entries and 512 MiB per file. Use stored or Deflate entries with at most 200× expansion per file and overall. Exclude passwords, nested archives, disk images and file links, including symlinks. Include the playable export for browser entries. Set the ZIP as the free main download and leave the demo flag off.
 
 ## Private release procedure for this repository
 

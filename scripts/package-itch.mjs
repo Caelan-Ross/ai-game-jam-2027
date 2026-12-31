@@ -5,13 +5,14 @@ import { createHash } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import fs from 'node:fs';
 import path from 'node:path';
-import { Zip, ZipDeflate, ZipPassThrough } from 'fflate';
+import { Deflate, Zip, ZipDeflate, ZipPassThrough } from 'fflate';
 
 export const limits = Object.freeze({
   compressed: 512 * 1024 ** 2,
   unpacked: 2 * 1024 ** 3,
   file: 512 * 1024 ** 2,
   entries: 10_000,
+  expansion: 200,
 });
 const signatures = [
   ['ZIP', '504b0304'], ['ZIP', '504b0506'], ['ZIP', '504b0708'],
@@ -34,6 +35,9 @@ function validateName(name) {
   }
   if (/\.(zip|7z|rar|tar|gz|tgz|bz2|xz)$/i.test(name)) {
     throw new Error(`Nested archive prohibited: ${name}`);
+  }
+  if (/\.(img|iso|dmg|vhd|vhdx|vmdk|vdi|qcow2?|udf|toast|nrg|mdf|cdr|ova|ovf|wim|squashfs|sfs|ext[234])$/i.test(name)) {
+    throw new Error(`Disk image prohibited: ${name}`);
   }
 }
 
@@ -65,6 +69,51 @@ function readAt(fd, position, length) {
     offset += n;
   }
   return data;
+}
+
+const diskHeaders = [
+  [0, 'hsqs', 'SquashFS'], [0, 'sqsh', 'SquashFS'], [0, 'QFI\xfb', 'QCOW'],
+  [0, 'KDMV', 'VMDK'], [0, '<<< Oracle VM VirtualBox Disk Image >>>', 'VDI'],
+  [0, 'vhdxfile', 'VHDX'], [0, 'conectix', 'VHD'], [0, 'MSWIM\0\0\0', 'WIM'],
+  [3, 'NTFS    ', 'NTFS'], [32, 'NXSB', 'APFS'], [512, 'EFI PART', 'GPT'],
+  [1024, 'H+\x00\x04', 'HFS+'], [1024, 'HX\x00\x05', 'HFSX'],
+];
+
+function detectDiskImageSignature(fd, size, header) {
+  for (const [offset, magic, format] of diskHeaders) {
+    if (header.toString('latin1', offset, offset + magic.length) === magic) return format;
+  }
+  if (size >= 512 && header.readUInt16LE(510) === 0xaa55 &&
+      (['FAT12   ', 'FAT16   '].includes(header.toString('latin1', 54, 62)) ||
+       header.toString('latin1', 82, 90) === 'FAT32   ')) return 'FAT';
+  // The short ext magic alone can occur in ordinary binary assets.
+  if (size >= 2048 && header.readUInt16LE(1080) === 0xef53 &&
+      header.readUInt32LE(1048) <= 6 && header.readUInt32LE(1024) > 0 &&
+      header.readUInt32LE(1028) > 0) return 'ext2/3/4';
+
+  // Optical volume descriptors start one byte into successive 2048-byte sectors.
+  if (size >= 32774) {
+    for (const offset of [32769, 34817, 36865]) {
+      if (size < offset + 5) break;
+      const id = readAt(fd, offset, 5).toString('latin1');
+      if (id === 'CD001') return 'ISO 9660';
+      if (offset === 32769 && ['BEA01', 'NSR02', 'NSR03'].includes(id)) return 'UDF';
+    }
+  }
+  if (size >= 512) {
+    const footer = readAt(fd, size - 512, 9).toString('latin1');
+    if (footer.startsWith('koly')) return 'DMG';
+    if (footer.startsWith('conectix') || footer.startsWith('conectix', 1)) return 'VHD';
+  }
+  return null;
+}
+
+export function detectProhibitedFormat(fd, size) {
+  const header = readAt(fd, 0, Math.min(size, 1082));
+  const archive = detectArchiveSignature(header);
+  if (archive) return { kind: 'Nested archive', format: archive };
+  const disk = detectDiskImageSignature(fd, size, header);
+  return disk ? { kind: 'Disk image', format: disk } : null;
 }
 
 const readFlags = fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW;
@@ -108,9 +157,8 @@ export function validateSourceFiles(sourceDir) {
 
   // Complete the metadata pass before reading even one header.
   for (const { file, name, size } of files) {
-    const header = withFile(file, readFlags, fd => readAt(fd, 0, Math.min(512, size)));
-    const format = detectArchiveSignature(header);
-    if (format) throw new Error(`Nested archive prohibited (${format}): ${name}`);
+    const match = withFile(file, readFlags, fd => detectProhibitedFormat(fd, size));
+    if (match) throw new Error(`${match.kind} prohibited (${match.format}): ${name}`);
   }
   return { files, unpacked };
 }
@@ -158,6 +206,9 @@ function inspectZip(compressed, read) {
     const size = header.readUInt32LE(24);
     const compressedSize = header.readUInt32LE(20);
     unpacked = validateSize(unpacked, { name, size });
+    if (size > 0 && (compressedSize === 0 || size > compressedSize * limits.expansion)) {
+      throw new Error(`Entry exceeds ${limits.expansion}x expansion limit: ${name}`);
+    }
 
     const localOffset = header.readUInt32LE(42);
     const local = read(localOffset, 30);
@@ -174,6 +225,9 @@ function inspectZip(compressed, read) {
   }
   if (offset !== directoryEnd) throw new Error('ZIP entry count mismatch');
   if (!names.has('index.html')) throw new Error('Missing root index.html');
+  if (unpacked > 0 && (compressed === 0 || unpacked > compressed * limits.expansion)) {
+    throw new Error(`ZIP exceeds ${limits.expansion}x overall expansion limit`);
+  }
   return { compressed, unpacked, entries };
 }
 
@@ -185,6 +239,31 @@ export function inspectZipBuffer(bytes) {
 export function inspectZipFile(file) {
   return withFile(file, 'r', fd => inspectZip(fs.fstatSync(fd).size,
     (offset, length) => readAt(fd, offset, length)));
+}
+
+const deflateOptions = { level: 6 };
+
+// Positional reads let the compression probe and ZIP writer reuse the descriptor.
+function* fileChunks(fd, buffer, size, name) {
+  let offset = 0;
+  do {
+    const n = fs.readSync(fd, buffer, 0, Math.min(size - offset, buffer.length), offset);
+    if (!n && offset < size) throw new Error(`Source truncated: ${name}`);
+    offset += n;
+    yield [buffer.subarray(0, n), offset === size];
+  } while (offset < size);
+}
+
+function canDeflate(fd, buffer, size, name) {
+  if (size < 64) return false;
+  let bytes = 0;
+  const probe = new Deflate(deflateOptions, chunk => { bytes += chunk.length; });
+  for (const [chunk, final] of fileChunks(fd, buffer, size, name)) {
+    probe.push(chunk, final);
+    // Once enough output has been emitted, even a fully compressible tail is safe.
+    if (bytes * limits.expansion >= size) return true;
+  }
+  return false;
 }
 
 function writeZip(fd, files, limit) {
@@ -199,8 +278,8 @@ function writeZip(fd, files, limit) {
   for (const { name, file, size } of files) {
     withFile(file, readFlags, input => {
       if (fs.fstatSync(input).size !== size) throw new Error(`Source changed: ${name}`);
-      // Avoid allocating a Deflate dictionary for every tiny file.
-      const stream = size < 64 ? new ZipPassThrough(name) : new ZipDeflate(name, { level: 6 });
+      const stream = canDeflate(input, buffer, size, name)
+        ? new ZipDeflate(name, deflateOptions) : new ZipPassThrough(name);
       // Zip retains each input until end(). Keep only metadata in that list
       // so finished compressors and their working buffers can be collected.
       const entry = { filename: name, size, compression: stream.compression, flag: stream.flag };
@@ -209,13 +288,7 @@ function writeZip(fd, files, limit) {
         if (final) entry.crc = stream.crc;
         entry.ondata(error, chunk, final);
       };
-      let remaining = size;
-      do {
-        const n = fs.readSync(input, buffer, 0, Math.min(remaining, buffer.length));
-        if (!n && remaining) throw new Error(`Source truncated: ${name}`);
-        remaining -= n;
-        stream.push(buffer.subarray(0, n), remaining === 0);
-      } while (remaining);
+      for (const [chunk, final] of fileChunks(input, buffer, size, name)) stream.push(chunk, final);
     });
   }
   zip.end();
@@ -263,7 +336,11 @@ export function defaultManifestPath(outputZip) {
 }
 
 function isReleaseManifest(file, outputZip) {
-  const contents = withFile(file, readFlags, fd => fs.readFileSync(fd, 'utf8'));
+  const contents = withFile(file, readFlags, fd => {
+    const { size } = fs.fstatSync(fd);
+    return size <= 64 * 1024 ? readAt(fd, 0, size).toString('utf8') : null;
+  });
+  if (contents === null) return false;
   let manifest;
   try {
     manifest = JSON.parse(contents);
