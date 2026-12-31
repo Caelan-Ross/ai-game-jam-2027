@@ -140,4 +140,21 @@ describe('mintInstallationToken', () => {
     const fetchImpl = async () => Response.json({ token: '' });
     await expect(mintInstallationToken(credentials, { fetchImpl })).rejects.toThrow(/valid token/);
   });
+
+  it('accepts a response that omits the optional repository list', async () => {
+    const fetchImpl = async () => Response.json({ token: 'mock' });
+    await expect(mintInstallationToken(credentials, { fetchImpl })).resolves.toMatchObject({ token: 'mock' });
+  });
+
+  it.each([
+    { repositories: null }, { repositories: {} }, { repositories: [] }, { repositories: [null] },
+    { repositories: [{ full_name: 123 }] }, { repositories: [{ name: 'project' }] },
+    { repositories: [{ full_name: 'other/project' }] },
+    { repositories: [{ full_name: 'example/other' }] },
+    { repositories: [...response.repositories, { full_name: 'example/other' }] },
+    { repositories: [...response.repositories, ...response.repositories] },
+  ])('rejects unexpected installation scope %j', async ({ repositories }) => {
+    const fetchImpl = async () => Response.json({ ...response, repositories });
+    await expect(mintInstallationToken(credentials, { fetchImpl })).rejects.toThrow(/unexpected repository scope/);
+  });
 });
