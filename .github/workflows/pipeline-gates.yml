@@ -1,8 +1,8 @@
 name: Pipeline Gates
 
 on:
-  pull_request:
-    types: [opened, reopened, synchronize, ready_for_review]
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review, edited]
     branches: [uat, main]
   push:
     branches: [uat]
@@ -11,26 +11,29 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event.action != 'edited' || github.event.changes.base != null }}
 
 jobs:
   rc-source-check:
-    if: github.event_name == 'pull_request' && github.base_ref == 'main'
+    if: github.event_name == 'pull_request_target' && github.event.pull_request.base.ref == 'main' && (github.event.action != 'edited' || github.event.changes.base != null)
+    timeout-minutes: 5
     runs-on: ubuntu-latest
     steps:
       - name: Require the same repository's uat branch
         env:
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          IS_DRAFT: ${{ github.event.pull_request.draft }}
         run: |
-          if [[ "$HEAD_REPO" != "$GITHUB_REPOSITORY" || "$HEAD_REF" != uat ]]; then
-            echo "::error::Only release candidates from this repository's uat branch may target main."
+          if [[ "$HEAD_REPO" != "$GITHUB_REPOSITORY" || "$HEAD_REF" != uat || "$IS_DRAFT" != false ]]; then
+            echo "::error::Only ready release candidates from this repository's uat branch may target main."
             exit 1
           fi
 
   init-review-gates:
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name == 'pull_request_target' && github.event.pull_request.head.repo.full_name == github.repository && (github.event.action != 'edited' || github.event.changes.base != null)
+    timeout-minutes: 5
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -41,19 +44,35 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
-          BASE_REF: ${{ github.base_ref }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          UPDATED_AT: ${{ github.event.pull_request.updated_at }}
+          RETARGET: ${{ github.event.action == 'edited' && github.event.changes.base != null }}
           IS_DRAFT: ${{ github.event.pull_request.draft }}
         shell: bash
         run: |
+          endpoint="repos/$GITHUB_REPOSITORY"
+          if [[ "$BASE_REF" == main && "$HEAD_REF" != uat ]]; then exit 0; fi
+          history=$(gh api "$endpoint/commits/$HEAD_SHA/statuses?per_page=100" --paginate --slurp)
           queue_review() {
-            local context="agent-review/$1" label="$2" description
-            local endpoint="repos/$GITHUB_REPOSITORY"
-            local existing
-            existing=$(gh api "$endpoint/commits/$HEAD_SHA/status" --paginate \
-              --jq ".statuses[] | select(.context == \"$context\") | \"\(.state)\t\(.description // \"\")\"" | head -n 1)
-            if [[ -n "$existing" ]]; then
-              # Preserve active claims and verdicts, but promote a Draft notice when marked ready.
-              if [[ "$IS_DRAFT" == true || "$existing" != $'pending\tDraft PR:'* ]]; then
+            local context="agent-review-queue/$1" label="$2" description existing retry_url
+            if [[ "$RETARGET" == true ]]; then
+              # Redeliveries of this edit must not reopen a newer claim or verdict.
+              retry_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/pull/$PR_NUMBER#retarget-$BASE_REF-$UPDATED_AT"
+              if jq -e --arg context "$context" --arg url "$retry_url" \
+                'any(.[][]; .context == $context and .target_url == $url and
+                  .state == "pending" and .description == "Queued for retry" and .creator.login == "github-actions[bot]")' <<< "$history" >/dev/null; then
+                return
+              fi
+              # dispatchEntry recognizes this exact marker, even under a later draft notice.
+              gh api -X POST "$endpoint/statuses/$HEAD_SHA" --silent \
+                -f state=pending -f "context=$context" -f "description=Queued for retry" -f "target_url=$retry_url"
+              if [[ "$IS_DRAFT" == false ]]; then return; fi
+            else
+              existing=$(jq -r --arg context "$context" \
+                'first(.[][] | select(.context == $context) | .description) // ""' <<< "$history")
+              # Preserve active claims and promote a draft notice only when ready.
+              if [[ -n "$existing" && ( "$IS_DRAFT" == true || "$existing" != "Draft PR:"* ) ]]; then
                 return
               fi
             fi
@@ -78,6 +97,7 @@ jobs:
   # Keep disabled until the build window opens. No hosting or deployment runs here.
   uat-deploy-placeholder:
     if: false
+    timeout-minutes: 5
     runs-on: ubuntu-latest
     steps:
       - run: echo "UAT hosting is disabled."

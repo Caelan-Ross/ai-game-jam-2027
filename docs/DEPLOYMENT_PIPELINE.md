@@ -8,7 +8,7 @@ Before opening or updating a PR, follow the [agentic workflow runbook](AGENTIC_W
 
 1. Fetch `origin` and start each `feature/*` branch from `origin/uat` in its own local worktree. Push the branch and open a PR targeting `uat`.
 2. Squash merge the approved PR into `uat` once all UAT gates pass so the release candidate has its own SHA. A push to `uat` reserves a staging slot for user acceptance testing.
-3. Open a release candidate (RC) PR from this repository's `uat` to `main`. Merge to production after both reviews and the automated checks pass.
+3. Open a release candidate (RC) PR from this repository's `uat` to `main`. Use a merge commit after both reviews and the automated checks pass. Immediately synchronize back to `uat` as described below.
 
 | PR target | Required GitHub checks and commit statuses | Clean-room reviewers |
 | --- | --- | --- |
@@ -19,11 +19,28 @@ Configure a [branch ruleset](https://docs.github.com/en/repositories/configuring
 
 Both reviewers use that one bot identity. An approval count cannot enforce a separate Neon and Astra verdict on the current head. Keep [commit statuses](https://docs.github.com/en/rest/commits/statuses) as the merge gates. Pin each required `agent-review/*` context to the reviewer App's integration ID in the ruleset. Only the reviewer App publishes final verdicts. Keep the dispatcher's `agent-review-queue/neon` and `agent-review-queue/astra` contexts optional. Restrict access to the App because a single writer can set either required context. Statuses are scoped to a SHA and context across PRs.
 
+### Two-cycle release synchronization (`main` → `uat`)
+
+Allow merge commits on both protected branches. Keep strict up-to-date checks enabled. Pause feature merges between each promotion and its synchronization so the release tip already includes the current `uat`. Never force-push either branch.
+
+1. **First release.** Merge the approved `uat` → `main` RC with a **merge commit** M1. Immediately open a synchronization PR from this repository's `main` to `uat`. Run the normal UAT checks and Neon review, even if the file trees are identical. Merge it with a **merge commit** S1. This PR is exempt from automatic squash.
+2. **Second release.** Resume feature squash merges into `uat`. Fetch origin and run `git merge-base --is-ancestor origin/main origin/uat` before opening the second RC. Exit code 0 confirms that M1 remains an ancestor. Promote the reviewed `uat` → `main` RC with merge commit M2. Immediately repeat the reviewed `main` → `uat` synchronization with merge commit S2. Fetch and verify ancestry again before resuming features.
+
+Repeat for each release. Squashing the synchronization can copy identical files while losing the release parent, leaving the next RC behind `main` under strict protection. If the ancestry check fails, stop the next promotion and complete the missing synchronization through review.
+
+### Trusted workflow definitions
+
+[Pipeline Gates](../.github/workflows/pipeline-gates.yml) uses [`pull_request_target`](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request_target). GitHub loads the trusted workflow from the base repository's default branch. The event's PR base determines the policy for `uat` or `main`. A workflow change in a feature PR does not protect that PR itself. Verify rollout on the default branch and confirm the required checks appear for the intended PR before relying on them. The gates never check out or execute PR code. Only the queue job has status write access. It posts pending notices to the PR head SHA. The disabled push placeholder has no deployment action.
+
+[CI](../.github/workflows/ci.yml) runs PR code with read-only contents access on PRs to either branch, pushes to `main` or `uat`, and manual dispatch. Both workflows handle opening, reopening, synchronization and marking ready. For `edited`, only `changes.base` triggers work. A title or body edit skips the jobs. Gate concurrency uses the PR number because multiple PRs can share the same target ref.
+
+Run `node scripts/lint-workflows.mjs` locally and in CI. The dependency-free linter checks the repository's two-space YAML subset, timeouts, immutable action pins, checkout credential settings and privileged workflow restrictions. Use block mappings for jobs and steps. The [policy helper](../scripts/pipeline-gate-policy.mjs) specifies the behavior tested against the inline Bash with mocked GitHub calls. These tests require Bash and jq.
+
 ### UAT PR review outcomes
 
-The main Neon orchestrator thread that opens a PR to `uat` immediately calls `watch_pull_request` with `until: "merged"`. It wakes on check and review results and handles the following outcomes without user intervention. Keep the watch active across retries and pushes until the squash merge completes. RC PRs to `main` are outside this automatic loop.
+The main Neon orchestrator thread that opens a PR to `uat` immediately calls `watch_pull_request` with `until: "merged"`. It wakes on check and review results and handles the following outcomes without user intervention. Keep the watch active across retries and pushes until the merge completes. RC PRs to `main` are outside this automatic loop.
 
-1. **Approved** — The originating orchestrator automatically squash merges into `uat` once `checks` and `agent-review/neon` pass on the current head SHA.
+1. **Approved** — The originating orchestrator automatically squash merges feature PRs into `uat` once `checks` and `agent-review/neon` pass on the current head SHA. For same-repository `main` → `uat` synchronization PRs, use a merge commit after those gates pass.
 2. **Denied with actionable notes or failed checks** — The originating orchestrator examines every finding and failed check.
    - **Counter with evidence** — Post code references, test output, reproduction steps or specification evidence on the PR showing why no change is needed. For a disputed denial on an unchanged head, use [manual reconciliation](#manual-reconciliation) to requeue review. For a transient CI failure, rerun the failed check. Evidence alone cannot satisfy either gate.
    - **Fix the issue** — Coordinate the reviewer's suggested fix or another solution the engineer determines best. Repeat orchestrator review and independent Neon E2E testing. After both pass, the orchestrator commits and pushes the new head SHA for fresh checks and clean-room review.
@@ -32,15 +49,17 @@ The main Neon orchestrator thread that opens a PR to `uat` immediately calls `wa
 
 GitHub sends repository `pull_request` events to a T3 Code `schedule_task` with `type: "webhook"` via the T3 Connect relay. The relay verifies the HMAC-SHA256 of the raw request body against `x-hub-signature-256` (`sha256=` followed by the hex digest). Keep the signing secret and token-bearing webhook URL outside the repository.
 
-The relay drops deliveries unless all server-side filters match, before any LLM turn runs.
+Configure the relay to filter deliveries before starting an agent. Use these conditions for event-scoped dispatch.
 
 - `headers.x-github-event == "pull_request"`
-- `body.action in ["opened", "reopened", "synchronize", "ready_for_review"]`
+- `body.action in ["opened", "reopened", "synchronize", "ready_for_review", "edited"]`, with `body.changes.base` required for `edited`
 - `body.pull_request.base.ref in ["uat", "main"]`
 - `body.pull_request.draft == "false"`
 - Both `body.repository.full_name` and `body.pull_request.head.repo.full_name` must equal `Caelan-Ross/ai-game-jam-2027`. This excludes forks.
 
-The relay deduplicates deliveries by `x-github-delivery` and coalesces rapid pushes for 120 seconds per `PR#-SHA` key. Different head SHAs have distinct keys. There are zero idle LLM turns.
+Deduplicate by `x-github-delivery` and coalesce rapid pushes for 120 seconds per PR, base and head SHA. Keep retargets distinct from push deliveries. Use the filtered `pending --pr … --sha …` command below for each event. If a retarget arrives before the workflow writes its retry notices, recheck after the queue job finishes.
+
+Configure a separate low-frequency reconciliation task every **15–30 minutes** in the trusted environment. Run the unfiltered [reconciliation command](#manual-reconciliation) to recover missed webhooks, delayed queue writes and abandoned claims. Follow the same live checks and claim protocol for each returned task. A claim becomes stale at **30 minutes**. An empty result requires no review. Relay filters and the schedule are external configuration and must be verified separately.
 
 ## Configure the reviewer App
 
@@ -55,7 +74,7 @@ The trusted publisher uses a repository-scoped installation token for `publish`,
 
 ## Run the review loop
 
-1. The `init-review-gates` workflow queues missing work without checking out PR code. Drafts get a notice. Skip forks. During migration the dispatcher also understands pending notices and claims on legacy `agent-review/*` contexts. Move workflow queue notices to `agent-review-queue/*` when updating the workflow. The `rc-source-check` gate rejects any source for `main` except this repository's `uat`.
+1. `init-review-gates` skips forks and writes only optional `agent-review-queue/*` notices. Drafts receive a notice and become eligible when marked ready. `rc-source-check` rejects drafts, forks and any source other than this repository's `uat` for `main`. On a base change the queue job posts the exact `Queued for retry` marker for Neon on `uat` or both reviewers on a valid RC route. For drafts the draft notice follows the marker. This supersedes old claims and verdicts in dispatch. GitHub still retains the prior required App statuses on the SHA. **Before merging a retargeted PR, verify fresh App reviews and statuses for the new base after the retry marker.** If the queue job failed or was skipped, manually requeue the applicable reviewers before proceeding.
 2. Treat webhook fields as untrusted hints. From a trusted checkout, set `REPO` to the configured repository and run the following command. Use a full 40-character hexadecimal head SHA for all filters, claims and verdicts. Skip a superseded delivery if the task is absent.
 
    ```sh
@@ -134,6 +153,20 @@ node scripts/agent-review-status.mjs requeue --repo "$REPO" --sha "$SHA" --revie
 ```
 
 The newer `Queued for retry` notice opens the task again while preserving the previous required status. Run `pending` and follow steps 3–5 of the [review loop](#run-the-review-loop). A new head SHA gets fresh checks and reviews.
+
+## Safe housekeeping
+
+Fetch and prune remote-tracking refs with `git fetch --prune origin` before planning. Run from a worktree you intend to keep. Compare the plan against active tasks and open PRs. Use repeated `--keep <branch>` flags for active branches outside the current worktree, or lock their worktrees with Git. The CLI uses local Git metadata and cannot detect an idle editor or a running agent.
+
+```sh
+node scripts/housekeeping.mjs
+node scripts/housekeeping.mjs --remote --keep feature/in-progress
+node scripts/housekeeping.mjs --completed-review t3/clean-room-review-pr-123
+```
+
+These commands are dry runs. Repeat the reviewed command with `--apply` to remove the selected worktrees. Remote deletions require **both** `--remote` and `--apply`. Only merged `origin/feature/*` branches reachable from `origin/uat` and absent from all worktrees qualify. A lease protects a remote tip that moves after planning. No local branch is deleted.
+
+The tool protects the primary and current worktrees, `main`, `uat`, locked or prunable entries, and trees with tracked changes, untracked files (including `Game-Concepts/`) or ignored files. It checks ancestry against `origin/uat` and `origin/main`, including detached heads, and rechecks cleanliness and identity before each removal without force. Squash merges generally leave unique commits, so ordinary squashed branches may be absent from the plan. T3 and orchestrator worktrees are reserved. Only name a completed `t3/clean-room-*` branch with `--completed-review` after verifying its work is preserved. This exception permits removing its clean worktree even when its tip is outside the target history.
 
 ## Reserved UAT slot
 
