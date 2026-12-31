@@ -14,3 +14,7 @@
 - **Reasoning Levels:**
   - **Neon (Orchestrator & Reviewer):** `high`
   - **Astra 6.3 (Subagents):** `medium` for small/scoped tasks, `high` for substantial features, `xhigh` for complex architecture/debugging, and `persistent` only for huge, self-verifiable autonomous runs.
+
+## Version Control & Proof-of-Work
+
+- **Always commit after major steps:** After completing and verifying any major step, milestone, or feature, always stage and commit the work with a clear commit message (and log significant milestones in `JAM_LOG.md`) to maintain a clean, dated proof-of-work history.
