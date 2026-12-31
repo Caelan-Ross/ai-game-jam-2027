@@ -66,13 +66,17 @@ describe('trusted gate policy', () => {
   it('keeps the branch filters, edit guards and trust boundary aligned with the policy', () => {
     expect(gates).toContain('pull_request_target:\n');
     expect(gates).not.toMatch(/\buses:|agent-review\//);
-    expect(gates).toContain("github.event.pull_request.base.ref == 'main'");
+    expect(gates).toContain("if: github.event_name == 'pull_request_target' && github.event.pull_request.base.ref == 'main'\n");
     expect(gates).toContain('github.event.pull_request.head.repo.full_name == github.repository');
     expect(ci).toContain('push:\n    branches: [main, uat]');
     for (const workflow of [ci, gates]) {
       expect(workflow).toContain('types: [opened, reopened, synchronize, ready_for_review, edited]');
-      expect(workflow).toContain("github.event.action != 'edited' || github.event.changes.base != null");
     }
+    // Required status check jobs must never skip via a job-level edited guard.
+    expect(ci).not.toContain('changes.base');
+    expect(gates).toContain(
+      "if: github.event_name == 'pull_request_target' && github.event.pull_request.head.repo.full_name == github.repository && (github.event.action != 'edited' || github.event.changes.base != null)\n",
+    );
   });
 
   it.each([
