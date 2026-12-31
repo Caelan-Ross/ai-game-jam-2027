@@ -12,12 +12,12 @@ Before opening or updating a PR, follow the [agentic workflow runbook](AGENTIC_W
 
 | PR target | Required GitHub checks and commit statuses | Clean-room reviewers |
 | --- | --- | --- |
-| `uat` | `checks`, `agent-review/neon` | Neon (`high`) |
+| `uat` | `checks`, `agent-review/neon` | Luna 6 (`gpt-6-luna`, `medium`) for [verified Dependabot bumps](#run-the-review-loop), otherwise Neon (`high`) |
 | `main` | `checks`, `rc-source-check`, `agent-review/neon`, `agent-review/astra` | Neon (`high`) and Astra 6.3 (`high`) in parallel |
 
 Configure a [branch ruleset](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#require-status-checks-to-pass-before-merging) per target. Require a pull request and the exact checks above, with zero required native approvals. The dedicated GitHub App `ai-game-jam-2027-reviewer[bot]` can submit native **Approved** and **Request changes** reviews on the author's PRs. GitHub prevents authors from approving their own PRs.
 
-Both reviewers use that one bot identity. An approval count cannot enforce a separate Neon and Astra verdict on the current head. Keep [commit statuses](https://docs.github.com/en/rest/commits/statuses) as the merge gates. Pin each required `agent-review/*` context to the reviewer App's integration ID in the ruleset. Only the reviewer App publishes final verdicts. Keep the dispatcher's `agent-review-queue/neon` and `agent-review-queue/astra` contexts optional. Restrict access to the App because a single writer can set either required context. Statuses are scoped to a SHA and context across PRs.
+All reviewers use that one bot identity. An approval count cannot enforce a separate Neon and Astra verdict on the current head. Keep [commit statuses](https://docs.github.com/en/rest/commits/statuses) as the merge gates. Pin each required `agent-review/*` context to the reviewer App's integration ID in the ruleset. Only the reviewer App publishes final verdicts. Keep the dispatcher's `agent-review-queue/neon` and `agent-review-queue/astra` contexts optional. Restrict access to the App because a single writer can set either required context. Statuses are scoped to a SHA and context across PRs.
 
 ### Two-cycle release synchronization (`main` → `uat`)
 
@@ -82,21 +82,23 @@ The trusted publisher uses a repository-scoped installation token for `publish`,
 
 ## Run the review loop
 
-1. `init-review-gates` skips forks and writes only optional `agent-review-queue/*` notices. Drafts receive a notice and become eligible when marked ready. `rc-source-check` rejects drafts, forks and any source other than this repository's `uat` for `main`. On a base change the queue job posts the exact `Queued for retry` marker for Neon on `uat` or both reviewers on a valid RC route. For drafts the draft notice follows the marker. This supersedes old claims and verdicts in dispatch. GitHub still retains the prior required App statuses on the SHA. **Before merging a retargeted PR, verify fresh App reviews and statuses for the new base after the retry marker.** If the queue job failed or was skipped, manually requeue the applicable reviewers before proceeding.
+1. `init-review-gates` skips forks and writes only optional `agent-review-queue/*` notices. Drafts receive a notice and become eligible when marked ready. `rc-source-check` rejects drafts, forks and any source other than this repository's `uat` for `main`. On a base change the queue job posts the exact `Queued for retry` marker for the `neon` gate on `uat` or both reviewers on a valid RC route. For drafts the draft notice follows the marker. This supersedes old claims and verdicts in dispatch. GitHub still retains the prior required App statuses on the SHA. **Before merging a retargeted PR, verify fresh App reviews and statuses for the new base after the retry marker.** If the queue job failed or was skipped, manually requeue the applicable reviewers before proceeding.
 2. Treat webhook fields as untrusted hints. From a trusted checkout, set `REPO` to the configured repository and run the following command. Use a full 40-character hexadecimal head SHA for all filters, claims and verdicts. Skip a superseded delivery if the task is absent.
 
    ```sh
    node scripts/agent-review-status.mjs pending --repo "$REPO" --pr "$PR" --sha "$SHA"
    ```
 
-3. Before claiming or dispatching work, run `gh pr view "$PR" --repo "$REPO" --json state,isDraft,isCrossRepository,baseRefName,headRefName,headRefOid`. Confirm the PR is open, ready, same-repository and still matches the task's base, source and SHA. For `main`, require source branch `uat`. Serialize claims by SHA and reviewer because GitHub appends statuses without an atomic lock. Use `neon` or `astra` for `REVIEWER` and a non-secret identifier for `RUN_ID`.
+3. Before claiming or dispatching work, run `gh pr view "$PR" --repo "$REPO" --json state,isDraft,isCrossRepository,author,baseRefName,headRefName,headRefOid`. Confirm the PR is open, ready, same-repository and still matches the task's base, source and SHA. For `main`, require source branch `uat`. Serialize claims by SHA and reviewer because GitHub appends statuses without an atomic lock. Use `neon` or `astra` for `REVIEWER` and a non-secret identifier for `RUN_ID`.
 
    ```sh
    node scripts/agent-review-status.mjs claim --repo "$REPO" --sha "$SHA" \
      --reviewer "$REVIEWER" --run-id "$RUN_ID"
    ```
 
-4. Launch each reviewer with `t3_thread_launch`, `reviewPullRequest` set to the PR URL and `workspaceStrategy.type` set to `worktree`. Verify the isolated checkout matches the claimed SHA. Give each reviewer the change, its base, the current review cycle number (`CYCLE`, counting prior review rounds on the PR) and the review criteria. Only on a requeued `uat` review may Neon also inspect its own prior review and the orchestrator's public counter-evidence comment on the PR. Exclude development-thread history and the other reviewer's findings. Run PR commands in the [credential-free environment](#run-untrusted-checks).
+4. For a dependency bump, launch Luna 6 (`gpt-6-luna`, `reasoningEffort: medium`) only when the live, open, non-draft, same-repository PR has `baseRefName == "uat"`, `headRefName` starting with `dependabot/` and `author.is_bot == true && author.login == "app/dependabot"` (REST equivalent: `user.login == "dependabot[bot]" && user.type == "Bot"`). Use Neon (`high`) for every other eligible `uat` PR and always run Neon and Astra 6.3 (both `high`) in parallel for RCs.
+   - For Luna, record `Luna 6 (gpt-6-luna, medium)` in the review body and summary. Keep `"reviewer": "neon"` in the verdict JSON so `ai-game-jam-2027-reviewer[bot]` publishes to `agent-review/neon` under unchanged ruleset `30953007`.
+   - Launch each reviewer with `t3_thread_launch`, `reviewPullRequest` set to the PR URL and `workspaceStrategy.type` set to `worktree`. Verify the isolated checkout matches the claimed SHA. Give each reviewer the change, its base, the current review cycle number (`CYCLE`, counting prior review rounds on the PR) and the review criteria. Only on a requeued `uat` review may the assigned reviewer also inspect its own prior review and the orchestrator's public counter-evidence comment on the PR. Exclude development-thread history and the other reviewer's findings. Run PR commands in the [credential-free environment](#run-untrusted-checks).
    - **Tight review scope & 3-cycle cap:** Keep findings grounded in real evidence, not purely theoretical scenarios. Every blocking finding must be one of two things (plus official jam-rule compliance): (1) a **directly provable bug** reproducible with a realistic unit or E2E test, or (2) **consistency with the rest of the codebase's architecture and coding styles**. Cycles 1–3 apply full review under those criteria. Past **3 review cycles** (`CYCLE > 3`), reviewers request changes **only for Critical blockers** (real exploitable security vulnerabilities, deterministic single-run data corruption/loss, broken builds/tests, or official jam-rule violations). Log non-critical or theoretical items (such as contrived multi-process TOCTOU races, stylistic nits, or follow-up hardening) under `Remaining Risks` and approve when no Critical blocker remains.
 5. Clean-room reviewers never merge or publish. They return structured verdicts through the review channel and auto-settle their thread (`t3_thread_organize({ action: "settle" })`) once complete; the dispatcher also settles each launched reviewer thread after publishing. The trusted publisher [validates and publishes](#publish-trusted-verdicts) once it has every required verdict. Discard superseded results. The originating orchestrator [handles approvals, denials and failed checks](#pr-review-outcomes) under its existing watch (auto-merging `uat`, or unwatching and awaiting human merge approval once `main` RC gates are all green).
 
@@ -133,7 +135,7 @@ The publisher runs in a separate trusted checkout. Collect JSON directly from ea
 }
 ```
 
-For a PR to `uat`, supply one Neon verdict. Omit `--verdict-file` to read JSON from stdin.
+For a PR to `uat`, supply one verdict for the `neon` gate. Omit `--verdict-file` to read JSON from stdin.
 
 ```sh
 node scripts/agent-review-status.mjs publish --repo "$REPO" --verdict-file "$NEON_FILE"
