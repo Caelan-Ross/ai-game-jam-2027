@@ -44,6 +44,12 @@ describe('loadAppConfig', () => {
     expect(loadAppConfig({ homedir, env: {} })).toBeNull();
   });
 
+  it.each([{}, env])('rejects missing explicit files with credentials %j', (credentials) => {
+    const error = /^Cannot read GitHub App configuration$/;
+    expect(() => loadAppConfig({ configPath, env: credentials })).toThrow(error);
+    expect(() => loadAppConfig({ env: { ...credentials, REVIEWER_APP_CONFIG: configPath } })).toThrow(error);
+  });
+
   it('loads the default JSON file and normalizes numeric IDs', () => {
     writeFileSync(configPath, JSON.stringify({ ...fileConfig, appId: 123 }));
     expect(loadAppConfig({ homedir, env: {} })).toEqual(fileConfig);
@@ -97,6 +103,24 @@ describe('mintInstallationToken', () => {
       token: response.token, expiresAt: response.expires_at,
       permissions: response.permissions, repositories: response.repositories,
     });
+  });
+
+  it('rejects a missing repository before accessing the key or making a request', async () => {
+    const fetchImpl = vi.fn();
+    const readKey = vi.fn(() => privateKey);
+    const unscoped = { appId: '123', installationId: '456', get privateKey() { return readKey(); } };
+    await expect(mintInstallationToken(unscoped, { fetchImpl })).rejects.toThrow(/^Expected --repo owner\/name$/);
+    expect(readKey).not.toHaveBeenCalled();
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('scopes the request to the supplied repo when the config omits it', async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(Response.json(response));
+    await mintInstallationToken({ appId: '123', installationId: '456', privateKey }, {
+      fetchImpl, repo: 'example/project', nowSec,
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(fetchImpl.mock.calls[0][1]?.body))).toEqual({ repositories: ['project'] });
   });
 
   it('refuses a mismatched owner before reading a key or making a request', async () => {
