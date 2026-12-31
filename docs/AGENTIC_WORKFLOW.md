@@ -91,10 +91,12 @@ After both passes, Neon confirms the staged diff matches the verified change, co
 
 The [deployment pipeline](DEPLOYMENT_PIPELINE.md) requires `checks` and `agent-review/neon` for `uat`. Only this repository's `uat` can advance to `main` through an RC PR. Require `checks`, `rc-source-check` and parallel `agent-review/neon` and `agent-review/astra` verdicts. All clean-room reviewers use `high`.
 
-Immediately after opening a PR to `uat`, the originating Neon orchestrator thread calls `watch_pull_request` with `until: "merged"`. On each wake, it checks the current head SHA and acts without waiting for the user. This automatic loop excludes RC PRs to `main`.
+Immediately after opening a PR to `uat`, the originating Neon orchestrator thread calls `watch_pull_request` with `until: "merged"`. For an RC PR to `main`, it also watches the PR across checks, clean-room reviews and rework until all four required gates pass on the current head SHA—never auto-merging `main`. On each wake, it checks the current head SHA and acts without waiting for the user:
 
-- **Both gates pass** — Automatically squash merge the verified head into `uat`.
-- **Review denied or checks fail** — Assess every finding. If no change is needed, post concrete counter-evidence on the PR and [requeue review or rerun the failed check](DEPLOYMENT_PIPELINE.md#uat-pr-review-outcomes). Otherwise, coordinate fixes and repeat orchestrator review and independent Neon E2E testing. Once both pass, commit and push the new head for fresh checks and clean-room review. Keep watching through retries and pushes until the PR is squash merged.
+- **All required gates pass**
+  - **`uat` PR** — Automatically merge the verified head into `uat` (squash for features; merge commit for `main` → `uat` sync PRs).
+  - **`main` RC PR** — Do **not** merge. Call `unwatch_pull_request` and hand off for explicit human merge approval.
+- **Review denied or checks fail** — Assess every finding. If no change is needed, post concrete counter-evidence on the PR and [requeue review or rerun the failed check](DEPLOYMENT_PIPELINE.md#pr-review-outcomes). Otherwise, coordinate fixes and repeat orchestrator review and independent Neon E2E testing. Once both pass, commit and push the new head for fresh checks and clean-room review (for `main` RC PRs, land fixes through a `feature/*` → `uat` PR to advance the RC head). Keep watching through retries and pushes until the `uat` PR is merged or the `main` RC PR is green and handed off for human merge approval.
 
 ## Check the jam window
 

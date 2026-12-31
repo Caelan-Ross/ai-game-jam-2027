@@ -9,21 +9,69 @@
  */
 import path from 'node:path';
 import fs from 'node:fs';
-import { fileURLToPath, pathToFileURL } from 'node:url';
 import { ImageUtils, NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { dedup, prune, quantize, resample, weld } from '@gltf-transform/functions';
 
-export function assetBytes(file) {
+function assetFiles(file) {
   const files = new Set([path.resolve(file)]);
   if (path.extname(file).toLowerCase() === '.gltf') {
     const { buffers = [], images = [] } = JSON.parse(fs.readFileSync(file, 'utf8'));
     for (const { uri } of [...buffers, ...images]) {
       if (!uri || /^data:/i.test(uri)) continue;
-      files.add(fileURLToPath(new URL(uri, pathToFileURL(file))));
+      // Match NodeIO's local resource resolution, including escaped filenames.
+      files.add(path.resolve(path.dirname(file), decodeURIComponent(uri)));
     }
   }
+  return files;
+}
+
+function totalBytes(files) {
   return [...files].reduce((total, name) => total + fs.statSync(name).size, 0);
+}
+
+export function assetBytes(file) {
+  return totalBytes(assetFiles(file));
+}
+
+function checkOutput(output, sources) {
+  const existing = fs.lstatSync(output, { throwIfNoEntry: false });
+  if (!existing) return;
+  if (!existing.isFile()) throw new Error(`Expected a regular output file: ${output}`);
+  for (const source of sources) {
+    const stat = fs.statSync(source);
+    if (existing.dev === stat.dev && existing.ino === stat.ino) {
+      throw new Error(`Refusing to overwrite source file: ${source}`);
+    }
+  }
+}
+
+async function serializeGltf(io, doc, output, sources) {
+  const { dir, name } = path.parse(output);
+  const allocated = new Map();
+  function allocate(index, extension) {
+    for (let n = 0; ; n++) {
+      const file = `${name}.${index}${n ? '-' + n : ''}.${extension}`;
+      const target = path.join(dir, file);
+      const uri = encodeURIComponent(file);
+      if (allocated.has(uri) || sources.has(target) || fs.lstatSync(target, { throwIfNoEntry: false })) continue;
+      allocated.set(uri, target);
+      return uri;
+    }
+  }
+  doc.getRoot().listBuffers().forEach((buffer, i) => buffer.setURI(allocate(i, 'bin')));
+  doc.getRoot().listTextures().forEach((texture, i) => {
+    texture.setURI(allocate(i, ImageUtils.mimeTypeToExtension(texture.getMimeType())));
+  });
+
+  // NodeIO.write() reuses URIs and opens sidecars for replacement. Inspect the
+  // actual resource map first, then create only the allocated files exclusively.
+  const { json, resources } = await io.writeJSON(doc);
+  const sidecars = Object.entries(resources).map(([uri, data]) => {
+    if (!allocated.has(uri)) throw new Error(`Unexpected output resource: ${uri}`);
+    return [allocated.get(uri), data];
+  });
+  return { content: JSON.stringify(json, null, 2), sidecars };
 }
 
 export async function optimizeAsset(inputPath, outputPath) {
@@ -31,22 +79,43 @@ export async function optimizeAsset(inputPath, outputPath) {
   const input = path.resolve(inputPath);
   const { dir, name, ext } = path.parse(input);
   const output = path.resolve(outputPath ?? path.join(dir, `${name}.opt${ext}`));
-  const beforeBytes = assetBytes(input);
+  const inExt = path.extname(input).toLowerCase();
+  const outExt = path.extname(output).toLowerCase();
+  if (![inExt, outExt].every(value => value === '.glb' || value === '.gltf')) {
+    throw new Error('Unsupported extension. Input and output must use .glb or .gltf');
+  }
+  const sources = assetFiles(input);
+  checkOutput(output, sources);
+  const beforeBytes = totalBytes(sources);
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
   const doc = await io.read(input);
   await doc.transform(dedup(), resample(), prune(), weld(), quantize());
-  if (output.endsWith('.gltf')) {
-    // NodeIO otherwise reuses input URIs and overwrites the original .bin
-    // when writing an optimized sibling next to its source.
-    const base = encodeURIComponent(path.parse(output).name);
-    doc.getRoot().listBuffers().forEach((buffer, i) => buffer.setURI(`${base}.${i}.bin`));
-    doc.getRoot().listTextures().forEach((texture, i) => {
-      const extension = ImageUtils.mimeTypeToExtension(texture.getMimeType());
-      texture.setURI(`${base}.${i}.${extension}`);
-    });
+  const { content, sidecars } = outExt === '.gltf'
+    ? await serializeGltf(io, doc, output, sources)
+    : { content: await io.writeBinary(doc), sidecars: [] };
+  const parent = path.dirname(output);
+  fs.mkdirSync(parent, { recursive: true });
+  const staging = fs.mkdtempSync(path.join(parent, '.optimize-'));
+  const created = [];
+  try {
+    const temp = path.join(staging, 'asset');
+    fs.writeFileSync(temp, content);
+    for (const [file, data] of sidecars) {
+      const fd = fs.openSync(file, 'wx');
+      created.push(file);
+      try {
+        fs.writeFileSync(fd, data);
+      } finally {
+        fs.closeSync(fd);
+      }
+    }
+    fs.renameSync(temp, output);
+  } catch (error) {
+    for (const file of created) fs.unlinkSync(file);
+    throw error;
+  } finally {
+    fs.rmSync(staging, { recursive: true, force: true });
   }
-  fs.mkdirSync(path.dirname(output), { recursive: true });
-  await io.write(output, doc);
   return { output, beforeBytes, afterBytes: assetBytes(output) };
 }
 

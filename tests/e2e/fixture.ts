@@ -31,14 +31,8 @@ resize();
 window.addEventListener('resize', resize);
 canvas.addEventListener('pointerdown', recordInput);
 window.addEventListener('keydown', () => {
-  // Keep keyboard controls available if the embedding permissions policy denies polling.
-  try {
-    input.poll();
-    state.key = String(input.isActionDown('probe'));
-  } catch (error) {
-    if (!(error instanceof DOMException && error.name === 'SecurityError')) throw error;
-    state.key = String(input.isKeyDown('Space'));
-  }
+  input.poll();
+  state.key = String(input.isActionDown('probe'));
   if (state.key === 'true') recordInput();
 });
 window.addEventListener('blur', () => { state.key = String(input.isKeyDown('Space')); });

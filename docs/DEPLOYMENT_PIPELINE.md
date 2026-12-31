@@ -36,14 +36,16 @@ Repeat for each release. Squashing the synchronization can copy identical files 
 
 Run `node scripts/lint-workflows.mjs` locally and in CI. The dependency-free linter checks the repository's two-space YAML subset, timeouts, immutable action pins, checkout credential settings and privileged workflow restrictions. Use block mappings for jobs and steps. The [policy helper](../scripts/pipeline-gate-policy.mjs) specifies the behavior tested against the inline Bash with mocked GitHub calls. These tests require Bash and jq.
 
-### UAT PR review outcomes
+### PR review outcomes
 
-The main Neon orchestrator thread that opens a PR to `uat` immediately calls `watch_pull_request` with `until: "merged"`. It wakes on check and review results and handles the following outcomes without user intervention. Keep the watch active across retries and pushes until the merge completes. RC PRs to `main` are outside this automatic loop.
+The originating Neon orchestrator thread watches both `uat` PRs and `main` RC PRs (`watch_pull_request`) across checks, clean-room reviews and rework without user intervention. Only `uat` PRs auto-merge; `main` RC PRs stop when green and await explicit human merge approval.
 
-1. **Approved** — The originating orchestrator automatically squash merges feature PRs into `uat` once `checks` and `agent-review/neon` pass on the current head SHA. For same-repository `main` → `uat` synchronization PRs, use a merge commit after those gates pass.
+1. **Approved**
+   - **`uat` PRs** — The originating orchestrator automatically squash merges feature PRs into `uat` once `checks` and `agent-review/neon` pass on the current head SHA. For same-repository `main` → `uat` synchronization PRs, use a merge commit after those gates pass.
+   - **`main` RC PRs** — Once `checks`, `rc-source-check`, `agent-review/neon` and `agent-review/astra` all pass on the current head SHA, the orchestrator does **not** merge. It calls `unwatch_pull_request`, reports the verified RC state and awaits explicit human merge approval (merge with a merge commit, then synchronize `main` → `uat`).
 2. **Denied with actionable notes or failed checks** — The originating orchestrator examines every finding and failed check.
    - **Counter with evidence** — Post code references, test output, reproduction steps or specification evidence on the PR showing why no change is needed. For a disputed denial on an unchanged head, use [manual reconciliation](#manual-reconciliation) to requeue review. For a transient CI failure, rerun the failed check. Evidence alone cannot satisfy either gate.
-   - **Fix the issue** — Coordinate the reviewer's suggested fix or another solution the engineer determines best. Repeat orchestrator review and independent Neon E2E testing. After both pass, the orchestrator commits and pushes the new head SHA for fresh checks and clean-room review.
+   - **Fix the issue** — Coordinate the reviewer's suggested fix or another solution the engineer determines best. Repeat orchestrator review and independent Neon E2E testing. After both pass, the orchestrator commits and pushes the new head SHA for fresh checks and clean-room review (for `main` RC PRs, land fixes via a `feature/*` → `uat` PR so `uat` advances the RC head). Keep watching across retries and new head SHAs until the `uat` PR merges or the `main` RC PR is fully green and handed off for human merge approval.
 
 ## Webhook dispatcher
 
@@ -59,7 +61,7 @@ Configure the relay to filter deliveries before starting an agent. Use these con
 
 Deduplicate by `x-github-delivery` and coalesce rapid pushes for 120 seconds per PR, base and head SHA. Keep retargets distinct from push deliveries. Use the filtered `pending --pr … --sha …` command below for each event. If a retarget arrives before the workflow writes its retry notices, recheck after the queue job finishes.
 
-Configure a separate low-frequency reconciliation task every **15–30 minutes** in the trusted environment. Run the unfiltered [reconciliation command](#manual-reconciliation) to recover missed webhooks, delayed queue writes and abandoned claims. Follow the same live checks and claim protocol for each returned task. A claim becomes stale at **30 minutes**. An empty result requires no review. Relay filters and the schedule are external configuration and must be verified separately.
+Every **30 minutes**, a background `systemd --user` timer or cron job in the trusted environment runs the unfiltered [reconciliation command](#manual-reconciliation) (`node scripts/agent-review-status.mjs pending --repo "$REPO"`). It triggers the on-demand webhook only for pending tasks or claims stale after 30 minutes. An empty result starts no T3 threads and sends no notifications. Apply the same live checks and claim protocol to recovered tasks. Verify the external schedule and relay filters separately.
 
 ## Configure the reviewer App
 
@@ -89,7 +91,7 @@ The trusted publisher uses a repository-scoped installation token for `publish`,
    ```
 
 4. Launch each reviewer with `t3_thread_launch`, `reviewPullRequest` set to the PR URL and `workspaceStrategy.type` set to `worktree`. Verify the isolated checkout matches the claimed SHA. Give each reviewer the change, its base and the review criteria. Only on a requeued `uat` review may Neon also inspect its own prior review and the orchestrator's public counter-evidence comment on the PR. Exclude development-thread history and the other reviewer's findings. Run PR commands in the [credential-free environment](#run-untrusted-checks).
-5. Clean-room reviewers never merge or publish. They return structured verdicts through the review channel. The trusted publisher [validates and publishes](#publish-trusted-verdicts) once it has every required verdict. Discard superseded results. For `uat`, the originating orchestrator [handles approvals, denials and failed checks](#uat-pr-review-outcomes) under its existing watch.
+5. Clean-room reviewers never merge or publish. They return structured verdicts through the review channel. The trusted publisher [validates and publishes](#publish-trusted-verdicts) once it has every required verdict. Discard superseded results. The originating orchestrator [handles approvals, denials and failed checks](#pr-review-outcomes) under its existing watch (auto-merging `uat`, or unwatching and awaiting human merge approval once `main` RC gates are all green).
 
 ### Run untrusted checks
 

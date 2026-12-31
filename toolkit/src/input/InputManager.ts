@@ -29,7 +29,7 @@ export class InputManager {
   private readonly mouseDown = new Set<number>();
   private readonly prevActions = new Set<string>();
   private readonly currActions = new Set<string>();
-  private readonly gamepadActions = new Set<string>();
+  private readonly lastGamepadButtons = new Set<number>();
   private readonly pendingEdges = new Map<string, 'single' | 'both'>();
   private readonly bothEdges = new Set<string>();
 
@@ -52,14 +52,12 @@ export class InputManager {
 
   bindAction(action: string, binding: ActionBinding): void {
     this.pendingEdges.delete(action);
-    this.gamepadActions.delete(action);
     this.bindings.set(action, binding);
   }
 
   unbindAction(action: string): void {
     this.bindings.delete(action);
     this.pendingEdges.delete(action);
-    this.gamepadActions.delete(action);
   }
 
   /**
@@ -72,16 +70,15 @@ export class InputManager {
       this.prevActions.add(action);
     }
     this.currActions.clear();
-    this.gamepadActions.clear();
+    this.lastGamepadButtons.clear();
     this.bothEdges.clear();
 
-    const gamepad = this.getPrimaryGamepad();
+    this.getPrimaryGamepad()?.buttons.forEach((button, index) => {
+      if (button.pressed) this.lastGamepadButtons.add(index);
+    });
 
     for (const [action, binding] of this.bindings.entries()) {
-      if (gamepad && binding.gamepadButtons?.some((index) => gamepad.buttons[index]?.pressed)) {
-        this.gamepadActions.add(action);
-      }
-      const down = this.isBindingDown(action, binding);
+      const down = this.isBindingDown(binding);
       if (down) this.currActions.add(action);
       const pending = this.pendingEdges.get(action);
       if (pending === 'both' || (pending === 'single' && down === this.prevActions.has(action))) {
@@ -168,8 +165,8 @@ export class InputManager {
     }
   }
 
-  private isBindingDown(action: string, binding: ActionBinding): boolean {
-    return this.gamepadActions.has(action) ||
+  private isBindingDown(binding: ActionBinding): boolean {
+    return binding.gamepadButtons?.some((index) => this.lastGamepadButtons.has(index)) ||
       (binding.keys?.some((code) => this.keysDown.has(code)) ?? false) ||
       (binding.mouseButtons?.some((button) => this.mouseDown.has(button)) ?? false);
   }
@@ -177,7 +174,7 @@ export class InputManager {
   private captureChanges(): void {
     // Use the last polled gamepad state so overlapping bindings act as one button.
     for (const [action, binding] of this.bindings) {
-      const changed = this.isBindingDown(action, binding) !== this.currActions.has(action);
+      const changed = this.isBindingDown(binding) !== this.currActions.has(action);
       const pending = this.pendingEdges.get(action);
       if (changed && !pending) {
         this.pendingEdges.set(action, 'single');
@@ -222,5 +219,6 @@ export class InputManager {
     this.keysDown.clear();
     this.mouseDown.clear();
     this.pendingEdges.clear();
+    this.captureChanges();
   };
 }

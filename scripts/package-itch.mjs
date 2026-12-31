@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** Usage: node scripts/package-itch.mjs [sourceDir=dist] [outputZip=release/game-html5.zip] [--manifest path | --no-manifest] */
+/** Usage: node scripts/package-itch.mjs [sourceDir=dist] [outputZip=release/game-html5.zip] [--manifest path | --no-manifest] [--overwrite-manifest] */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { parseArgs } from 'node:util';
@@ -254,7 +254,29 @@ export function createReleaseManifest({ outputZip, result, cwd = process.cwd(), 
   };
 }
 
-function validateManifestPath(sourceDir, outputZip, manifestPath) {
+const defaultZip = 'release/game-html5.zip';
+
+export function defaultManifestPath(outputZip) {
+  return path.resolve(outputZip) === path.resolve(defaultZip)
+    ? path.join(path.dirname(outputZip), 'manifest.json')
+    : `${outputZip}.manifest.json`;
+}
+
+function isReleaseManifest(file, outputZip) {
+  const contents = withFile(file, readFlags, fd => fs.readFileSync(fd, 'utf8'));
+  let manifest;
+  try {
+    manifest = JSON.parse(contents);
+  } catch {
+    return false;
+  }
+  return typeof manifest?.createdAtUtc === 'string' && Number.isFinite(Date.parse(manifest.createdAtUtc)) &&
+    ['node', 'vite', 'fflate'].every(name => typeof manifest.tools?.[name] === 'string') &&
+    manifest.zip?.fileName === path.basename(outputZip) &&
+    typeof manifest.zip.sha256 === 'string' && /^[a-f0-9]{64}$/i.test(manifest.zip.sha256);
+}
+
+function validateManifestPath(sourceDir, outputZip, manifestPath, overwriteManifest) {
   // Resolve existing ancestors even when the final directory has yet to be created.
   let parent = path.dirname(manifestPath);
   while (!fs.statSync(parent, { throwIfNoEntry: false })) {
@@ -272,17 +294,21 @@ function validateManifestPath(sourceDir, outputZip, manifestPath) {
   if (!path.relative(zip, target) || (existing && !existing.isFile())) {
     throw new Error('Manifest must be a separate file from the ZIP');
   }
+  if (existing && overwriteManifest !== true && !isReleaseManifest(target, outputZip)) {
+    throw new Error(`Refusing to replace unrelated file ${target}. Use --overwrite-manifest to replace it explicitly.`);
+  }
 }
 
 export function packageItch({
-  sourceDir = 'dist', outputZip = 'release/game-html5.zip', maxCompressedBytes = limits.compressed, manifestPath,
+  sourceDir = 'dist', outputZip = defaultZip, maxCompressedBytes = limits.compressed,
+  manifestPath, overwriteManifest = false,
 } = {}) {
   const { files, unpacked } = validateSourceFiles(sourceDir);
   const parent = path.dirname(outputZip);
   fs.mkdirSync(parent, { recursive: true });
   if (manifestPath !== undefined) {
     manifestPath = path.resolve(manifestPath);
-    validateManifestPath(sourceDir, outputZip, manifestPath);
+    validateManifestPath(sourceDir, outputZip, manifestPath, overwriteManifest);
   }
   // Snapshot before creating untracked staging files or replacing an existing export.
   const git = manifestPath ? gitState(process.cwd()) : undefined;
@@ -304,6 +330,8 @@ export function packageItch({
       try {
         const file = path.join(privateDir, 'manifest.json');
         fs.writeFileSync(file, JSON.stringify(manifest, null, 2) + '\n', { mode: 0o600 });
+        // Another export may have claimed the path while this ZIP was being built.
+        validateManifestPath(sourceDir, outputZip, manifestPath, overwriteManifest);
         fs.renameSync(temp, outputZip);
         fs.renameSync(file, manifestPath);
         result.manifest = manifest;
@@ -322,15 +350,18 @@ export function packageItch({
 if (import.meta.main) {
   try {
     const { positionals, values } = parseArgs({
-      allowPositionals: true, options: { manifest: { type: 'string' }, 'no-manifest': { type: 'boolean' } },
+      allowPositionals: true, options: {
+        manifest: { type: 'string' }, 'no-manifest': { type: 'boolean' }, 'overwrite-manifest': { type: 'boolean' },
+      },
     });
-    if (positionals.length > 2 || (values.manifest !== undefined && values['no-manifest'])) {
-      throw new Error('Expected [sourceDir] [outputZip] [--manifest path | --no-manifest]');
+    if (positionals.length > 2 || (values['no-manifest'] && (values.manifest !== undefined || values['overwrite-manifest']))) {
+      throw new Error('Expected [sourceDir] [outputZip] [--manifest path | --no-manifest] [--overwrite-manifest]');
     }
-    const [sourceDir, outputZip = 'release/game-html5.zip'] = positionals;
-    const manifestPath = values['no-manifest'] ? undefined :
-      values.manifest ?? path.join(path.dirname(outputZip), 'manifest.json');
-    const { entries, unpacked, compressed, manifest } = packageItch({ sourceDir, outputZip, manifestPath });
+    const [sourceDir, outputZip = defaultZip] = positionals;
+    const manifestPath = values['no-manifest'] ? undefined : values.manifest ?? defaultManifestPath(outputZip);
+    const { entries, unpacked, compressed, manifest } = packageItch({
+      sourceDir, outputZip, manifestPath, overwriteManifest: values['overwrite-manifest'],
+    });
     console.log(`Validated ${outputZip}: ${entries.length} entries, ${unpacked} bytes unpacked, ${compressed} bytes compressed`);
     if (manifest) console.log(`SHA-256: ${manifest.zip.sha256} (manifest: ${manifestPath})`);
   } catch (error) {
