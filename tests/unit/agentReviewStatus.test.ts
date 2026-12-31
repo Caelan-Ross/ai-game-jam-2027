@@ -108,3 +108,14 @@ describe('computePendingReviews', () => {
     ]);
   });
 });
+
+describe('reviewEventForVerdict', () => {
+  it('maps both verdicts to native review events', () => {
+    expect(review.reviewEventForVerdict('approve')).toBe('APPROVE');
+    expect(review.reviewEventForVerdict('request-changes')).toBe('REQUEST_CHANGES');
+  });
+
+  it.each(['comment', 'APPROVE', '', undefined])('rejects unsupported verdict %s', (verdict) => {
+    expect(() => review.reviewEventForVerdict(verdict)).toThrow(/--verdict/);
+  });
+});
