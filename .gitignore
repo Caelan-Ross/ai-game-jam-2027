@@ -6,6 +6,10 @@ dist/
 release/
 *.zip
 
+# Playwright artifacts
+/test-results/
+/playwright-report/
+
 # Logs & local environment
 npm-debug.log*
 *.log

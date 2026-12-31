@@ -9,6 +9,9 @@
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:smoke": "playwright test",
     "package:itch": "node scripts/package-itch.mjs",
     "optimize:glb": "node scripts/optimize-glb.mjs"
   },
@@ -34,6 +37,7 @@
     "@gltf-transform/core": "^4.5.1",
     "@gltf-transform/extensions": "^4.5.1",
     "@gltf-transform/functions": "^4.5.1",
+    "@playwright/test": "^1.66.1",
     "@types/howler": "^2.2.13",
     "@types/node": "^22.0.0",
     "@types/seedrandom": "^3.0.8",
@@ -41,6 +45,7 @@
     "@types/three": "~0.187.0",
     "fflate": "^0.8.4",
     "typescript": "^7.1.2",
-    "vite": "^8.4.6"
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
   }
 }

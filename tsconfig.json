@@ -18,5 +18,11 @@
       "@toolkit/*": ["./toolkit/src/*"]
     }
   },
-  "include": ["toolkit/src/**/*.ts", "vite.config.ts"]
+  "include": [
+    "toolkit/src/**/*.ts",
+    "tests/**/*.ts",
+    "vite.config.ts",
+    "vitest.config.ts",
+    "playwright.config.ts"
+  ]
 }

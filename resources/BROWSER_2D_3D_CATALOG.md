@@ -1,7 +1,7 @@
 # Browser 2D & 3D General-Purpose Resource Catalog
 
 Curated, game-agnostic library & asset reference for **AI Game Jam 2027** pre-jam preparation.
-Everything listed here is **general-purpose** and permissively licensed (`MIT`, `Apache-2.0`, `Zlib`, `CC0`, `OFL-1.1`).
+Check each tool’s terms and each pack’s license before use. Optional services and third-party packs may have separate usage and attribution requirements.
 
 > **Reminder:** When any external pack below is downloaded into the repository, log the exact pack name, creator, URL, license, and timestamp in [CREDITS_AND_DISCLOSURES.md](../CREDITS_AND_DISCLOSURES.md) and [JAM_LOG.md](../JAM_LOG.md).
 
@@ -25,6 +25,20 @@ Everything listed here is **general-purpose** and permissively licensed (`MIT`, 
 | **Perf Overlay** | `stats.js` | MIT | Lightweight FPS / frame-time / memory monitor (`F3` toggle via `PerfOverlay`) |
 | **Offline Fonts** | `@fontsource/inter`, `@fontsource/space-grotesk`, `@fontsource/jetbrains-mono`, `@fontsource/press-start-2p` | OFL-1.1 | Self-hosted WOFF2 fonts (UI sans, geometric display, mono HUD, pixel retro) — zero CDN calls in itch.io ZIPs |
 | **Build & Export** | `vite`, `typescript`, `fflate` | MIT / Apache-2.0 | Relative-path (`base: './'`) HTML5 builds + validated Deflate itch.io ZIP packager |
+| **Unit & Simulation Tests** | `vitest` (`5.1.2`) | MIT | Headless unit and simulation tests via `npm test` |
+| **Browser Smoke Tests** | `@playwright/test` (`1.66.1`) | Apache-2.0 | Chromium smoke and regression tests via `npm run test:smoke`. Set `SMOKE_URL` to target a URL or `SMOKE_SCREENSHOT=1` to capture screenshots. |
+
+### Installed Agent Skills (`.agents/skills/`)
+
+[ndragun92/gamedev-craft](https://github.com/ndragun92/gamedev-craft/tree/9902ae20f9b7e4fd9680a1e79219818158b66f2e) provides 20 general-purpose game development skills pinned to `9902ae20f9b7e4fd9680a1e79219818158b66f2e`. The MIT license is retained at [`.agents/skills/LICENSE.gamedev-craft`](../.agents/skills/LICENSE.gamedev-craft).
+
+The installed directories share the `gamedev-craft-` prefix.
+
+- **Planning & review** — audit, director, concept, vertical-slice, playtesting, shipping
+- **Interaction & systems** — movement, controls, encounters, feedback, loot, onboarding, recovery, coop
+- **Presentation & performance** — frame-pacing, visual-readability, audio, character-animation, level-design, loading
+
+**Wait until Jan 1, 2027 at 12:00 AM CT** to apply any skill to the entry, especially `concept`, `level-design` and `vertical-slice`.
 
 ---
 
@@ -96,7 +110,18 @@ Already downloaded locally (all **CC0 1.0 Universal**; tracked in [CREDITS_AND_D
 - `assets/third-party/kenney/interface-sounds/` — General UI interaction SFX (`.ogg`)
 - `assets/third-party/kenney/impact-sounds/` — General physical impact SFX (`.ogg`)
 
-## 7. Optional Browser Tooling to Consider Next (Still Pre-Jam Allowed)
+---
+
+## 7. Optional Browser & AI Pipeline Tooling to Consider
+
+These optional references include suggestions from the AI Game Jam Discord (`#ai-tools`, `#resources`, `#programming`, `#art`, `#audio`). **Entry-specific use starts Jan 1, 2027 at 12:00 AM CT.** Log tools and assets actually used in [CREDITS_AND_DISCLOSURES.md](../CREDITS_AND_DISCLOSURES.md) and [JAM_LOG.md](../JAM_LOG.md), including AI models and applicable licenses.
+
+- **2D sprites & animation** — [SpriteCook](https://www.spritecook.ai/agents) offers an MCP server for transparent, grid-aligned pixel art and animated sprite sheets.
+- **3D meshes & rigging** — Meshy or Tripo can generate base `.glb` meshes. Use Blender MCP and reusable Python asset or auto-rigging scripts before running `npm run optimize:glb`.
+- **Visual & motion references** — Short concept images or video clips from Fal.ai, Higgsfield or Venice.ai can establish visual and motion targets before coding character animations. Another option is to use authorized gameplay footage with ControlNets.
+- **Audio & music** — Options include [Treblo](https://treblo.com) (free AI music generation), Suno, ElevenLabs, Venice.ai audio routing and licensed itch.io OST packs. General background music cues include `minor key`, `instrumental` and explicit descriptions of timbre, rhythm and instrumentation.
+- **UI motion & ZIP size** — GSAP supports UI/HUD tweening. Procedural PBR textures can reduce the size of packaged assets.
+- **Automated QA & quotas** — Use `npm test` for headless simulation and hitbox assertions. Run `npm run test:smoke` to check startup, visible canvas dimensions and browser frame delivery (FPS). Without `SMOKE_URL`, the harness previews `dist/index.html` if available or checks an in-memory canvas. Reuse assets and rigs across similar entities to conserve generation quotas.
 
 - **2D Sprite Atlas Packing:** Free Texture Packer or ShoeBox / `spritesmith` for combining 2D sprites into single draw-call atlases.
 - **Browser Audio Conversion:** `ffmpeg` batch script to normalize general SFX/music to `.ogg` / `.mp3` for smallest ZIP footprint.

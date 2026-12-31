@@ -7,14 +7,18 @@ Project workspace for **Asmongold's AI Game Jam (2027)** — [joinaigamejam.com]
 > **Start Rule Reminder:** Game-specific work begins **January 1, 2027 at 12:00 AM Central Time**.
 > Do **not** add game design documents, project-specific AI prompts, game code, art, menus, or levels before then. Keep dated version history (commits, screenshots, exports) from Jan 1 onward in case organizers request proof of work.
 
-## Schedule (Central Time)
+## Schedule & Voting (Central Time)
+
+Checked against the official [rules](https://joinaigamejam.com/#/rules) and [FAQ](https://joinaigamejam.com/#/faq) on Dec 30, 2026. **Both community votes use gameplay trailers only.** The voting site keeps game and store links private.
 
 - **Jan 1, 2027 (12:00 AM CT):** Build window opens
 - **Jan 28, 2027 (11:59 PM CT):** Submission deadline
-- **Jan 29–31, 2027:** Community trailer voting (top 30 advance)
-- **Feb 1, 2027:** Live Finals & fresh community vote
+- **Jan 29–31, 2027:** Qualifying vote on trailers. The top 30 advance.
+- **Feb 1, 2027:** Live Finals. Each finalist gets about five minutes for a trailer, developer introduction, gameplay, commentary and panel feedback. Qualifying votes reset. After the showcase, each verified voter can pick up to three distinct finalists on a fresh ballot.
 
 ## Prizes ($100,000 + 5,000 Gifted Subs)
+
+One game can win multiple awards.
 
 - **1st Place:** $50,000 (Community vote)
 - **2nd Place:** $25,000 (Community vote)
@@ -41,9 +45,12 @@ Project workspace for **Asmongold's AI Game Jam (2027)** — [joinaigamejam.com]
   - Max **512 MiB** compressed, **2 GiB** unpacked, **10,000 entries**, **512 MiB per file**
   - Stored or Deflate compression only; no passwords, nested archives, or links
   - Browser games must include a playable export in the ZIP
+- [ ] **Keep the submitted ZIP unchanged and itch.io authorized.** The scanner pins the ZIP’s SHA-256 fingerprint on the first verified download and periodically rechecks it. Disconnecting itch.io suspends eligibility. Any build or entry edit requires a new scan and approval.
 - [ ] **YouTube or Vimeo trailer**: **60+ seconds** total with **30+ seconds of unedited gameplay**
   - No download/store links, QR codes, external instructions, or playtest/DM requests anywhere in the video, description, thumbnail, cover, overlays, or end cards.
-- [ ] Never share builds, download links, or playtest requests in the jam Discord (including DMs).
+- [ ] **Share progress safely.** Use `#asmongamejam` for progress posts. In `#work-in-progress` or `#trailers`, put a direct YouTube or Vimeo URL on its own line and strip extra sharing or tracking parameters.
+- [ ] **Keep the jam Discord free of builds, installers, archives, store pages, download links and referral offers.** Avoid requests for DMs or playtests, including private playtest invitations.
+  - Useful Discord commands include `/verify`, `/entry`, `/status`, `/staff` and `/safety`.
 
 ## IP & Ownership
 
