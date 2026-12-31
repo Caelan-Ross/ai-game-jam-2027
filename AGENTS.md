@@ -18,3 +18,9 @@
 ## Version Control & Proof-of-Work
 
 - **Always commit after major steps:** After completing and verifying any major step, milestone, or feature, always stage and commit the work with a clear commit message (and log significant milestones in `JAM_LOG.md`) to maintain a clean, dated proof-of-work history.
+
+## Branching, Pull Requests & Clean-Room Review Gates
+
+- Start each `feature/*` branch from `origin/uat` in a local worktree. Open a PR to `uat` and require `checks` plus clean-room Neon (`high`, `agent-review/neon`).
+- Promote only this repository's `uat` to `main` through a release candidate PR. Require `checks`, `rc-source-check` and parallel clean-room reviews by Neon and Astra 6.3 (both `high`, `agent-review/neon` and `agent-review/astra`).
+- Keep reviewers isolated from development threads and each other's findings. Follow the [deployment pipeline runbook](docs/DEPLOYMENT_PIPELINE.md).

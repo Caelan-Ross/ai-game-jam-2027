@@ -112,7 +112,7 @@ The December 30 Discord digest covered `#ai-tools`, `#resources`, `#programming`
 | [Remix](https://remix.gg) | Web game builder | #ai-tools | Founder promoted competition-ready exports. Verify the exported package against current rules. | Optional |
 | Evergohub | AI game studio and engine | #ai-tools | Self-promoted by its maker. No independent evaluation was supplied. | Optional |
 | GitHub Pages | Static hosting | #ai-tools | Browser build hosting for sharing and testing. | Optional · deployment unconfirmed |
-| GitHub Actions | Continuous integration | #ai-tools | Automates checks, builds and deployment. | **Active** · [CI workflow](.github/workflows/ci.yml) (pre-jam checks and conditional post-Jan-1 build/ZIP/preview gate; no deployment) |
+| GitHub Actions | Continuous integration | #ai-tools | Automates checks, builds and deployment. | **Active** · [CI workflow](.github/workflows/ci.yml) and [pipeline gates](.github/workflows/pipeline-gates.yml) (conditional build/ZIP/preview checks, PR source checks and clean-room review statuses, UAT hosting disabled) |
 
 ## 7. Workflow advice, offers and risks
 

@@ -1,0 +1,83 @@
+name: Pipeline Gates
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+    branches: [uat, main]
+  push:
+    branches: [uat]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rc-source-check:
+    if: github.event_name == 'pull_request' && github.base_ref == 'main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require the same repository's uat branch
+        env:
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          if [[ "$HEAD_REPO" != "$GITHUB_REPOSITORY" || "$HEAD_REF" != uat ]]; then
+            echo "::error::Only release candidates from this repository's uat branch may target main."
+            exit 1
+          fi
+
+  init-review-gates:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      statuses: write
+    steps:
+      - name: Queue missing commit statuses without checking out PR code
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          BASE_REF: ${{ github.base_ref }}
+          IS_DRAFT: ${{ github.event.pull_request.draft }}
+        shell: bash
+        run: |
+          queue_review() {
+            local context="agent-review/$1" label="$2" description
+            local endpoint="repos/$GITHUB_REPOSITORY"
+            local existing
+            existing=$(gh api "$endpoint/commits/$HEAD_SHA/status" --paginate \
+              --jq ".statuses[] | select(.context == \"$context\") | \"\(.state)\t\(.description // \"\")\"" | head -n 1)
+            if [[ -n "$existing" ]]; then
+              # Preserve active claims and verdicts, but promote a Draft notice when marked ready.
+              if [[ "$IS_DRAFT" == true || "$existing" != $'pending\tDraft PR:'* ]]; then
+                return
+              fi
+            fi
+
+            if [[ "$IS_DRAFT" == true ]]; then
+              description="Draft PR: mark ready for clean-room $label review"
+            else
+              description="Queued for clean-room $label review"
+            fi
+            gh api -X POST "$endpoint/statuses/$HEAD_SHA" --silent \
+              -f state=pending -f "context=$context" -f "description=$description"
+          }
+
+          if [[ "$BASE_REF" == uat ]]; then
+            queue_review neon Neon
+          elif [[ "$BASE_REF" == main && "$HEAD_REF" == uat ]]; then
+            queue_review neon "Neon RC"
+            queue_review astra "Astra 6.3 RC"
+          fi
+
+  # Reserved for a local-server UAT hook on push to uat after Jan 1, 2027 at 00:00 CST.
+  # Keep disabled until the build window opens. No hosting or deployment runs here.
+  uat-deploy-placeholder:
+    if: false
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "UAT hosting is disabled."

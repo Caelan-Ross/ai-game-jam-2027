@@ -26,6 +26,7 @@ jobs:
         run: |
           node --check scripts/package-itch.mjs
           node --check scripts/optimize-glb.mjs
+          node --check scripts/agent-review-status.mjs
       - run: npx playwright install --with-deps chromium
       - name: Smoke test in memory
         run: npm run test:smoke

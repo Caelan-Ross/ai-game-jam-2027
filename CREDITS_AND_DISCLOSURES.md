@@ -36,6 +36,7 @@ Track engine plugins, open-source packages, and reusable game-agnostic systems (
 | `@playwright/test` (`1.66.1`) | Browser Smoke Test Runner | https://github.com/microsoft/playwright | Apache-2.0 | `2026-12-30 21:03 CST` / `2026-12-31T03:03Z` | General-purpose Chromium browser smoke & regression checks (`npm run test:smoke`) |
 | `tests/unit/*`, `tests/e2e/*`, `vitest.config.ts`, `playwright.config.ts` | Reusable Test & Smoke Harness (In-Repo) | Local (`tests/`) | Project Repo | `2026-12-30 21:03 CST` / `2026-12-31T03:03Z` | General-purpose toolkit unit tests & browser build smoke-verification helpers prepared pre-jam |
 | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | Reusable CI Workflow (In-Repo) | Local (`.github/workflows/`) | Project Repo | `2026-12-30 22:01 CST` / `2026-12-31T04:01Z` | General-purpose GitHub Actions checks for types, unit tests, script syntax and Chromium smoke tests, with build and ZIP validation when a root entry point exists. |
+| [Pipeline gates](.github/workflows/pipeline-gates.yml), [review status helper](scripts/agent-review-status.mjs) and [runbook](docs/DEPLOYMENT_PIPELINE.md) | Reusable CI / Governance Tooling (In-Repo) | Local (`.github/workflows/`, `scripts/`, `docs/`) | Project Repo | `2026-12-30 22:25:41 CST` / `2026-12-31T04:25:41Z` | General-purpose PR source checks, clean-room review statuses and branch promotion guidance. UAT hosting is disabled. |
 
 ---
 
