@@ -14,7 +14,12 @@ flowchart TD
     C -->|Approved| E["A separate Neon subagent runs E2E game and verification tests"]
     E -->|Failure or regression| D
     E -->|Pass| F["Neon commits and opens or updates the PR to uat"]
-    F --> G["Isolated clean-room PR reviews and CI"]
+    F --> G["Originating Neon orchestrator watches CI and clean-room Neon review until merged"]
+    G -->|Both pass on current head| H["Orchestrator automatically squash merges into uat"]
+    G -->|Denial or failed checks| I["Orchestrator assesses each finding"]
+    I -->|Fix required| D
+    I -->|No change needed| J["Post counter-evidence and requeue review or rerun checks"]
+    J --> G
 ```
 
 | Stage | Owner | Exit condition |
@@ -82,11 +87,14 @@ Count both Astra roles together. Queue additional work unless the user explicitl
 
 Route failures to the orchestrator. Reproduce the issue, assign the correction and repeat review and independent testing. A blocked required check keeps the gate open. If the tree changes after approval, review and test the revised change again.
 
-After both passes, Neon confirms the staged diff matches the verified change, commits with a clear proof-of-work message, pushes and opens or updates the PR to `uat`. The development tester never sets PR statuses. Give clean-room reviewers only the PR change, base and criteria. Exclude development history and other reviewers' findings.
+After both passes, Neon confirms the staged diff matches the verified change, commits with a clear proof-of-work message, pushes and opens or updates the PR to `uat`. The development tester never sets PR statuses. Clean-room reviewers never merge PRs. Follow the [review isolation rules](DEPLOYMENT_PIPELINE.md#run-the-review-loop) for initial reviews and retries.
 
 The [deployment pipeline](DEPLOYMENT_PIPELINE.md) requires `checks` and `agent-review/neon` for `uat`. Only this repository's `uat` can advance to `main` through an RC PR. Require `checks`, `rc-source-check` and parallel `agent-review/neon` and `agent-review/astra` verdicts. All clean-room reviewers use `high`.
 
-Once a PR targeting `uat` is reviewed, it follows one of two outcomes (this rule applies only to `uat`, not `main`): squash merge into `uat` once all UAT gates pass on the current head SHA, or—on denial with actionable notes—review each finding and either post concrete evidence on the PR showing why no change is needed (or which assumption is incorrect) and requeue review, or fix it as suggested or as the engineer determines best, repeating orchestrator review and independent testing before Neon commits and pushes for fresh review of the new head SHA.
+Immediately after opening a PR to `uat`, the originating Neon orchestrator thread calls `watch_pull_request` with `until: "merged"`. On each wake, it checks the current head SHA and acts without waiting for the user. This automatic loop excludes RC PRs to `main`.
+
+- **Both gates pass** — Automatically squash merge the verified head into `uat`.
+- **Review denied or checks fail** — Assess every finding. If no change is needed, post concrete counter-evidence on the PR and [requeue review or rerun the failed check](DEPLOYMENT_PIPELINE.md#uat-pr-review-outcomes). Otherwise, coordinate fixes and repeat orchestrator review and independent Neon E2E testing. Once both pass, commit and push the new head for fresh checks and clean-room review. Keep watching through retries and pushes until the PR is squash merged.
 
 ## Check the jam window
 

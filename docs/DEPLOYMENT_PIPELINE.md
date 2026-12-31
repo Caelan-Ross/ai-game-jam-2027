@@ -19,12 +19,12 @@ Configure a [branch ruleset](https://docs.github.com/en/repositories/configuring
 
 ### UAT PR review outcomes
 
-These two post-review outcomes apply only to PRs targeting `uat` (not RC PRs targeting `main`):
+The main Neon orchestrator thread that opens a PR to `uat` immediately calls `watch_pull_request` with `until: "merged"`. It wakes on check and review results and handles the following outcomes without user intervention. Keep the watch active across retries and pushes until the squash merge completes. RC PRs to `main` are outside this automatic loop.
 
-1. **Approved** — Squash merge into `uat` once `checks` and `agent-review/neon` pass on the current head SHA.
-2. **Denied with actionable notes** — The orchestrator or engineer must review every finding and choose one response per finding.
-   - **Counter with evidence** — Post code references, runtime or test output, reproduction steps or specification evidence on the PR showing why no change is needed or where the reviewer's assumption is incorrect. If the head is unchanged, requeue the review on that SHA using the step 3 status command with `--state pending --description "Queued for retry"` in place of the claim flags. Follow [manual reconciliation](#manual-reconciliation) to start re-review.
-   - **Fix the issue** — Apply the reviewer's suggestion or the approach the engineer determines best. Repeat orchestrator review and independent testing. Neon then commits, pushes and submits the new head SHA for fresh clean-room review and checks.
+1. **Approved** — The originating orchestrator automatically squash merges into `uat` once `checks` and `agent-review/neon` pass on the current head SHA.
+2. **Denied with actionable notes or failed checks** — The originating orchestrator examines every finding and failed check.
+   - **Counter with evidence** — Post code references, test output, reproduction steps or specification evidence on the PR showing why no change is needed. For a disputed denial on an unchanged head, requeue review using the [step 3 status command](#run-the-review-loop) with `--state pending --description "Queued for retry"` in place of the claim flags. Follow [manual reconciliation](#manual-reconciliation) to start re-review. For a transient CI failure, rerun the failed check. Evidence alone cannot satisfy either gate.
+   - **Fix the issue** — Coordinate the reviewer's suggested fix or another solution the engineer determines best. Repeat orchestrator review and independent Neon E2E testing. After both pass, the orchestrator commits and pushes the new head SHA for fresh checks and clean-room review.
 
 ## Webhook dispatcher
 
@@ -53,15 +53,17 @@ Use Node 24 and authenticated `gh` in a trusted checkout. The dispatcher needs r
      --state pending --description "In progress: $RUN_ID"
    ```
 
-4. Launch each reviewer with `t3_thread_launch`, `reviewPullRequest` set to the PR URL and `workspaceStrategy.type` set to `worktree`. Verify the isolated checkout matches the claimed SHA. Give each reviewer only the change, its base and the review criteria. Exclude development-thread history and the other reviewer's findings. Collect both independent RC verdicts before publishing either.
-5. Recheck the head before reporting. Discard superseded results. Post a structured PR review comment for each reviewer covering the SHA, verdict, findings with file and line references, checks run and remaining risks. Report approval as `success` and denial as `failure`. Every denial must include actionable findings with file and line references. Link the comment with `--target-url`. Use `error` for a review that could not run.
+4. Launch each reviewer with `t3_thread_launch`, `reviewPullRequest` set to the PR URL and `workspaceStrategy.type` set to `worktree`. Verify the isolated checkout matches the claimed SHA. Give each reviewer the change, its base and the review criteria. Only on a requeued `uat` review may Neon also inspect its own prior review comment and the orchestrator's public counter-evidence comment on the PR. Exclude development-thread history and the other reviewer's findings. Collect both independent RC verdicts before publishing either.
+5. Clean-room reviewers only review, post their structured comments and set their commit statuses. They never merge PRs. Each reviewer rechecks the head before reporting and discards superseded results. The comment covers the SHA, verdict, findings with file and line references, checks run and remaining risks. Report approval as `success` and denial as `failure`. Every denial must include actionable findings with file and line references. Link the comment with `--target-url`. Use `error` for a review that could not run.
 
    ```sh
    node scripts/agent-review-status.mjs set --sha "$SHA" --reviewer "$REVIEWER" \
      --state "$VERDICT" --description "$SUMMARY" --target-url "$COMMENT_URL"
    ```
 
-Only a pending description starting with `In progress:` holds a claim. Refresh long-running claims before 30 minutes. At the timeout (configurable via `pending --stale-minutes 30`) or with an invalid timestamp the task is eligible again. All three terminal states stop retries. For UAT PRs, follow [UAT PR review outcomes](#uat-pr-review-outcomes). For an RC PR targeting `main` or an `error`, resolve findings or blockers, push fixes for a new SHA, or requeue with `--state pending --description "Queued for retry"`.
+   For `uat`, the originating orchestrator calls `watch_pull_request` with `until: "merged"` when it opens the PR. It automatically [squash merges on approval or handles denials and failed checks](#uat-pr-review-outcomes) without waiting for the user.
+
+Only a pending description starting with `In progress:` holds a claim. Refresh long-running claims before 30 minutes. At the timeout (configurable via `pending --stale-minutes 30`) or with an invalid timestamp the task is eligible again. All three terminal states stop retries. For an RC PR targeting `main` or an `error`, resolve findings or blockers, push fixes for a new SHA, or requeue with `--state pending --description "Queued for retry"`.
 
 ## Manual reconciliation
 
