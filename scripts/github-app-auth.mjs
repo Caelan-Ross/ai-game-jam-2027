@@ -19,14 +19,16 @@ export function validateRepository(repo) {
 
 export function loadAppConfig({ configPath, env = process.env, homedir = userHome() } = {}) {
   const defaultPath = join(homedir, '.config', 'ai-game-jam-2027', 'reviewer-app.json');
-  const path = configPath ?? (env.REVIEWER_APP_CONFIG || defaultPath);
+  const explicitPath = configPath ?? (env.REVIEWER_APP_CONFIG || undefined);
   let config;
   try {
-    config = JSON.parse(readFileSync(path, 'utf8'));
+    config = JSON.parse(readFileSync(explicitPath ?? defaultPath, 'utf8'));
   } catch (error) {
     // JSON.parse diagnostics can include fragments of the credential file.
     if (error instanceof SyntaxError) throw new Error('Invalid GitHub App configuration JSON');
-    if (error.code !== 'ENOENT') throw new Error('Cannot read GitHub App configuration');
+    if (error.code !== 'ENOENT' || explicitPath !== undefined) {
+      throw new Error('Cannot read GitHub App configuration');
+    }
     const fields = [
       'GITHUB_APP_ID', 'GITHUB_APP_INSTALLATION_ID', 'GITHUB_APP_PRIVATE_KEY_PATH', 'GITHUB_APP_REPOSITORY',
     ];
@@ -59,8 +61,7 @@ export function createAppJwt({ appId, privateKey, nowSec = Math.floor(Date.now()
 
 export async function mintInstallationToken(config, { fetchImpl = fetch, repo, nowSec } = {}) {
   const installationId = numericId(config.installationId, 'installationId');
-  const target = repo ?? config.repository;
-  if (target !== undefined) validateRepository(target);
+  const target = validateRepository(repo ?? config.repository);
   if (config.repository !== undefined && config.repository.toLowerCase() !== target.toLowerCase()) {
     throw new Error('Refusing to mint a GitHub App token for a different repository');
   }
@@ -83,7 +84,7 @@ export async function mintInstallationToken(config, { fetchImpl = fetch, repo, n
       'X-GitHub-Api-Version': '2022-11-28',
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify(target ? { repositories: [target.split('/')[1]] } : {}),
+    body: JSON.stringify({ repositories: [target.split('/')[1]] }),
   });
   if (!response.ok) throw new Error(`GitHub App token request failed (HTTP ${response.status})`);
 
