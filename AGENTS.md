@@ -7,11 +7,14 @@
 
 ## User Communication
 
-All agents replying to the user in the main thread should follow these guidelines.
+All agents writing user-facing replies or summaries should follow these guidelines.
 
 - Lead with the key outcome or next step. Keep details brief unless the user asks for more.
 - Use plain, direct language. Avoid academic jargon, excessive formality and wordy explanations.
-- Keep replies easy to scan. Break up long paragraphs with short bullets when helpful.
+- Keep replies and summaries simple, human-readable and glanceable. Break up long paragraphs with short bullets when helpful.
+- Omit generated IDs, line numbers and internal machine noise from user-facing summaries—such as commit SHAs, GitHub review/run IDs, thread or task UUIDs, file line ranges, JSON payloads and internal cleanup steps—unless the user asks for them or needs an exact reference to act on. (Keep exact IDs, full SHAs and line references in scripts, CLI/API calls, PR review findings and audit records where tooling or code review requires them.)
+- Use short, human-friendly names for recurring static entities in summaries and overviews—for example, **Neon Reviewer**, **Astra Reviewer**, **Luna Reviewer** and **Reviewer Bot** instead of full bot handles, verbose thread titles or raw status-context names.
+- For checks and verification summaries, skip boilerplate lists of passing checks that only say "it's good." List only issues caught and fixed (briefly), remaining risks, or `No issues found`.
 
 ### Suggested format for status updates and multi-point reports
 
@@ -19,7 +22,7 @@ Use a **Status-Column Dashboard** layout to make progress easy to scan. You can 
 
 1. Name the topic in a `##` heading.
 2. Summarize the outcome or latest change in 1–2 short lines directly below it.
-3. Add a 3-column table (`Area` | `Status` | `Details`) with one row per area. Keep statuses short (`Passed`, `Open`, `Watching`, `Queued`, `Blocked`) and put context in `Details`.
+3. Add a 3-column table (`Area` | `Status` | `Details`) with one row per area. Keep statuses short (`Passed`, `Open`, `Watching`, `Queued`, `Blocked`) and put concise, human-readable signal in `Details`—using short names for recurring bots or reviewers, skipping generated IDs, line numbers and raw plumbing, and noting only fixed issues (or `No issues found`) on passing check rows.
 4. Add brief notes or next steps below the table only when needed.
 
 ```markdown
@@ -29,7 +32,7 @@ Use a **Status-Column Dashboard** layout to make progress easy to scan. You can 
 
 | Area | Status | Details |
 | --- | --- | --- |
-| [Area] | Passed | [What passed] |
+| [Area] | Passed | [Brief outcome, or issues fixed if any] |
 | [Area] | Blocked | [What's needed] |
 
 [Optional notes or next steps]
