@@ -68,6 +68,7 @@ describe('trusted gate policy', () => {
     expect(gates).not.toMatch(/\buses:|agent-review\//);
     expect(gates).toContain("if: github.event_name == 'pull_request_target' && github.event.pull_request.base.ref == 'main'\n");
     expect(gates).toContain('github.event.pull_request.head.repo.full_name == github.repository');
+    expect(gates).toContain("RETARGET: ${{ github.event.action == 'edited' && github.event.changes.base != null }}");
     expect(ci).toContain('push:\n    branches: [main, uat]');
     for (const workflow of [ci, gates]) {
       expect(workflow).toContain('types: [opened, reopened, synchronize, ready_for_review, edited]');
@@ -157,10 +158,10 @@ describe('dispatch and reconciliation', () => {
     ]);
   });
 
-  it('keeps a failed RC verdict terminal until explicit retry', async () => {
+  it('preserves both published queues on ordinary deliveries and reopens them on a base change', async () => {
     const repo = { full_name: repository };
     const pull = { number: 17, state: 'open', draft: false, base: { repo, ref: 'main' }, head: { repo, ref: 'uat', sha } };
-    const writes: unknown[] = [];
+    const writes: Record<string, string>[] = [];
     const result = await runCli(['publish'], {
       readFileSync: () => JSON.stringify(['neon', 'astra'].map((reviewer) => ({
         repo: repository, pr: 17, headSha: sha, baseRef: 'main', headRef: 'uat', reviewer,
@@ -175,8 +176,23 @@ describe('dispatch and reconciliation', () => {
       },
     });
     expect(result).toMatchObject([{ state: 'failure' }, { state: 'success' }]);
-    expect(writes).toMatchObject([{ context: astra.context, state: 'failure' }, { context: neon.context, state: 'success' }]);
-    expect(computePendingReviews([rc], { [sha]: [{ ...astra, state: 'failure' }, neon] })).toEqual([]);
+    expect(writes).toMatchObject([
+      { context: astra.context, state: 'failure' }, { context: neon.context, state: 'success' },
+      { context: 'agent-review-queue/astra', state: 'success', description: 'Review published: changes requested' },
+      { context: 'agent-review-queue/neon', state: 'success', description: 'Review published: approved' },
+    ]);
+    const published = writes.reverse().map(write => ({ ...write, creator }));
+    expect(computePendingReviews([rc], { [sha]: published })).toEqual([]);
+    // opened, ready_for_review and synchronize all run the same RETARGET=false script.
+    expect(notices(published)).toEqual([]);
+    const retry = notices(published, { RETARGET: 'true' });
+    expect(retry).toMatchObject([
+      { context: 'agent-review-queue/neon', state: 'pending', description: 'Queued for retry' },
+      { context: 'agent-review-queue/astra', state: 'pending', description: 'Queued for retry' },
+    ]);
+    expect(computePendingReviews([rc], { [sha]: [...retry, ...published] })).toMatchObject([
+      { reviewer: 'neon', reason: 'queued' }, { reviewer: 'astra', reason: 'queued' },
+    ]);
   });
 
   it('finds an eligible PR beyond the first 100 and paginates its statuses', async () => {

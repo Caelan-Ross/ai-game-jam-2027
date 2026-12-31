@@ -230,8 +230,7 @@ async function appClient(repo, deps) {
   };
 }
 
-async function postStatus(api, { repo, sha, reviewer, state, description, targetUrl }) {
-  const context = REVIEW_CONTEXTS[reviewer];
+async function postStatus(api, { repo, sha, context, state, description, targetUrl }) {
   const result = await api(`statuses/${sha}`, { state, context, description, target_url: targetUrl });
   if (result?.creator?.login !== reviewerLogin) throw new Error('Unexpected GitHub status creator');
   return { repo, sha, context, state };
@@ -247,7 +246,9 @@ async function setStatus(args, deps) {
   const description = formatDescription(nonEmpty(values.description, '--description'));
   const repo = repository(values.repo, deps);
   const api = await appClient(repo, deps);
-  return postStatus(api, { repo, sha, reviewer, state, description, targetUrl: values['target-url'] });
+  return postStatus(api, {
+    repo, sha, context: REVIEW_CONTEXTS[reviewer], state, description, targetUrl: values['target-url'],
+  });
 }
 
 async function postReview(api, { repo, pr, headSha: sha, reviewer, verdict, body }) {
@@ -365,11 +366,21 @@ async function publish(args, deps) {
   for (const { item, review } of published) {
     await checkLive();
     const status = await postStatus(api, {
-      repo, sha: headSha, reviewer: item.reviewer,
+      repo, sha: headSha, context: REVIEW_CONTEXTS[item.reviewer],
       state: item.verdict === 'approve' ? 'success' : 'failure',
       description: formatDescription(item.summary), targetUrl: review.reviewUrl,
     });
     results.push({ ...review, ...status });
+  }
+  // Queue success means publication finished, even when the verdict blocks merging.
+  for (const { item, review } of published) {
+    await checkLive();
+    await postStatus(api, {
+      repo, sha: headSha, context: QUEUE_CONTEXTS[item.reviewer], state: 'success',
+      description: formatDescription(item.verdict === 'approve'
+        ? 'Review published: approved' : 'Review published: changes requested'),
+      targetUrl: review.reviewUrl,
+    });
   }
   return results;
 }

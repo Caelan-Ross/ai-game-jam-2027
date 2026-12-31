@@ -13,8 +13,9 @@ flowchart TD
     D -->|Direct fix| C
     C -->|Approved| E["A separate Neon subagent runs E2E game and verification tests"]
     E -->|Failure or regression| D
-    E -->|Pass| F["Neon commits and opens or updates the PR to uat"]
-    F --> G["Originating Neon orchestrator watches CI and clean-room Neon review until merged"]
+    E -->|Pass| F["Neon commits and presents Status-Column Dashboard for user PR approval"]
+    F -->|User approves opening PR| F2["Neon pushes and opens unstacked PR to uat"]
+    F2 --> G["Originating Neon orchestrator watches CI and clean-room Neon review until merged"]
     G -->|Both pass on current head| H["Orchestrator automatically squash merges into uat"]
     G -->|Denial or failed checks| I["Orchestrator assesses each finding"]
     I -->|Fix required| D
@@ -28,7 +29,7 @@ flowchart TD
 | 2. Execute | Astra 6.3 worker | Neon receives the complete change, self-checks and remaining risks. |
 | 3. Review | Neon orchestrator | The integrated diff meets scope, quality, architecture or design requirements and jam rules. |
 | 4. Verify | Neon testing subagent | Literal end-to-end playtesting of the running game or feature (e.g., Playwright in the browser)—not merely revalidating static checks or code—proves the acceptance criteria and catches regressions. |
-| 5. Loop or advance | Neon orchestrator | Resolve failures and repeat review and testing, or commit the verified change and open or update the PR to `uat`. |
+| 5. Loop or advance | Neon orchestrator | Resolve failures and repeat review and testing, or commit the verified change, present the Status-Column Dashboard and wait for explicit user approval before opening a PR to `uat`. |
 
 ## Assign roles
 
@@ -87,16 +88,18 @@ Count both Astra roles together. Queue additional work unless the user explicitl
 
 Route failures to the orchestrator. Reproduce the issue, assign the correction and repeat review and independent testing. A blocked required check keeps the gate open. If the tree changes after approval, review and test the revised change again.
 
-After both passes, Neon confirms the staged diff matches the verified change, commits with a clear proof-of-work message, pushes and opens or updates the PR to `uat`. The development tester never sets PR statuses. Clean-room reviewers never merge PRs. Follow the [review isolation rules](DEPLOYMENT_PIPELINE.md#run-the-review-loop) for initial reviews and retries.
+After both passes, Neon confirms the staged diff matches the verified change, commits with a clear proof-of-work message, presents the overall verified changes to the user in the [AGENTS.md Status-Column Dashboard](../AGENTS.md#suggested-format-for-status-updates-and-multi-point-reports) format and waits for explicit user approval before opening a new PR to `uat` (never open PRs automatically; always pass `stack: false` when creating `uat` PRs). On already-open PRs undergoing rework, push the verified fix directly to the PR branch. The development tester never sets PR statuses. Clean-room reviewers never merge PRs. Follow the [review isolation rules](DEPLOYMENT_PIPELINE.md#run-the-review-loop) for initial reviews and retries.
 
 The [deployment pipeline](DEPLOYMENT_PIPELINE.md) requires `checks` and `agent-review/neon` for `uat`. Only this repository's `uat` can advance to `main` through an RC PR. Require `checks`, `rc-source-check` and parallel `agent-review/neon` and `agent-review/astra` verdicts. All clean-room reviewers use `high`. Keep blocking findings tightly scoped to (1) directly provable bugs backed by realistic unit or E2E tests, or (2) consistency with the codebase's architecture and coding styles (plus official jam-rule compliance)—never purely theoretical scenarios. Past **3 review cycles** on a PR, clean-room reviewers block only on Critical issues and log non-critical items as follow-ups; completed review threads auto-settle once their verdicts are published.
 
-Immediately after opening a PR to `uat`, the originating Neon orchestrator thread calls `watch_pull_request` with `until: "merged"`. For an RC PR to `main`, it also watches the PR across checks, clean-room reviews and rework until all four required gates pass on the current head SHA—never auto-merging `main`. On each wake, it checks the current head SHA and acts without waiting for the user:
+Once approved by the user and opened to `uat`, the originating Neon orchestrator thread calls `watch_pull_request` with `until: "merged"`. For an approved RC PR to `main`, it also watches the PR across checks, clean-room reviews and rework until all four required gates pass on the current head SHA—never auto-merging `main`. On each wake, it checks the current head SHA and acts without waiting for the user:
 
 - **All required gates pass**
   - **`uat` PR** — Automatically merge the verified head into `uat` (squash for features; merge commit for `main` → `uat` sync PRs).
   - **`main` RC PR** — Do **not** merge. Call `unwatch_pull_request` and hand off for explicit human merge approval.
 - **Review denied or checks fail** — Assess every finding. If no change is needed, post concrete counter-evidence on the PR and [requeue review or rerun the failed check](DEPLOYMENT_PIPELINE.md#pr-review-outcomes). Otherwise, coordinate fixes and repeat orchestrator review and independent Neon E2E testing. Once both pass, commit and push the new head for fresh checks and clean-room review (for `main` RC PRs, land fixes through a `feature/*` → `uat` PR to advance the RC head). Keep watching through retries and pushes until the `uat` PR is merged or the `main` RC PR is green and handed off for human merge approval.
+
+If GitHub rejects a synchronous merge for a PR that belongs or previously belonged to a stack, use `pull_request_merge` with `stack: true` for an [asynchronous merge](https://docs.github.com/en/pull-requests/reference/stacked-pull-requests-apis-and-webhooks). First verify every open layer below it is authorized to merge too. Preserve the required method (`merge` for RCs and syncs, `squash` for features).
 
 ## Check the jam window
 
