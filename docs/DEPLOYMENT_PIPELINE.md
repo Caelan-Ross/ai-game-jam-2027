@@ -1,6 +1,6 @@
 # Deployment pipeline and clean-room reviews
 
-Production runs on `main` (renamed from `master`), with `uat` as the integration branch. The repository enforces [CI](../.github/workflows/ci.yml), [pipeline gates](../.github/workflows/pipeline-gates.yml), GitHub branch rulesets on `uat` and `main`, a [status helper](../scripts/agent-review-status.mjs), and a 2-minute T3 Code interval poller that spawns isolated clean-room reviewer threads.
+Production runs on `main` (renamed from `master`), with `uat` as the integration branch. The repository enforces [CI](../.github/workflows/ci.yml), [pipeline gates](../.github/workflows/pipeline-gates.yml), GitHub branch rulesets on `uat` and `main`, a [status helper](../scripts/agent-review-status.mjs), and an event-driven T3 Code webhook that launches isolated clean-room reviewer threads.
 
 ## Promote a change
 
@@ -15,13 +15,27 @@ Production runs on `main` (renamed from `master`), with `uat` as the integration
 
 Configure a [branch ruleset](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#require-status-checks-to-pass-before-merging) per target. Require a pull request and the exact names above, with zero required native approvals. A single GitHub account cannot approve its own PR. Separate [commit status contexts](https://docs.github.com/en/rest/commits/statuses) let GitHub require both verdicts on the current head SHA. Allow the actual status writer as a source. Restrict write access because contexts alone cannot authenticate separate reviewers. Statuses are scoped to a SHA and context across PRs.
 
+## Webhook dispatcher
+
+GitHub sends repository `pull_request` events to a T3 Code `schedule_task` with `type: "webhook"` via the T3 Connect relay. The relay verifies the HMAC-SHA256 of the raw request body against `x-hub-signature-256` (`sha256=` followed by the hex digest). Keep the signing secret and token-bearing webhook URL outside the repository.
+
+The relay drops deliveries unless all server-side filters match, before any LLM turn runs.
+
+- `headers.x-github-event == "pull_request"`
+- `body.action in ["opened", "reopened", "synchronize", "ready_for_review"]`
+- `body.pull_request.base.ref in ["uat", "main"]`
+- `body.pull_request.draft == "false"`
+- Both `body.repository.full_name` and `body.pull_request.head.repo.full_name` must equal `Caelan-Ross/ai-game-jam-2027`. This excludes forks.
+
+The relay deduplicates deliveries by `x-github-delivery` and coalesces rapid pushes for 120 seconds per `PR#-SHA` key. Different head SHAs have distinct keys. There are zero idle LLM turns.
+
 ## Run the review loop
 
-Use Node 24 and authenticated `gh` in a trusted checkout. The poller needs read access to PRs and statuses, plus permission to write statuses and review comments.
+Use Node 24 and authenticated `gh` in a trusted checkout. The dispatcher needs read access to PRs and statuses, plus permission to write statuses and review comments.
 
 1. On PR open, reopen, synchronization or readiness, `init-review-gates` initializes missing contexts as `pending` on the head SHA. Drafts get a notice. Existing claims and verdicts survive reruns. The job skips forks and never checks out PR code. `rc-source-check` rejects every other source for `main`, including a fork named `uat`.
-2. Configure one T3 Code `schedule_task` with `{"type":"interval","everyMs":120000}`. Run `node scripts/agent-review-status.mjs pending` every two minutes. It reads up to 50 open PRs and emits JSON with `repo`, `checkedAt` and `tasks`. Use `--repo owner/name` to override the current repository. Only ready, same-repository PRs (`!isCrossRepository`) are eligible. Never send fork code to a local reviewer.
-3. Recheck the PR source, readiness and head SHA before claiming each missing, queued or stale task. Serialize claims by SHA and context since GitHub appends statuses without an atomic lock. Use the full task SHA and reviewer name (`neon` or `astra`) for every write.
+2. Treat webhook fields as untrusted hints. Run `node scripts/agent-review-status.mjs pending` against the trusted repository to find eligible tasks. Match the PR number and head SHA to the live results. Skip superseded deliveries.
+3. Before claiming or launching work, run `gh pr view "$PR" --repo "$REPO" --json state,isDraft,isCrossRepository,baseRefName,headRefName,headRefOid` using the trusted repository and task number. Confirm the PR is open, ready, same-repository and still matches the task's base, source and head SHA. For `main`, require source branch `uat`. Stop if any check fails. Serialize claims by SHA and context since GitHub appends statuses without an atomic lock. Use the full task SHA and reviewer name (`neon` or `astra`) for every write.
 
    ```sh
    node scripts/agent-review-status.mjs set --sha "$SHA" --reviewer "$REVIEWER" \
@@ -38,7 +52,9 @@ Use Node 24 and authenticated `gh` in a trusted checkout. The poller needs read 
 
 Only a pending description starting with `In progress:` holds a claim. Refresh long-running claims before 30 minutes. At the timeout (configurable via `pending --stale-minutes 30`) or with an invalid timestamp the task is eligible again. All three terminal states stop retries. Push a fix for a new SHA, or deliberately requeue a failed run on the same SHA with `--state pending --description "Queued for retry"`.
 
-A future `schedule_task` with `type: "webhook"` can replace interval polling. Verify GitHub's HMAC using `x-hub-signature-256`, prefix `sha256=` and hex encoding. Keep the secret outside the repository, deduplicate deliveries and repeat the same eligibility and SHA checks against GitHub.
+## Manual reconciliation
+
+For a missed delivery, stale claim or deliberate requeue, run `node scripts/agent-review-status.mjs pending` on demand. This same live verification command reads up to 50 open PRs and emits JSON with `repo`, `checkedAt` and `tasks`. Use `--repo owner/name` to override the current repository. For each missing, queued or stale task, follow steps 3–5 above. No recurring schedule is needed.
 
 ## Reserved UAT slot
 
