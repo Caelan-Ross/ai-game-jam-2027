@@ -86,6 +86,8 @@ After both passes, Neon confirms the staged diff matches the verified change, co
 
 The [deployment pipeline](DEPLOYMENT_PIPELINE.md) requires `checks` and `agent-review/neon` for `uat`. Only this repository's `uat` can advance to `main` through an RC PR. Require `checks`, `rc-source-check` and parallel `agent-review/neon` and `agent-review/astra` verdicts. All clean-room reviewers use `high`.
 
+Once a PR targeting `uat` is reviewed, it follows one of two outcomes (this rule applies only to `uat`, not `main`): squash merge into `uat` once all UAT gates pass on the current head SHA, or—on denial with actionable notes—review each finding and either post concrete evidence on the PR showing why no change is needed (or which assumption is incorrect) and requeue review, or fix it as suggested or as the engineer determines best, repeating orchestrator review and independent testing before Neon commits and pushes for fresh review of the new head SHA.
+
 ## Check the jam window
 
 Check the [official rules](https://joinaigamejam.com/#/rules) and [FAQ](https://joinaigamejam.com/#/faq) directly before making a ruling.

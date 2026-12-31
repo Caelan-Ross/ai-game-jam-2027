@@ -22,3 +22,6 @@
 - Start each `feature/*` branch from `origin/uat` in a local worktree. Open a PR to `uat` and require `checks` plus clean-room Neon (`high`, `agent-review/neon`).
 - Promote only this repository's `uat` to `main` through a release candidate PR. Require `checks`, `rc-source-check` and parallel clean-room reviews by Neon and Astra 6.3 (both `high`, `agent-review/neon` and `agent-review/astra`).
 - Keep reviewers isolated from development threads and each other's findings. Follow the [deployment pipeline runbook](docs/DEPLOYMENT_PIPELINE.md).
+- **Every reviewed PR targeting `uat` has two possible outcomes** (this rule applies only to `uat`, not `main`).
+  1. **Approved** — Squash merge into `uat` once all required checks and clean-room Neon review pass on the current head SHA.
+  2. **Denied with actionable notes** — The orchestrator or engineer must review each finding and either post concrete evidence on the PR showing why no change is needed or which assumption is incorrect and requeue review, or fix it as suggested or as the engineer determines best. For fixes, repeat orchestrator review and independent testing before Neon commits, pushes and requests fresh review of the new head SHA.

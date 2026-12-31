@@ -7,7 +7,7 @@ Before opening or updating a PR, follow the [agentic workflow runbook](AGENTIC_W
 ## Promote a change
 
 1. Fetch `origin` and start each `feature/*` branch from `origin/uat` in its own local worktree. Push the branch and open a PR targeting `uat`.
-2. Merge after the UAT gates pass. Use a merge or squash commit so the release candidate has its own SHA. A push to `uat` reserves a staging slot for user acceptance testing.
+2. Squash merge the approved PR into `uat` once all UAT gates pass so the release candidate has its own SHA. A push to `uat` reserves a staging slot for user acceptance testing.
 3. Open a release candidate (RC) PR from this repository's `uat` to `main`. Merge to production after both reviews and the automated checks pass.
 
 | PR target | Required GitHub checks and commit statuses | Clean-room reviewers |
@@ -16,6 +16,15 @@ Before opening or updating a PR, follow the [agentic workflow runbook](AGENTIC_W
 | `main` | `checks`, `rc-source-check`, `agent-review/neon`, `agent-review/astra` | Neon (`high`) and Astra 6.3 (`high`) in parallel |
 
 Configure a [branch ruleset](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#require-status-checks-to-pass-before-merging) per target. Require a pull request and the exact names above, with zero required native approvals. A single GitHub account cannot approve its own PR. Separate [commit status contexts](https://docs.github.com/en/rest/commits/statuses) let GitHub require both verdicts on the current head SHA. Allow the actual status writer as a source. Restrict write access because contexts alone cannot authenticate separate reviewers. Statuses are scoped to a SHA and context across PRs.
+
+### UAT PR review outcomes
+
+These two post-review outcomes apply only to PRs targeting `uat` (not RC PRs targeting `main`):
+
+1. **Approved** — Squash merge into `uat` once `checks` and `agent-review/neon` pass on the current head SHA.
+2. **Denied with actionable notes** — The orchestrator or engineer must review every finding and choose one response per finding.
+   - **Counter with evidence** — Post code references, runtime or test output, reproduction steps or specification evidence on the PR showing why no change is needed or where the reviewer's assumption is incorrect. If the head is unchanged, requeue the review on that SHA using the step 3 status command with `--state pending --description "Queued for retry"` in place of the claim flags. Follow [manual reconciliation](#manual-reconciliation) to start re-review.
+   - **Fix the issue** — Apply the reviewer's suggestion or the approach the engineer determines best. Repeat orchestrator review and independent testing. Neon then commits, pushes and submits the new head SHA for fresh clean-room review and checks.
 
 ## Webhook dispatcher
 
@@ -45,14 +54,14 @@ Use Node 24 and authenticated `gh` in a trusted checkout. The dispatcher needs r
    ```
 
 4. Launch each reviewer with `t3_thread_launch`, `reviewPullRequest` set to the PR URL and `workspaceStrategy.type` set to `worktree`. Verify the isolated checkout matches the claimed SHA. Give each reviewer only the change, its base and the review criteria. Exclude development-thread history and the other reviewer's findings. Collect both independent RC verdicts before publishing either.
-5. Recheck the head before reporting. Discard superseded results. Post a structured PR review comment for each reviewer covering the SHA, verdict, findings with file and line references, checks run and remaining risks. Set the corresponding status to `success` or `failure` and link the comment with `--target-url`. Use `error` for a review that could not run.
+5. Recheck the head before reporting. Discard superseded results. Post a structured PR review comment for each reviewer covering the SHA, verdict, findings with file and line references, checks run and remaining risks. Report approval as `success` and denial as `failure`. Every denial must include actionable findings with file and line references. Link the comment with `--target-url`. Use `error` for a review that could not run.
 
    ```sh
    node scripts/agent-review-status.mjs set --sha "$SHA" --reviewer "$REVIEWER" \
      --state "$VERDICT" --description "$SUMMARY" --target-url "$COMMENT_URL"
    ```
 
-Only a pending description starting with `In progress:` holds a claim. Refresh long-running claims before 30 minutes. At the timeout (configurable via `pending --stale-minutes 30`) or with an invalid timestamp the task is eligible again. All three terminal states stop retries. Push a fix for a new SHA, or deliberately requeue a failed run on the same SHA with `--state pending --description "Queued for retry"`.
+Only a pending description starting with `In progress:` holds a claim. Refresh long-running claims before 30 minutes. At the timeout (configurable via `pending --stale-minutes 30`) or with an invalid timestamp the task is eligible again. All three terminal states stop retries. For UAT PRs, follow [UAT PR review outcomes](#uat-pr-review-outcomes). For an RC PR targeting `main` or an `error`, resolve findings or blockers, push fixes for a new SHA, or requeue with `--state pending --description "Queued for retry"`.
 
 ## Manual reconciliation
 
