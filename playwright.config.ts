@@ -10,6 +10,8 @@ export default defineConfig({
   testDir: './tests/e2e',
   use: {
     browserName: 'chromium',
+    channel: process.env.PLAYWRIGHT_CHANNEL ?? 'chromium',
+    serviceWorkers: 'block',
     baseURL: target || (preview ? previewURL : undefined),
     screenshot: process.env.SMOKE_SCREENSHOT === '1' ? 'on' : 'off',
   },

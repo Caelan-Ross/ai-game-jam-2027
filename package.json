@@ -13,6 +13,7 @@
     "test:watch": "vitest",
     "test:smoke": "playwright test",
     "package:itch": "node scripts/package-itch.mjs",
+    "report:budget": "node scripts/report-build-budget.mjs",
     "optimize:glb": "node scripts/optimize-glb.mjs"
   },
   "dependencies": {
