@@ -13,15 +13,42 @@ import { ImageUtils, NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { dedup, prune, quantize, resample, weld } from '@gltf-transform/functions';
 
+// Read only the GLB header and first (JSON) chunk, leaving the BIN payload to NodeIO.
+function glbJson(file) {
+  const fd = fs.openSync(file, 'r');
+  try {
+    function read(length) {
+      const bytes = Buffer.allocUnsafe(length);
+      for (let offset = 0; offset < length;) {
+        const n = fs.readSync(fd, bytes, offset, length - offset);
+        if (!n) throw new Error(`Truncated GLB: ${file}`);
+        offset += n;
+      }
+      return bytes;
+    }
+    const header = read(20);
+    const length = header.readUInt32LE(12);
+    if (header.readUInt32LE(0) !== 0x46546c67 || header.readUInt32LE(4) !== 2 ||
+        header.readUInt32LE(8) !== fs.fstatSync(fd).size || header.readUInt32LE(16) !== 0x4e4f534a ||
+        length > header.readUInt32LE(8) - 20) {
+      throw new Error(`Invalid GLB header or JSON chunk: ${file}`);
+    }
+    return JSON.parse(read(length).toString('utf8'));
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
 function assetFiles(file) {
   const files = new Set([path.resolve(file)]);
-  if (path.extname(file).toLowerCase() === '.gltf') {
-    const { buffers = [], images = [] } = JSON.parse(fs.readFileSync(file, 'utf8'));
-    for (const { uri } of [...buffers, ...images]) {
-      if (!uri || /^data:/i.test(uri)) continue;
-      // Match NodeIO's local resource resolution, including escaped filenames.
-      files.add(path.resolve(path.dirname(file), decodeURIComponent(uri)));
-    }
+  const ext = path.extname(file).toLowerCase();
+  if (ext !== '.glb' && ext !== '.gltf') return files;
+  const { buffers = [], images = [] } = ext === '.glb'
+    ? glbJson(file) : JSON.parse(fs.readFileSync(file, 'utf8'));
+  for (const { uri } of [...buffers, ...images]) {
+    if (!uri || /^data:/i.test(uri)) continue;
+    // Match NodeIO's local resource resolution, including escaped filenames.
+    files.add(path.resolve(path.dirname(file), decodeURIComponent(uri)));
   }
   return files;
 }
@@ -111,11 +138,18 @@ export async function optimizeAsset(inputPath, outputPath) {
     }
     fs.renameSync(temp, output);
   } catch (error) {
-    for (const file of created) fs.unlinkSync(file);
+    // Attempt every cleanup even if one fails. Keep the original write error.
+    for (const file of [...created, staging]) {
+      try {
+        if (file === staging) fs.rmSync(staging, { recursive: true, force: true });
+        else fs.rmSync(file, { force: true });
+      } catch (cleanupError) {
+        console.warn(`Could not remove ${file}: ${cleanupError.message}`);
+      }
+    }
     throw error;
-  } finally {
-    fs.rmSync(staging, { recursive: true, force: true });
   }
+  fs.rmSync(staging, { recursive: true, force: true });
   return { output, beforeBytes, afterBytes: assetBytes(output) };
 }
 

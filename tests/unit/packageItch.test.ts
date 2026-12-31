@@ -6,7 +6,7 @@ import path from 'node:path';
 import { unzipSync, zipSync } from 'fflate';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 // @ts-expect-error Standalone ESM utility.
-import { createReleaseManifest, detectArchiveSignature, inspectZipBuffer, packageItch, validateSourceMetadata } from '../../scripts/package-itch.mjs';
+import { createReleaseManifest, detectArchiveSignature, inspectZipBuffer, inspectZipFile, packageItch, validateSourceMetadata } from '../../scripts/package-itch.mjs';
 
 const MiB = 1024 ** 2;
 const root = { name: 'index.html', size: 0 };
@@ -129,6 +129,21 @@ describe('ZIP packaging', () => {
     expect(JSON.parse(fs.readFileSync(manifestPath, 'utf8'))).toEqual(result.manifest);
   });
 
+  it('protects even a matching manifest above 64 KiB and accepts one at the limit', () => {
+    const manifestPath = path.join(dir, 'manifest.json');
+    const build = () => packageItch({ sourceDir, outputZip, manifestPath });
+    build();
+    const padded = fs.readFileSync(manifestPath, 'utf8').padEnd(64 * 1024);
+    fs.writeFileSync(manifestPath, padded + ' ');
+    const previous = fs.readFileSync(outputZip);
+    fs.writeFileSync(path.join(sourceDir, 'index.html'), 'new build');
+    expect(build).toThrow(/overwrite-manifest/);
+    expect(fs.readFileSync(manifestPath, 'utf8')).toBe(padded + ' ');
+    expect(fs.readFileSync(outputZip)).toEqual(previous);
+    fs.writeFileSync(manifestPath, padded);
+    expect(build().manifest.zip.unpackedBytes).toBe(9);
+  });
+
   it('requires explicit authorization to reuse a different ZIP’s manifest', () => {
     const shared = path.join(dir, 'shared.json');
     run('first.zip', '--manifest', shared);
@@ -166,6 +181,74 @@ describe('ZIP packaging', () => {
     expect(pack).toThrow(/Nested archive/);
   });
 
+  it.each([
+    'img', 'ISO', 'Dmg', 'vhd', 'vhdx', 'vmdk', 'vdi', 'qcow', 'qcow2', 'udf', 'toast',
+    'nrg', 'mdf', 'cdr', 'ova', 'ovf', 'wim', 'squashfs', 'sfs', 'ext2', 'ext3', 'ext4',
+  ])('rejects disk image names ending in .%s before reading data', extension => {
+    const name = 'disk.' + extension;
+    fs.writeFileSync(path.join(sourceDir, name), 'x');
+    expect(pack).toThrow(/Disk image prohibited/);
+    expect(() => inspectZipBuffer(zipSync({ 'index.html': Buffer.alloc(0), [name]: Buffer.alloc(1) })))
+      .toThrow(/Disk image prohibited/);
+  });
+
+  it.each([
+    [0, 'hsqs'], [0, 'sqsh'], [0, 'QFI\xfb'], [0, 'KDMV'], [0, '<<< Oracle VM VirtualBox Disk Image >>>'],
+    [0, 'vhdxfile'], [0, 'conectix'], [0, 'MSWIM\0\0\0'], [3, 'NTFS    '], [32, 'NXSB'],
+    [512, 'EFI PART'], [1024, 'H+'], [1024, 'HX'],
+    [32769, 'CD001'], [34817, 'CD001'], [36865, 'CD001'],
+    [32769, 'BEA01'], [32769, 'NSR02'], [32769, 'NSR03'],
+    [-512, 'koly'], [-512, 'conectix'], [-511, 'conectix'],
+  ] as const)('rejects a renamed disk image with signature at %i (%s)', (offset, signature) => {
+    const data = Buffer.alloc(40000);
+    data.write(signature, offset < 0 ? data.length + offset : offset, 'latin1');
+    fs.writeFileSync(path.join(sourceDir, 'payload.bin'), data);
+    expect(pack).toThrow(/Disk image prohibited.*payload.bin/);
+    expect(fs.existsSync(outputZip)).toBe(false);
+  });
+
+  it.each(['FAT12   ', 'FAT16   ', 'FAT32   '])('requires the boot signature for %s', type => {
+    const file = path.join(sourceDir, 'payload.bin');
+    const data = Buffer.alloc(512);
+    data.write(type, type.startsWith('FAT32') ? 82 : 54);
+    fs.writeFileSync(file, data);
+    expect(pack().entries).toHaveLength(2);
+    data.writeUInt16LE(0xaa55, 510);
+    fs.writeFileSync(file, data);
+    expect(pack).toThrow(/Disk image prohibited.*FAT/);
+  });
+
+  it('rejects a renamed ext image only with plausible superblock fields', () => {
+    const file = path.join(sourceDir, 'payload.bin');
+    const data = Buffer.alloc(4 * MiB);
+    randomBytes(MiB).copy(data, MiB);
+    data.writeUInt16LE(0xef53, 1080);
+    fs.writeFileSync(file, data);
+    expect(pack().entries).toHaveLength(2);
+    data.writeUInt32LE(1024, 1024);
+    data.writeUInt32LE(4096, 1028);
+    data.writeUInt32LE(0, 1048);
+    fs.writeFileSync(file, data);
+    expect(pack).toThrow(/Disk image prohibited.*ext2/);
+  });
+
+  it('stores a highly compressible file and preserves the export if storage exceeds the ZIP budget', () => {
+    fs.writeFileSync(path.join(sourceDir, 'index.html'), '<canvas></canvas>'.padEnd(37));
+    fs.writeFileSync(path.join(sourceDir, 'zeros.bin'), Buffer.alloc(MiB));
+    const result = pack();
+    expect(inspectZipFile(outputZip)).toEqual(result);
+    expect(result.unpacked).toBe(MiB + 37);
+    expect(result.unpacked).toBeLessThanOrEqual(result.compressed * 200);
+    expect(result.entries).toContainEqual(expect.objectContaining({
+      name: 'zeros.bin', method: 0, compressedSize: MiB,
+    }));
+    for (const entry of result.entries) expect(entry.size).toBeLessThanOrEqual(entry.compressedSize * 200);
+    const bytes = fs.readFileSync(outputZip);
+    expect(Buffer.from(unzipSync(bytes)['zeros.bin']).equals(Buffer.alloc(MiB))).toBe(true);
+    expect(() => packageItch({ sourceDir, outputZip, maxCompressedBytes: MiB })).toThrow(/Compressed ZIP/);
+    expect(fs.readFileSync(outputZip).equals(bytes)).toBe(true);
+  });
+
   it('rejects symlinks', () => {
     fs.symlinkSync('index.html', path.join(sourceDir, 'link'));
     expect(pack).toThrow(/Symlink/);
@@ -182,7 +265,9 @@ describe('ZIP packaging', () => {
 
   it('round-trips multi-chunk and empty files and preserves the last good ZIP on overflow', () => {
     const data = randomBytes(170000);
-    data.fill(0, 0, 512);
+    data.fill(0, 0, 1082);
+    data.fill(0, 32768, 37000);
+    data.fill(0, data.length - 512);
     fs.mkdirSync(path.join(sourceDir, 'assets'));
     fs.writeFileSync(path.join(sourceDir, 'assets/a.bin'), data);
     fs.writeFileSync(path.join(sourceDir, 'empty'), '');
@@ -190,6 +275,7 @@ describe('ZIP packaging', () => {
     const bytes = fs.readFileSync(outputZip);
     expect(inspectZipBuffer(bytes)).toEqual(result);
     expect(result.compressed).toBe(bytes.length);
+    expect(result.entries).toContainEqual(expect.objectContaining({ name: 'assets/a.bin', method: 8 }));
     const files = unzipSync(bytes);
     expect(Buffer.from(files['assets/a.bin']).equals(data)).toBe(true);
     expect(files.empty).toHaveLength(0);
@@ -202,6 +288,54 @@ describe('ZIP packaging', () => {
 describe('ZIP inspection', () => {
   const make = (name = 'index.html', level: 0 | 6 = 6) =>
     Buffer.from(zipSync({ [name]: new Uint8Array(100) }, { level }));
+
+  describe.each(['buffer', 'file'])('expansion limits via %s', mode => {
+    function inspect(bytes: Uint8Array) {
+      if (mode === 'buffer') return inspectZipBuffer(bytes);
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'inspect-'));
+      try {
+        const file = path.join(dir, 'test.zip');
+        fs.writeFileSync(file, bytes);
+        return inspectZipFile(file);
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    }
+
+    it('accepts 200x exactly and rejects one extra byte even with a compliant overall ratio', () => {
+      // At level 6 both payloads deflate to 20 bytes.
+      const fixture = (size: number) => zipSync({
+        'index.html': Buffer.from('<canvas></canvas>'), 'test.bin': Buffer.alloc(size),
+      }, { level: 6 });
+      expect(inspect(fixture(4000)).entries[1]).toMatchObject({ size: 4000, compressedSize: 20 });
+      const over = fixture(4001);
+      expect(4001 + 17).toBeLessThan(over.length * 200);
+      expect(() => inspect(over)).toThrow(/Entry exceeds 200x expansion limit: test.bin/);
+    });
+
+    it('accepts empty stored and deflated files but rejects nonempty entries with zero compressed size', () => {
+      for (const level of [0, 6] as const) {
+        expect(inspect(zipSync({ 'index.html': Buffer.alloc(0) }, { level })).unpacked).toBe(0);
+      }
+      const bytes = make();
+      bytes.writeUInt32LE(0, bytes.readUInt32LE(bytes.length - 6) + 20);
+      expect(() => inspect(bytes)).toThrow(/Entry exceeds 200x/);
+    });
+
+    it('checks the overall ratio independently when directory entries claim overlapping data', () => {
+      // Ordinary disjoint entries within the per-file limit cannot exceed the overall limit.
+      const bytes = Buffer.from(zipSync({ 'index.html': Buffer.alloc(0), data: randomBytes(1024) }));
+      const first = bytes.readUInt32LE(bytes.length - 6);
+      const second = first + 46 + 'index.html'.length;
+      const compressedSize = bytes.readUInt32LE(second + 20);
+      bytes.writeUInt32LE(compressedSize, first + 20);
+      bytes.writeUInt32LE(compressedSize * 200, first + 24);
+      const remaining = (bytes.length - compressedSize) * 200;
+      expect(remaining + 1).toBeLessThan(compressedSize * 200);
+      bytes.writeUInt32LE(remaining + 1, second + 24);
+      expect(() => inspect(bytes)).toThrow(/ZIP exceeds 200x overall expansion limit/);
+    });
+  });
 
   it('accepts stored and Deflate only', () => {
     expect(inspectZipBuffer(make('index.html', 0)).entries[0].method).toBe(0);
