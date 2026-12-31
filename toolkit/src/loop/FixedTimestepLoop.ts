@@ -31,11 +31,14 @@ export class FixedTimestepLoop {
 
   constructor(options: FixedTimestepLoopOptions) {
     const hz = options.fixedHz ?? 60;
-    if (hz <= 0) {
-      throw new RangeError('fixedHz must be greater than 0');
+    if (!Number.isFinite(hz) || hz <= 0) {
+      throw new RangeError('fixedHz must be finite and greater than 0');
     }
     this.fixedDt = 1 / hz;
     this.maxFrameDelta = options.maxFrameDeltaSec ?? 0.1;
+    if (!Number.isFinite(this.maxFrameDelta) || this.maxFrameDelta <= 0) {
+      throw new RangeError('maxFrameDeltaSec must be finite and greater than 0');
+    }
     this.pauseOnHidden = options.pauseOnHidden ?? true;
     this.onFixedUpdate = options.onFixedUpdate;
     this.onRender = options.onRender;
@@ -60,7 +63,10 @@ export class FixedTimestepLoop {
     this.lastTimestampMs = performance.now();
 
     if (this.pauseOnHidden && typeof document !== 'undefined') {
+      this.pausedByVisibility = Boolean(document.hidden);
       document.addEventListener('visibilitychange', this.handleVisibilityChange);
+    } else {
+      this.pausedByVisibility = false;
     }
 
     this.rafId = requestAnimationFrame(this.tick);
@@ -69,6 +75,7 @@ export class FixedTimestepLoop {
   stop(): void {
     if (!this.running) return;
     this.running = false;
+    this.pausedByVisibility = false;
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;

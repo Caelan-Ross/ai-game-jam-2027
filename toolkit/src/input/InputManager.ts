@@ -1,6 +1,7 @@
 /**
  * Game-agnostic input manager unifying keyboard, mouse, pointer lock, and Gamepad API.
- * Call `beginFrame()` once per tick/frame after reading inputs, or `endFrame()` at the end of each update.
+ * Call `poll()` at the start of each simulation tick to consume action edges.
+ * Call `clearDeltas()` after reading relative pointer movement and wheel input.
  */
 export interface ActionBinding {
   /** KeyboardEvent.code values (e.g. 'KeyW', 'Space', 'ArrowUp'). */
@@ -28,6 +29,9 @@ export class InputManager {
   private readonly mouseDown = new Set<number>();
   private readonly prevActions = new Set<string>();
   private readonly currActions = new Set<string>();
+  private readonly gamepadActions = new Set<string>();
+  private readonly pendingEdges = new Map<string, 'single' | 'both'>();
+  private readonly bothEdges = new Set<string>();
 
   private pointerX = 0;
   private pointerY = 0;
@@ -47,11 +51,15 @@ export class InputManager {
   }
 
   bindAction(action: string, binding: ActionBinding): void {
+    this.pendingEdges.delete(action);
+    this.gamepadActions.delete(action);
     this.bindings.set(action, binding);
   }
 
   unbindAction(action: string): void {
     this.bindings.delete(action);
+    this.pendingEdges.delete(action);
+    this.gamepadActions.delete(action);
   }
 
   /**
@@ -64,22 +72,23 @@ export class InputManager {
       this.prevActions.add(action);
     }
     this.currActions.clear();
+    this.gamepadActions.clear();
+    this.bothEdges.clear();
 
     const gamepad = this.getPrimaryGamepad();
 
     for (const [action, binding] of this.bindings.entries()) {
-      const keyActive = binding.keys?.some((code) => this.keysDown.has(code)) ?? false;
-      const mouseActive =
-        binding.mouseButtons?.some((button) => this.mouseDown.has(button)) ?? false;
-      const padActive =
-        gamepad !== null &&
-        (binding.gamepadButtons?.some((index) => Boolean(gamepad.buttons[index]?.pressed)) ??
-          false);
-
-      if (keyActive || mouseActive || padActive) {
-        this.currActions.add(action);
+      if (gamepad && binding.gamepadButtons?.some((index) => gamepad.buttons[index]?.pressed)) {
+        this.gamepadActions.add(action);
+      }
+      const down = this.isBindingDown(action, binding);
+      if (down) this.currActions.add(action);
+      const pending = this.pendingEdges.get(action);
+      if (pending === 'both' || (pending === 'single' && down === this.prevActions.has(action))) {
+        this.bothEdges.add(action);
       }
     }
+    this.pendingEdges.clear();
   }
 
   /** Clear per-frame relative pointer and wheel deltas after reading them. */
@@ -94,11 +103,11 @@ export class InputManager {
   }
 
   wasActionPressed(action: string): boolean {
-    return this.currActions.has(action) && !this.prevActions.has(action);
+    return this.bothEdges.has(action) || (this.currActions.has(action) && !this.prevActions.has(action));
   }
 
   wasActionReleased(action: string): boolean {
-    return !this.currActions.has(action) && this.prevActions.has(action);
+    return this.bothEdges.has(action) || (!this.currActions.has(action) && this.prevActions.has(action));
   }
 
   isKeyDown(code: string): boolean {
@@ -151,27 +160,51 @@ export class InputManager {
 
   private getPrimaryGamepad(): Gamepad | null {
     if (typeof navigator === 'undefined' || !navigator.getGamepads) return null;
-    const pads = navigator.getGamepads();
-    for (const pad of pads) {
-      if (pad && pad.connected) return pad;
+    try {
+      return navigator.getGamepads().find((pad) => pad?.connected) ?? null;
+    } catch {
+      // A frame's permissions policy may block the Gamepad API.
+      return null;
     }
-    return null;
+  }
+
+  private isBindingDown(action: string, binding: ActionBinding): boolean {
+    return this.gamepadActions.has(action) ||
+      (binding.keys?.some((code) => this.keysDown.has(code)) ?? false) ||
+      (binding.mouseButtons?.some((button) => this.mouseDown.has(button)) ?? false);
+  }
+
+  private captureChanges(): void {
+    // Use the last polled gamepad state so overlapping bindings act as one button.
+    for (const [action, binding] of this.bindings) {
+      const changed = this.isBindingDown(action, binding) !== this.currActions.has(action);
+      const pending = this.pendingEdges.get(action);
+      if (changed && !pending) {
+        this.pendingEdges.set(action, 'single');
+      } else if (!changed && pending === 'single') {
+        // The action returned to its last polled state. Keep both edges until poll().
+        this.pendingEdges.set(action, 'both');
+      }
+    }
   }
 
   private readonly onKeyDown = (event: KeyboardEvent): void => {
+    if (event.repeat || this.keysDown.has(event.code)) return;
     this.keysDown.add(event.code);
+    this.captureChanges();
   };
 
   private readonly onKeyUp = (event: KeyboardEvent): void => {
-    this.keysDown.delete(event.code);
+    if (this.keysDown.delete(event.code)) this.captureChanges();
   };
 
   private readonly onMouseDown = (event: MouseEvent): void => {
     this.mouseDown.add(event.button);
+    this.captureChanges();
   };
 
   private readonly onMouseUp = (event: MouseEvent): void => {
-    this.mouseDown.delete(event.button);
+    if (this.mouseDown.delete(event.button)) this.captureChanges();
   };
 
   private readonly onMouseMove = (event: MouseEvent): void => {
@@ -188,5 +221,6 @@ export class InputManager {
   private readonly onBlur = (): void => {
     this.keysDown.clear();
     this.mouseDown.clear();
+    this.pendingEdges.clear();
   };
 }

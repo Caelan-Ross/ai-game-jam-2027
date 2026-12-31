@@ -28,6 +28,7 @@ export interface Camera2DTransform {
   x: number;
   y: number;
   zoom: number;
+  /** Camera orientation in radians. In y-down coordinates, clockwise +θ turns the world by −θ on screen. */
   rotation: number;
 }
 
@@ -129,6 +130,7 @@ export class Camera2DController {
     };
   }
 
+  /** Undo viewport centering, zoom and view rotation, then restore the camera position. */
   screenToWorld(
     screenX: number,
     screenY: number,
@@ -136,12 +138,17 @@ export class Camera2DController {
     viewportHeight: number,
   ): { x: number; y: number } {
     const t = this.getTransform();
+    const dx = (screenX - viewportWidth * 0.5) / t.zoom;
+    const dy = (screenY - viewportHeight * 0.5) / t.zoom;
+    const cos = Math.cos(t.rotation);
+    const sin = Math.sin(t.rotation);
     return {
-      x: (screenX - viewportWidth * 0.5) / t.zoom + t.x,
-      y: (screenY - viewportHeight * 0.5) / t.zoom + t.y,
+      x: dx * cos - dy * sin + t.x,
+      y: dx * sin + dy * cos + t.y,
     };
   }
 
+  /** Apply S(zoom) * R(-rotation) * T(-x, -y), then center in the viewport. */
   worldToScreen(
     worldX: number,
     worldY: number,
@@ -149,9 +156,13 @@ export class Camera2DController {
     viewportHeight: number,
   ): { x: number; y: number } {
     const t = this.getTransform();
+    const dx = worldX - t.x;
+    const dy = worldY - t.y;
+    const cos = Math.cos(t.rotation);
+    const sin = Math.sin(t.rotation);
     return {
-      x: (worldX - t.x) * t.zoom + viewportWidth * 0.5,
-      y: (worldY - t.y) * t.zoom + viewportHeight * 0.5,
+      x: (dx * cos + dy * sin) * t.zoom + viewportWidth * 0.5,
+      y: (dy * cos - dx * sin) * t.zoom + viewportHeight * 0.5,
     };
   }
 

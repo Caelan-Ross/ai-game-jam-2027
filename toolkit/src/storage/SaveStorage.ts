@@ -27,6 +27,7 @@ export class SaveStorage {
 
     try {
       window.localStorage.setItem(fullKey, serialized);
+      this.memoryFallback.delete(fullKey);
       return true;
     } catch {
       this.memoryFallback.set(fullKey, serialized);
@@ -40,17 +41,11 @@ export class SaveStorage {
     migrate?: (oldVersion: number, rawData: unknown) => T | null,
   ): T | null {
     const fullKey = this.prefixedKey(key);
-    let raw: string | null = null;
 
     try {
-      raw = window.localStorage.getItem(fullKey);
-    } catch {
-      raw = this.memoryFallback.get(fullKey) ?? null;
-    }
-
-    if (!raw) return null;
-
-    try {
+      // A failed write leaves an older (or missing) value in readable storage.
+      const raw = this.memoryFallback.get(fullKey) ?? window.localStorage.getItem(fullKey);
+      if (!raw) return null;
       const parsed = JSON.parse(raw) as Partial<SaveEnvelope<T>>;
       if (typeof parsed.version !== 'number' || !('data' in parsed)) {
         return null;

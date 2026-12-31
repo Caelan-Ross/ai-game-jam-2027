@@ -16,6 +16,14 @@ export interface LoadProgress {
   lastId: string;
 }
 
+function abortReason(signal?: AbortSignal): unknown {
+  return signal?.reason ?? new DOMException('Aborted', 'AbortError');
+}
+
+function throwIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) throw abortReason(signal);
+}
+
 export class AssetLoader {
   private readonly cache = new Map<string, unknown>();
 
@@ -24,14 +32,17 @@ export class AssetLoader {
     onProgress?: (progress: LoadProgress) => void,
     signal?: AbortSignal,
   ): Promise<void> {
+    throwIfAborted(signal);
     const total = entries.length;
     let loaded = 0;
 
     await Promise.all(
       entries.map(async (entry) => {
         const asset = await this.loadOne(entry, signal);
+        throwIfAborted(signal);
         this.cache.set(entry.id, asset);
         loaded += 1;
+        throwIfAborted(signal);
         onProgress?.({
           loaded,
           total,
@@ -58,8 +69,9 @@ export class AssetLoader {
   }
 
   private async loadOne(entry: AssetManifestEntry, signal?: AbortSignal): Promise<unknown> {
+    throwIfAborted(signal);
     if (entry.kind === 'image') {
-      return this.loadImage(entry.url);
+      return this.loadImage(entry.url, signal);
     }
 
     const response = await fetch(entry.url, { signal });
@@ -79,11 +91,28 @@ export class AssetLoader {
     }
   }
 
-  private loadImage(url: string): Promise<HTMLImageElement> {
+  private loadImage(url: string, signal?: AbortSignal): Promise<HTMLImageElement> {
     return new Promise((resolve, reject) => {
       const img = new Image();
-      img.onload = () => resolve(img);
-      img.onerror = () => reject(new Error(`Failed to load image: ${url}`));
+      const cleanup = () => {
+        img.onload = null;
+        img.onerror = null;
+        signal?.removeEventListener('abort', onAbort);
+      };
+      const onAbort = () => {
+        cleanup();
+        img.src = '';
+        reject(abortReason(signal));
+      };
+      img.onload = () => {
+        cleanup();
+        resolve(img);
+      };
+      img.onerror = () => {
+        cleanup();
+        reject(new Error(`Failed to load image: ${url}`));
+      };
+      signal?.addEventListener('abort', onAbort, { once: true });
       img.src = url;
     });
   }
