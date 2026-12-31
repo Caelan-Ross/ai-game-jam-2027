@@ -497,24 +497,59 @@ describe('trusted publish CLI', () => {
     expect(deps.loadAppConfig).not.toHaveBeenCalled();
   });
 
-  it('publishes both RC verdicts with independent review URLs, after checking both authors', async () => {
+  const neonUrl = `${rc.url}#pullrequestreview-43`;
+  const astraUrl = `${rc.url}#pullrequestreview-44`;
+  const expectedStatuses = [
+    { state: 'failure', context: REVIEW_CONTEXTS.astra, description: astra.summary, target_url: astraUrl },
+    { state: 'success', context: REVIEW_CONTEXTS.neon, description: 'Checks passed', target_url: neonUrl },
+  ];
+
+  function mockRcPublish(batch: typeof neon[], failAt?: number) {
     const deps = mocks();
-    deps.readFileSync.mockReturnValueOnce(JSON.stringify(neon)).mockReturnValueOnce(JSON.stringify(astra));
-    const first = { ...nativeReview, html_url: `${rc.url}#pullrequestreview-43` };
-    const second = { ...nativeReview, html_url: `${rc.url}#pullrequestreview-44` };
-    for (const write of [first, second, statusResponse, statusResponse]) {
-      deps.fetchImpl.mockResolvedValueOnce(Response.json(restPull(rc))).mockResolvedValueOnce(Response.json(write));
+    for (const item of batch) {
+      deps.readFileSync.mockReturnValueOnce(JSON.stringify(item));
+      const html_url = item.reviewer === 'neon' ? neonUrl : astraUrl;
+      deps.fetchImpl.mockResolvedValueOnce(Response.json(restPull(rc)))
+        .mockResolvedValueOnce(Response.json({ ...nativeReview, html_url }));
     }
-    const result = await runCli(batchArgs, deps);
-    expect(deps.readFileSync.mock.calls).toEqual([['neon.json', 'utf8'], ['astra.json', 'utf8']]);
+    for (const position of [1, 2]) {
+      deps.fetchImpl.mockResolvedValueOnce(Response.json(restPull(rc)))
+        .mockResolvedValueOnce(position === failAt ? new Response(null, { status: 503 }) : Response.json(statusResponse));
+    }
+    return deps;
+  }
+
+  it.each([[neon, astra], [astra, neon]])('writes failures first with $reviewer first in the RC batch', async (first, second) => {
+    const batch = [first, second];
+    const deps = mockRcPublish(batch);
+    const files = batch.map(item => `${item.reviewer}.json`);
+    const result = await runCli(['publish', '--verdict-files', ...files], deps);
+    expect(deps.readFileSync.mock.calls).toEqual(files.map(file => [file, 'utf8']));
     expect(apiCalls(deps).filter(({ method }) => method === 'POST').map(({ body }) => body)).toEqual([
-      { commit_id: rc.headRefOid, event: 'APPROVE', body: neon.body },
-      { commit_id: rc.headRefOid, event: 'REQUEST_CHANGES', body: astra.body },
-      { state: 'success', context: REVIEW_CONTEXTS.neon, description: 'Checks passed', target_url: first.html_url },
-      { state: 'failure', context: REVIEW_CONTEXTS.astra, description: astra.summary, target_url: second.html_url },
+      ...batch.map(item => ({
+        commit_id: rc.headRefOid, event: item.verdict === 'approve' ? 'APPROVE' : 'REQUEST_CHANGES', body: item.body,
+      })),
+      ...expectedStatuses,
     ]);
-    expect(result).toMatchObject([{ reviewer: 'neon', state: 'success' }, { reviewer: 'astra', state: 'failure' }]);
+    expect(result).toMatchObject([
+      { reviewer: 'astra', state: 'failure', reviewUrl: astraUrl },
+      { reviewer: 'neon', state: 'success', reviewUrl: neonUrl },
+    ]);
     expect(deps.mintInstallationToken).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([1, 2])('stops a same-SHA retry on HTTP 503 at status POST %i without turning both gates green', async failAt => {
+    const deps = mockRcPublish([neon, astra], failAt);
+    await expect(runCli(batchArgs, deps)).rejects.toThrow(/statuses.*HTTP 503/);
+    const attempts = apiCalls(deps).filter(({ url, method }) =>
+      method === 'POST' && url === `${apiRoot}/statuses/${rc.headRefOid}`).map(({ body }) => body);
+    expect(attempts).toEqual(expectedStatuses.slice(0, failAt));
+    const gates = { [REVIEW_CONTEXTS.neon]: 'failure', [REVIEW_CONTEXTS.astra]: 'success' };
+    for (const { context, state } of attempts.slice(0, failAt - 1)) {
+      gates[context] = state;
+      expect(Object.values(gates)).toContain('failure');
+    expect(gates).toEqual({ [REVIEW_CONTEXTS.neon]: 'failure', [REVIEW_CONTEXTS.astra]: failAt === 1 ? 'success' : 'failure' });
+    }
   });
 
   it('leaves both RC statuses unwritten if the second review has an unknown author', async () => {

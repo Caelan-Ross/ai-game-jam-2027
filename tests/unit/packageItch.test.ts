@@ -163,9 +163,13 @@ describe('ZIP packaging', () => {
   it.each([
     ['504b0506', 'ZIP'], ['504b0708', 'ZIP'], ['377abcaf271c', '7z'], ['526172211a0700', 'RAR'],
     ['526172211a070100', 'RAR'], ['1f8b', 'GZIP'], ['425a68', 'BZIP2'], ['fd377a585a00', 'XZ'],
+    ['28b52ffd2000010000', 'ZSTD'], ['502a4d1800000000', 'ZSTD'], ['5f2a4d1800000000', 'ZSTD'],
+    ['04224d18', 'LZ4'], ['4d534346', 'CAB'],
   ])('rejects magic %s', (hex, format) => {
-    fs.writeFileSync(path.join(sourceDir, 'renamed'), Buffer.from(hex, 'hex'));
+    fs.writeFileSync(outputZip, 'previous');
+    fs.writeFileSync(path.join(sourceDir, 'payload.bin'), Buffer.from(hex, 'hex'));
     expect(pack).toThrow(new RegExp('Nested archive.*' + format));
+    expect(fs.readFileSync(outputZip, 'utf8')).toBe('previous');
   });
 
   it('detects TAR at offset 257 only', () => {
@@ -176,9 +180,14 @@ describe('ZIP packaging', () => {
     expect(pack).toThrow(/TAR/);
   });
 
-  it('rejects nested archive names regardless of case', () => {
-    fs.writeFileSync(path.join(sourceDir, 'empty.TgZ'), '');
+  it.each([
+    'empty.TgZ', 'backup.tar.zst', 'data.zst', 'data.ZSTD', 'archive.tzst', 'archive.tbz',
+    'archive.tbz2', 'archive.txz', 'data.lz4', 'data.lzma', 'data.cab',
+  ])('rejects nested archive name %s without replacing the output', name => {
+    fs.writeFileSync(outputZip, 'previous');
+    fs.writeFileSync(path.join(sourceDir, name), '');
     expect(pack).toThrow(/Nested archive/);
+    expect(fs.readFileSync(outputZip, 'utf8')).toBe('previous');
   });
 
   it.each([

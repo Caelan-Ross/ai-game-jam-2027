@@ -40,6 +40,8 @@ Run `node scripts/lint-workflows.mjs` locally and in CI. The dependency-free lin
 
 The originating Neon orchestrator thread watches both `uat` PRs and `main` RC PRs (`watch_pull_request`) across checks, clean-room reviews and rework without user intervention. Only `uat` PRs auto-merge; `main` RC PRs stop when green and await explicit human merge approval.
 
+On retries, `publish` always writes `failure` statuses before `success` statuses so a new approval cannot combine with a stale approval to turn the gates green during a partial update. After a same-SHA retry or retarget, wait for publication to finish and verify every required reviewer's fresh review and linked status from that retry for the current base and head before handing off an RC.
+
 1. **Approved**
    - **`uat` PRs** — The originating orchestrator automatically squash merges feature PRs into `uat` once `checks` and `agent-review/neon` pass on the current head SHA. For same-repository `main` → `uat` synchronization PRs, use a merge commit after those gates pass.
    - **`main` RC PRs** — Once `checks`, `rc-source-check`, `agent-review/neon` and `agent-review/astra` all pass on the current head SHA, the orchestrator does **not** merge. It calls `unwatch_pull_request`, reports the verified RC state and awaits explicit human merge approval (merge with a merge commit, then synchronize `main` → `uat`).
@@ -140,7 +142,9 @@ node scripts/agent-review-status.mjs publish --repo "$REPO" --verdict-files "$NE
 
 The publisher checks the entire batch for one verdict per required reviewer on the same PR, refs and SHA before any writes. Before each write it verifies the live PR is open, ready, in the expected repository on both sides and still matches the submitted refs and head SHA. It pins each [native review](https://docs.github.com/en/rest/pulls/reviews#create-a-review-for-a-pull-request) to the SHA and verifies the author is `ai-game-jam-2027-reviewer[bot]` and a review URL exists. After all reviews pass those checks, it writes the corresponding linked `success` or `failure` statuses and checks the returned creator.
 
-GitHub processes writes separately. An API failure or changed PR can leave a partial batch. Inspect existing reviews and statuses before retrying. For manual recovery only, `review` submits a native review and `set` writes a terminal status. These lower-level commands require the App and do not perform the live batch checks. Recheck the PR first. If only a status failed, use the verified review URL with `set --target-url`. For an investigation blocker, use `set --state error` with a short description. Never use `set` for queue state.
+GitHub processes writes separately. `publish` always writes all `failure` statuses before any `success` statuses to prevent a false-green window if verdicts switch on retry or publication stops partway through. Earlier statuses can remain green until replaced. Before RC handoff after a same-SHA retry or retarget, confirm that every required review and linked status comes from the completed retry for the current base and head.
+
+An API failure or changed PR can leave a partial batch. Inspect existing reviews and statuses before retrying. For manual recovery only, `review` submits a native review and `set` writes a terminal status. These lower-level commands require the App and do not perform the live batch checks. Recheck the PR first. If only a status failed, use the verified review URL with `set --target-url`. For an investigation blocker, use `set --state error` with a short description. Never use `set` for queue state.
 
 ## Manual reconciliation
 

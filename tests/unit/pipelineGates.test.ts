@@ -174,8 +174,8 @@ describe('dispatch and reconciliation', () => {
         return Response.json({ creator });
       },
     });
-    expect(result).toMatchObject([{ state: 'success' }, { state: 'failure' }]);
-    expect(writes).toMatchObject([{ context: neon.context, state: 'success' }, { context: astra.context, state: 'failure' }]);
+    expect(result).toMatchObject([{ state: 'failure' }, { state: 'success' }]);
+    expect(writes).toMatchObject([{ context: astra.context, state: 'failure' }, { context: neon.context, state: 'success' }]);
     expect(computePendingReviews([rc], { [sha]: [{ ...astra, state: 'failure' }, neon] })).toEqual([]);
   });
 
