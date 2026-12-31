@@ -38,6 +38,7 @@ Track engine plugins, open-source packages, and reusable game-agnostic systems (
 | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | Reusable CI Workflow (In-Repo) | Local (`.github/workflows/`) | Project Repo | `2026-12-30 22:01 CST` / `2026-12-31T04:01Z` | General-purpose GitHub Actions checks for types, unit tests, script syntax and Chromium smoke tests, with build and ZIP validation when a root entry point exists. |
 | [Pipeline gates](.github/workflows/pipeline-gates.yml), [review status helper](scripts/agent-review-status.mjs) and [runbook](docs/DEPLOYMENT_PIPELINE.md) | Reusable CI / Governance Tooling (In-Repo) | Local (`.github/workflows/`, `scripts/`, `docs/`) | Project Repo | `2026-12-30 22:25:41 CST` / `2026-12-31T04:25:41Z` | General-purpose PR source checks, clean-room review statuses and branch promotion guidance. UAT hosting is disabled. |
 | [Agentic workflow runbook](docs/AGENTIC_WORKFLOW.md) | Reusable Engineering / Design Workflow (In-Repo) | Local (`docs/`) | Project Repo | `2026-12-30 23:03:19 CST` / `2026-12-31T05:03:19Z` | General-purpose worker roles, worktree isolation, orchestrator review and independent pre-commit E2E gameplay testing. |
+| [GitHub App authentication](scripts/github-app-auth.mjs) and [native review CLI](scripts/agent-review-status.mjs) | Reusable CI / Governance Tooling (In-Repo) | Local (`scripts/`) | Project Repo | `2026-12-30 23:55:50 CST` / `2026-12-31T05:55:50Z` | Repository-scoped bot authentication, native pull request reviews and linked commit statuses using Node built-ins. |
 
 ---
 
