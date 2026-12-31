@@ -1,0 +1,52 @@
+name: CI
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: Check utility script syntax
+        run: |
+          node --check scripts/package-itch.mjs
+          node --check scripts/optimize-glb.mjs
+      - run: npx playwright install --with-deps chromium
+      - name: Smoke test in memory
+        run: npm run test:smoke
+
+      # Build only when the repository supplies an entry point.
+      - name: Detect root index.html
+        id: entry
+        run: |
+          if [ -f index.html ]; then
+            echo "has_index=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_index=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build
+        if: steps.entry.outputs.has_index == 'true'
+        run: npm run build
+      - name: Package and validate ZIP
+        if: steps.entry.outputs.has_index == 'true'
+        run: npm run package:itch
+      # Playwright starts Vite preview when dist/index.html exists.
+      - name: Smoke test production build
+        if: steps.entry.outputs.has_index == 'true'
+        run: npm run test:smoke
