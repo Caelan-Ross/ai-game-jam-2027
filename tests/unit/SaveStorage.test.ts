@@ -4,12 +4,17 @@ import { SaveStorage } from '@toolkit/storage/SaveStorage';
 function setup() {
   const entries = new Map<string, string>();
   const localStorage = {
-    setItem: (key: string, value: string) => entries.set(key, value),
+    setItem: vi.fn((key: string, value: string) => entries.set(key, value)),
     getItem: (key: string) => entries.get(key) ?? null,
     removeItem: (key: string) => entries.delete(key),
   };
   vi.stubGlobal('window', { localStorage });
-  return { entries, storage: new SaveStorage('test') };
+  function failNextWrite() {
+    localStorage.setItem.mockImplementationOnce(() => {
+      throw new DOMException('Storage full', 'QuotaExceededError');
+    });
+  }
+  return { entries, storage: new SaveStorage('test'), failNextWrite };
 }
 
 describe('SaveStorage', () => {
@@ -57,6 +62,40 @@ describe('SaveStorage', () => {
       expect(migrate).not.toHaveBeenCalled();
     },
   );
+
+  it('prefers the latest snapshot over stale storage until a write succeeds', () => {
+    const { storage, failNextWrite } = setup();
+    const other = new SaveStorage('test');
+    storage.save('key', 1, 'old');
+    failNextWrite();
+    expect(storage.save('key', 1, 'new')).toBe(false);
+    expect(other.load('key', 1)).toBe('old');
+    expect(storage.load('key', 1)).toBe('new');
+    expect(storage.save('key', 1, 'recovered')).toBe(true);
+    expect(other.load('key', 1)).toBe('recovered');
+    other.save('key', 1, 'external');
+    expect(storage.load('key', 1)).toBe('external');
+  });
+
+  it('keeps a failed first write when storage is readable but empty', () => {
+    const { storage, failNextWrite, entries } = setup();
+    failNextWrite();
+    const data = { value: 1 };
+    expect(storage.save('key', 1, data)).toBe(false);
+    data.value = 2;
+    expect(entries.size).toBe(0);
+    expect(storage.load('key', 1)).toEqual({ value: 1 });
+  });
+
+  it('removes both a failed write and the older persistent copy', () => {
+    const { storage, failNextWrite, entries } = setup();
+    storage.save('key', 1, 'old');
+    failNextWrite();
+    storage.save('key', 1, 'new');
+    storage.remove('key');
+    expect(entries.has('test:key')).toBe(false);
+    expect(storage.load('key', 1)).toBeNull();
+  });
 
   it('falls back to instance-local memory when storage access is denied', () => {
     vi.stubGlobal('window', {
