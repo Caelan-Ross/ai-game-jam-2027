@@ -1,5 +1,8 @@
 #!/usr/bin/env node
-/** Usage: node scripts/package-itch.mjs [sourceDir=dist] [outputZip=release/game-html5.zip] */
+/** Usage: node scripts/package-itch.mjs [sourceDir=dist] [outputZip=release/game-html5.zip] [--manifest path | --no-manifest] */
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { parseArgs } from 'node:util';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Zip, ZipDeflate, ZipPassThrough } from 'fflate';
@@ -218,21 +221,98 @@ function writeZip(fd, files, limit) {
   zip.end();
 }
 
+function gitState(cwd) {
+  const git = (...args) => execFileSync('git', args, {
+    cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
+  }).trim();
+  try {
+    return { commitSha: git('rev-parse', '--verify', 'HEAD'), gitDirty: !!git('status', '--porcelain') };
+  } catch {
+    return { commitSha: null, gitDirty: null };
+  }
+}
+
+function toolVersion(name) {
+  const file = new URL(`../node_modules/${name}/package.json`, import.meta.url);
+  return JSON.parse(fs.readFileSync(file, 'utf8')).version;
+}
+
+export function createReleaseManifest({ outputZip, result, cwd = process.cwd(), git = gitState(cwd) }) {
+  const hash = createHash('sha256');
+  withFile(outputZip, readFlags, fd => {
+    const buffer = Buffer.allocUnsafe(64 * 1024);
+    for (let n; (n = fs.readSync(fd, buffer));) hash.update(buffer.subarray(0, n));
+  });
+  return {
+    ...git,
+    createdAtUtc: new Date().toISOString(),
+    tools: { node: process.version, vite: toolVersion('vite'), fflate: toolVersion('fflate') },
+    zip: {
+      fileName: path.basename(outputZip), compressedBytes: result.compressed,
+      unpackedBytes: result.unpacked, entryCount: result.entries.length, sha256: hash.digest('hex'),
+    },
+  };
+}
+
+function validateManifestPath(sourceDir, outputZip, manifestPath) {
+  // Resolve existing ancestors even when the final directory has yet to be created.
+  let parent = path.dirname(manifestPath);
+  while (!fs.statSync(parent, { throwIfNoEntry: false })) {
+    const ancestor = path.dirname(parent);
+    if (ancestor === parent) throw new Error('Manifest directory unavailable');
+    parent = ancestor;
+  }
+  const target = path.resolve(fs.realpathSync(parent), path.relative(parent, manifestPath));
+  const relative = path.relative(fs.realpathSync(sourceDir), target);
+  if (!path.isAbsolute(relative) && relative !== '..' && !relative.startsWith('..' + path.sep)) {
+    throw new Error('Manifest must be outside the source directory');
+  }
+  const zip = path.join(fs.realpathSync(path.dirname(outputZip)), path.basename(outputZip));
+  const existing = fs.lstatSync(target, { throwIfNoEntry: false });
+  if (!path.relative(zip, target) || (existing && !existing.isFile())) {
+    throw new Error('Manifest must be a separate file from the ZIP');
+  }
+}
+
 export function packageItch({
-  sourceDir = 'dist', outputZip = 'release/game-html5.zip', maxCompressedBytes = limits.compressed,
+  sourceDir = 'dist', outputZip = 'release/game-html5.zip', maxCompressedBytes = limits.compressed, manifestPath,
 } = {}) {
   const { files, unpacked } = validateSourceFiles(sourceDir);
   const parent = path.dirname(outputZip);
   fs.mkdirSync(parent, { recursive: true });
+  if (manifestPath !== undefined) {
+    manifestPath = path.resolve(manifestPath);
+    validateManifestPath(sourceDir, outputZip, manifestPath);
+  }
+  // Snapshot before creating untracked staging files or replacing an existing export.
+  const git = manifestPath ? gitState(process.cwd()) : undefined;
   const staging = fs.mkdtempSync(path.join(parent, '.itch-'));
-  const temp = path.join(staging, 'export.zip');
+  const temp = path.join(staging, path.basename(outputZip));
   try {
     withFile(temp, 'wx', fd => writeZip(fd, files, Math.min(maxCompressedBytes, limits.compressed)));
     const result = inspectZipFile(temp);
     if (result.entries.length !== files.length || result.unpacked !== unpacked) {
       throw new Error('ZIP contents differ from source');
     }
-    fs.renameSync(temp, outputZip);
+    if (manifestPath) {
+      // Hash the completed ZIP. Renaming preserves its bytes. Stage the private
+      // file in its own directory so replacing a link never writes through it.
+      const manifest = createReleaseManifest({ outputZip: temp, result, git });
+      const dir = path.dirname(manifestPath);
+      fs.mkdirSync(dir, { recursive: true });
+      const privateDir = fs.mkdtempSync(path.join(dir, '.manifest-'));
+      try {
+        const file = path.join(privateDir, 'manifest.json');
+        fs.writeFileSync(file, JSON.stringify(manifest, null, 2) + '\n', { mode: 0o600 });
+        fs.renameSync(temp, outputZip);
+        fs.renameSync(file, manifestPath);
+        result.manifest = manifest;
+      } finally {
+        fs.rmSync(privateDir, { recursive: true, force: true });
+      }
+    } else {
+      fs.renameSync(temp, outputZip);
+    }
     return result;
   } finally {
     fs.rmSync(staging, { recursive: true, force: true });
@@ -241,9 +321,18 @@ export function packageItch({
 
 if (import.meta.main) {
   try {
-    const [, , sourceDir, outputZip = 'release/game-html5.zip'] = process.argv;
-    const { entries, unpacked, compressed } = packageItch({ sourceDir, outputZip });
+    const { positionals, values } = parseArgs({
+      allowPositionals: true, options: { manifest: { type: 'string' }, 'no-manifest': { type: 'boolean' } },
+    });
+    if (positionals.length > 2 || (values.manifest !== undefined && values['no-manifest'])) {
+      throw new Error('Expected [sourceDir] [outputZip] [--manifest path | --no-manifest]');
+    }
+    const [sourceDir, outputZip = 'release/game-html5.zip'] = positionals;
+    const manifestPath = values['no-manifest'] ? undefined :
+      values.manifest ?? path.join(path.dirname(outputZip), 'manifest.json');
+    const { entries, unpacked, compressed, manifest } = packageItch({ sourceDir, outputZip, manifestPath });
     console.log(`Validated ${outputZip}: ${entries.length} entries, ${unpacked} bytes unpacked, ${compressed} bytes compressed`);
+    if (manifest) console.log(`SHA-256: ${manifest.zip.sha256} (manifest: ${manifestPath})`);
   } catch (error) {
     console.error(`itch.io ZIP validation failed: ${error.message}`);
     process.exitCode = 1;

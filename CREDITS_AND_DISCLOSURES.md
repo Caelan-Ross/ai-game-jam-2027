@@ -7,9 +7,9 @@ Companion registry to [JAM_LOG.md](JAM_LOG.md) for **Asmongold's AI Game Jam 202
 
 ---
 
-## 1. General-Purpose Open-Source Libraries & Reusable Utility Systems
+## 1. Collected Pre-Jam Resources — Libraries & Reusable Tools
 
-Track engine plugins, open-source packages, and reusable game-agnostic systems (e.g., input wrappers, camera rigs, audio managers, save/serialization helpers, UI utilities) gathered prior to or during the jam.
+Sections 1 and 2 inventory available resources. Confirm actual use in each submitted revision in Section 4.
 
 | Name | Category | Source URL | License | Date Added (CT / UTC) | Intended Reuse Disclosure |
 | --- | --- | --- | --- | --- | --- |
@@ -39,12 +39,14 @@ Track engine plugins, open-source packages, and reusable game-agnostic systems (
 | [Pipeline gates](.github/workflows/pipeline-gates.yml), [review status helper](scripts/agent-review-status.mjs) and [runbook](docs/DEPLOYMENT_PIPELINE.md) | Reusable CI / Governance Tooling (In-Repo) | Local (`.github/workflows/`, `scripts/`, `docs/`) | Project Repo | `2026-12-30 22:25:41 CST` / `2026-12-31T04:25:41Z` | General-purpose PR source checks, clean-room review statuses and branch promotion guidance. UAT hosting is disabled. |
 | [Agentic workflow runbook](docs/AGENTIC_WORKFLOW.md) | Reusable Engineering / Design Workflow (In-Repo) | Local (`docs/`) | Project Repo | `2026-12-30 23:03:19 CST` / `2026-12-31T05:03:19Z` | General-purpose worker roles, worktree isolation, orchestrator review and independent pre-commit E2E gameplay testing. |
 | [GitHub App authentication](scripts/github-app-auth.mjs) and [native review CLI](scripts/agent-review-status.mjs) | Reusable CI / Governance Tooling (In-Repo) | Local (`scripts/`) | Project Repo | `2026-12-30 23:55:50 CST` / `2026-12-31T05:55:50Z` | Repository-scoped bot authentication, native pull request reviews and linked commit statuses using Node built-ins. |
+| [Clean-room runner](scripts/clean-room-runner.mjs) | Review automation | Local (`scripts/`) | Project Repo | `2026-12-31 00:51 CST` / `2026-12-31T06:51Z` | Isolated checks on proposed changes |
+| [Build budget report](scripts/report-build-budget.mjs) | Build diagnostics | Local (`scripts/`) | Project Repo | `2026-12-31 00:59 CST` / `2026-12-31T06:59Z` | Report build size and packaging limits |
 
 ---
 
-## 2. General-Purpose Licensed Assets
+## 2. Collected Pre-Jam Resources — Licensed Assets
 
-Track general-purpose third-party assets (fonts, SFX packs, music packs, shaders, textures, icon sets) with verifiable licensing and attribution requirements.
+See the [Kenney license](assets/third-party/kenney/LICENSE.txt) and [pack provenance](assets/third-party/kenney/PROVENANCE.json) for sources, acquisition times and local file counts.
 
 | Name | Asset Type | Creator | Source URL | License | Date Acquired (CT / UTC) | Attribution / Notes |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -63,10 +65,24 @@ Track general-purpose third-party assets (fonts, SFX packs, music packs, shaders
 
 ## 3. AI Tools Disclosure (Jam Build: Jan 1, 2027+ Compliance)
 
-Track every AI tool or model used for game creation on or after `2027-01-01 00:00:00 CST` (`2027-01-01T06:00:00Z`) so the official submission disclosure matches actual usage (or confirm `None` if no AI tools are used during the build).
+Record every AI tool used to make the entry and how it contributed to code, art, writing, audio or other work. Use **Other** for unlisted tools.
+
+**Before selecting None**, review every reused AI-assisted tool, script, asset and code contribution included in the submitted build, including pre-jam utilities. Check the development workflow as well as the ZIP. Select **None** only if no AI was used for the entry.
 
 *Note: Workflow/compliance setup prior to Jan 1 is logged in `JAM_LOG.md` and produces no game-specific assets, prompts, or code.*
 
 | Tool / Model Name | Provider | Usage Category (`Code` / `Art` / `Writing` / `Audio` / `Other`) | First Used (CT / UTC) | Scope & Disclosure Notes |
 | --- | --- | --- | --- | --- |
 | *(Ready for Jan 1, 2027+ build)* | — | — | — | — |
+
+---
+
+## 4. Shipped Build Manifest & Substantial Reuse
+
+Starting January 1, reconcile each tested ZIP with its bundled dependencies, assets and reused systems. Record the files or versions shipped, confirm permissions, include required notices and credit third-party work. Describe substantial reuse and modifications on the entry form. Cross-check AI contributions against Section 3.
+
+Keep the matching ZIP and its private `release/manifest.json` together outside the build source. Follow the [submission checklist](docs/SUBMISSION_CHECKLIST.md) for each revision.
+
+| Revision | Shipped asset, library or system | ZIP path / bundle | Creator & source | License & notice location | Substantial reuse, changes & disclosure |
+| --- | --- | --- | --- | --- | --- |
+| Pending first build | — | — | — | — | — |

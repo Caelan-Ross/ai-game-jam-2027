@@ -1,0 +1,42 @@
+{
+  "particle-pack": {
+    "name": "Particle Pack",
+    "sourceUrl": "https://kenney.nl/assets/particle-pack",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "acquiredAtCst": "2026-12-30 20:48 CST",
+    "acquiredAtUtc": "2026-12-31T02:48Z",
+    "fileCount": 80,
+    "extension": ".png"
+  },
+  "prototype-textures": {
+    "name": "Prototype Textures",
+    "sourceUrl": "https://kenney.nl/assets/prototype-textures",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "acquiredAtCst": "2026-12-30 20:48 CST",
+    "acquiredAtUtc": "2026-12-31T02:48Z",
+    "fileCount": 39,
+    "extension": ".png"
+  },
+  "interface-sounds": {
+    "name": "Interface Sounds",
+    "sourceUrl": "https://kenney.nl/assets/interface-sounds",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "acquiredAtCst": "2026-12-30 20:48 CST",
+    "acquiredAtUtc": "2026-12-31T02:48Z",
+    "fileCount": 100,
+    "extension": ".ogg"
+  },
+  "impact-sounds": {
+    "name": "Impact Sounds",
+    "sourceUrl": "https://kenney.nl/assets/impact-sounds",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "acquiredAtCst": "2026-12-30 20:48 CST",
+    "acquiredAtUtc": "2026-12-31T02:48Z",
+    "fileCount": 130,
+    "extension": ".ogg"
+  }
+}

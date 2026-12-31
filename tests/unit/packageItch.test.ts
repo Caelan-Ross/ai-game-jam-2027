@@ -1,11 +1,12 @@
-import { randomBytes } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { unzipSync, zipSync } from 'fflate';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 // @ts-expect-error Standalone ESM utility.
-import { detectArchiveSignature, inspectZipBuffer, packageItch, validateSourceMetadata } from '../../scripts/package-itch.mjs';
+import { createReleaseManifest, detectArchiveSignature, inspectZipBuffer, packageItch, validateSourceMetadata } from '../../scripts/package-itch.mjs';
 
 const MiB = 1024 ** 2;
 const root = { name: 'index.html', size: 0 };
@@ -38,6 +39,53 @@ describe('ZIP packaging', () => {
     fs.writeFileSync(path.join(sourceDir, 'index.html'), '<canvas></canvas>');
   });
   afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  it('records the exact ZIP and installed tools in a private sibling manifest', () => {
+    const manifestPath = path.join(dir, 'private', 'manifest.json');
+    const result = packageItch({ sourceDir, outputZip, manifestPath });
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    const bytes = fs.readFileSync(outputZip);
+    expect(Object.keys(unzipSync(bytes))).toEqual(['index.html']);
+    expect(manifest.zip).toEqual({
+      fileName: 'export.zip', compressedBytes: bytes.length, unpackedBytes: 17, entryCount: 1,
+      sha256: createHash('sha256').update(bytes).digest('hex'),
+    });
+    expect(new Date(manifest.createdAtUtc).toISOString()).toBe(manifest.createdAtUtc);
+    expect(manifest.tools.node).toBe(process.version);
+    for (const name of ['vite', 'fflate']) {
+      const pkg = JSON.parse(fs.readFileSync(`node_modules/${name}/package.json`, 'utf8'));
+      expect(manifest.tools[name]).toBe(pkg.version);
+    }
+    expect(manifest).toHaveProperty('commitSha');
+    expect(manifest).toHaveProperty('gitDirty');
+    expect(createReleaseManifest({ outputZip, result, cwd: dir })).toMatchObject({
+      commitSha: null, gitDirty: null, zip: manifest.zip,
+    });
+  });
+
+  it('rejects manifest paths inside the source, via aliases or over the ZIP', () => {
+    const alias = path.join(dir, 'alias');
+    fs.symlinkSync(sourceDir, alias, 'dir');
+    for (const manifestPath of [sourceDir, path.join(sourceDir, 'manifest.json'),
+      path.join(alias, 'nested/manifest.json'), outputZip]) {
+      expect(() => packageItch({ sourceDir, outputZip, manifestPath })).toThrow(/Manifest/);
+    }
+    expect(fs.existsSync(outputZip)).toBe(false);
+    expect(fs.readdirSync(sourceDir)).toEqual(['index.html']);
+  });
+
+  it('defaults to a sibling CLI manifest and supports an override or opt-out', () => {
+    const script = path.resolve('scripts/package-itch.mjs');
+    const run = (...args: string[]) => execFileSync(process.execPath, [script, sourceDir, outputZip, ...args],
+      { cwd: dir, encoding: 'utf8' });
+    run('--no-manifest');
+    expect(fs.readdirSync(dir).sort()).toEqual(['build', 'export.zip']);
+    run('--manifest', 'private.json');
+    expect(fs.existsSync(path.join(dir, 'private.json'))).toBe(true);
+    const stdout = run();
+    const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
+    expect(stdout).toContain(`SHA-256: ${manifest.zip.sha256}`);
+  });
 
   it('rejects a real ZIP renamed to data.bin', () => {
     fs.writeFileSync(path.join(sourceDir, 'data.bin'), zipSync({ file: new Uint8Array() }));
