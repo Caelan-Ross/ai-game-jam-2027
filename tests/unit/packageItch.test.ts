@@ -195,7 +195,7 @@ describe('ZIP packaging', () => {
   it.each([
     [0, 'hsqs'], [0, 'sqsh'], [0, 'QFI\xfb'], [0, 'KDMV'], [0, '<<< Oracle VM VirtualBox Disk Image >>>'],
     [0, 'vhdxfile'], [0, 'conectix'], [0, 'MSWIM\0\0\0'], [3, 'NTFS    '], [32, 'NXSB'],
-    [512, 'EFI PART'], [1024, 'H+'], [1024, 'HX'],
+    [512, 'EFI PART'], [1024, 'H+\x00\x04'], [1024, 'HX\x00\x05'],
     [32769, 'CD001'], [34817, 'CD001'], [36865, 'CD001'],
     [32769, 'BEA01'], [32769, 'NSR02'], [32769, 'NSR03'],
     [-512, 'koly'], [-512, 'conectix'], [-511, 'conectix'],
@@ -205,6 +205,12 @@ describe('ZIP packaging', () => {
     fs.writeFileSync(path.join(sourceDir, 'payload.bin'), data);
     expect(pack).toThrow(/Disk image prohibited.*payload.bin/);
     expect(fs.existsSync(outputZip)).toBe(false);
+  });
+
+  it.each(['H+', 'HX'])('allows bare 2-byte %s text at offset 1024 without HFS+/HFSX version bytes', token => {
+    const data = Buffer.from('a'.repeat(1024) + token + '1;export default 0;');
+    fs.writeFileSync(path.join(sourceDir, 'bundle.js'), data);
+    expect(pack().entries).toHaveLength(2);
   });
 
   it.each(['FAT12   ', 'FAT16   ', 'FAT32   '])('requires the boot signature for %s', type => {

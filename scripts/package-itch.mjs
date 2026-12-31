@@ -76,7 +76,7 @@ const diskHeaders = [
   [0, 'KDMV', 'VMDK'], [0, '<<< Oracle VM VirtualBox Disk Image >>>', 'VDI'],
   [0, 'vhdxfile', 'VHDX'], [0, 'conectix', 'VHD'], [0, 'MSWIM\0\0\0', 'WIM'],
   [3, 'NTFS    ', 'NTFS'], [32, 'NXSB', 'APFS'], [512, 'EFI PART', 'GPT'],
-  [1024, 'H+', 'HFS+'], [1024, 'HX', 'HFSX'],
+  [1024, 'H+\x00\x04', 'HFS+'], [1024, 'HX\x00\x05', 'HFSX'],
 ];
 
 function detectDiskImageSignature(fd, size, header) {

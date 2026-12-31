@@ -224,3 +224,9 @@ it('counts shared, URI-encoded images once and skips embedded data', () => {
   }));
   expect(assetBytes(file)).toBe(fs.statSync(file).size + 23);
 });
+
+it('rejects a truncated GLB shorter than the 20-byte header', async () => {
+  const file = path.join(dir, 'short.glb');
+  fs.writeFileSync(file, Buffer.from('glTF'));
+  await expect(optimizeAsset(file)).rejects.toThrow(/Truncated GLB/);
+});
