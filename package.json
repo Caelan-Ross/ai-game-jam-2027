@@ -1,0 +1,41 @@
+{
+  "name": "ai-game-jam-2027-toolkit",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "General-purpose browser 2D & 3D toolkit, build pipeline, and compliance utilities for Asmongold's AI Game Jam 2027.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "package:itch": "node scripts/package-itch.mjs"
+  },
+  "dependencies": {
+    "@dimforge/rapier2d-compat": "^0.21.0",
+    "@dimforge/rapier3d-compat": "^0.21.0",
+    "@fontsource/inter": "^6.0.2",
+    "@fontsource/jetbrains-mono": "^6.0.2",
+    "@fontsource/press-start-2p": "^6.0.1",
+    "@fontsource/space-grotesk": "^6.0.2",
+    "howler": "^2.2.4",
+    "phaser": "^4.3.0",
+    "pixi.js": "^8.24.0",
+    "postprocessing": "^6.39.6",
+    "seedrandom": "^3.0.5",
+    "simplex-noise": "^4.0.3",
+    "stats.js": "^0.17.0",
+    "three": "~0.187.0",
+    "zzfx": "^1.4.0"
+  },
+  "devDependencies": {
+    "@types/howler": "^2.2.13",
+    "@types/node": "^22.0.0",
+    "@types/seedrandom": "^3.0.8",
+    "@types/stats.js": "^0.17.4",
+    "@types/three": "~0.187.0",
+    "fflate": "^0.8.4",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}

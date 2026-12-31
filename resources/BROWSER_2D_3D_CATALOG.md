@@ -1,0 +1,87 @@
+# Browser 2D & 3D General-Purpose Resource Catalog
+
+Curated, game-agnostic library & asset reference for **AI Game Jam 2027** pre-jam preparation.
+Everything listed here is **general-purpose** and permissively licensed (`MIT`, `Apache-2.0`, `Zlib`, `CC0`, `OFL-1.1`).
+
+> **Reminder:** When any external pack below is downloaded into the repository, log the exact pack name, creator, URL, license, and timestamp in [CREDITS_AND_DISCLOSURES.md](../CREDITS_AND_DISCLOSURES.md) and [JAM_LOG.md](../JAM_LOG.md).
+
+---
+
+## 1. Installed Browser 2D & 3D Stack (`package.json`)
+
+| Domain | Package | License | Why It's Included |
+| --- | --- | --- | --- |
+| **3D Engine** | `three` + `@types/three` | MIT | Standard WebGL/WebGPU 3D renderer, GLTF/GLB loader, lights, shadows, custom shaders |
+| **3D Post-Processing** | `postprocessing` | Zlib | High-performance bloom, SMAA, vignette, tone mapping, depth/outline passes for Three.js |
+| **2D Renderer** | `pixi.js` | MIT | Fast WebGL/WebGPU 2D sprite batching, filters, masks, particle containers, spine/atlas support |
+| **2D Full Framework** | `phaser` | MIT | Batteries-included 2D scenes, tilemaps, arcade physics, tweens, cameras, sprite animations |
+| **2D Physics** | `@dimforge/rapier2d-compat` | Apache-2.0 | Deterministic Rust/WASM 2D rigid-body physics & collision detection (single-file compat bundle) |
+| **3D Physics** | `@dimforge/rapier3d-compat` | Apache-2.0 | Deterministic Rust/WASM 3D rigid-body physics, raycasts, and kinematic character controller |
+| **Audio Playback** | `howler` + `@types/howler` | MIT | Reliable Web Audio API playback, audio sprites, spatial sound, autoplay unlock |
+| **Procedural SFX** | `zzfx` | MIT | Zero-asset procedural arcade/UI/impact sound synthesizer (~1 KB) |
+| **Noise & PRNG** | `simplex-noise`, `seedrandom` | MIT | Seeded 2D/3D/4D noise (terrain, shake, textures) & reproducible RNG |
+| **Perf Overlay** | `stats.js` | MIT | Lightweight FPS / frame-time / memory monitor (`F3` toggle via `PerfOverlay`) |
+| **Offline Fonts** | `@fontsource/inter`, `@fontsource/space-grotesk`, `@fontsource/jetbrains-mono`, `@fontsource/press-start-2p` | OFL-1.1 | Self-hosted WOFF2 fonts (UI sans, geometric display, mono HUD, pixel retro) — zero CDN calls in itch.io ZIPs |
+| **Build & Export** | `vite`, `typescript`, `fflate` | MIT / Apache-2.0 | Relative-path (`base: './'`) HTML5 builds + validated Deflate itch.io ZIP packager |
+
+---
+
+## 2. Reusable Toolkit Modules (`toolkit/src/`)
+
+All modules are strictly game-agnostic and work across Three.js, PixiJS, Phaser, or Canvas2D:
+
+- `FixedTimestepLoop` — Fixed-Hz simulation accumulator, render interpolation alpha, delta clamping, tab-visibility auto-pause.
+- `InputManager` — Action-mapped Keyboard + Mouse + Pointer Lock + Gamepad polling with edge triggers (`wasActionPressed` / `wasActionReleased`).
+- `AudioManager` — Master / Music / SFX volume buses wrapping Howler.js + ZzFX procedural playback.
+- `SaveStorage` — Versioned JSON persistence with schema migration and automatic in-memory fallback for restricted itch.io iframes.
+- `Prng` & math helpers — Seeded RNG (`range`, `intRange`, `pick`, `weightedPick`, `shuffle`) + `clamp`, `lerp`, `remap`, `damp`, `smoothstep`.
+- `CameraShake` — Trauma-based 2D/3D camera offset generator powered by Simplex noise.
+- `EventBus` — Strongly-typed pub/sub event dispatcher.
+- `AssetLoader` — Parallel manifest preloader (`json`, `text`, `arrayBuffer`, `blob`, `image`) with progress callbacks.
+- `PerfOverlay` — Toggleable `stats.js` FPS/MS/MB overlay.
+
+---
+
+## 3. Vetted General-Purpose 2D Asset Sources (Pre-Jam Pull List)
+
+| Source | Content Types | License | URL |
+| --- | --- | --- | --- |
+| **Kenney — 2D & UI Packs** | UI packs, input prompts (KB/mouse/gamepad icons), particle pack, cursor pack, 2D sprites & tilesets | CC0 1.0 | https://kenney.nl/assets |
+| **Kenney — Prototype Textures** | Grid/checkerboard prototyping textures (PNG) for greyboxing | CC0 1.0 | https://kenney.nl/assets/prototype-textures |
+| **Game-Icons.net** | 4,000+ crisp SVG/PNG general-purpose UI & HUD icons | CC BY 3.0 | https://game-icons.net/ |
+| **Lospec Palette List** | Curated color palettes for cohesive 2D/stylized shaders | Public Domain / CC0 | https://lospec.com/palette-list |
+| **OpenGameArt (CC0 filter)** | General-purpose sprites, tiles, VFX sheets, seamless backgrounds | CC0 1.0 (verify per pack) | https://opengameart.org/ |
+
+---
+
+## 4. Vetted General-Purpose 3D Asset & Shader Sources (Pre-Jam Pull List)
+
+| Source | Content Types | License | URL |
+| --- | --- | --- | --- |
+| **Poly Haven** | HDRI environment maps (EXR/HDR), seamless PBR texture sets, 3D GLTF/GLB props | CC0 1.0 | https://polyhaven.com/ |
+| **ambientCG** | 2,000+ seamless PBR materials (albedo/normal/roughness/AO) for 3D meshes | CC0 1.0 | https://ambientcg.com/ |
+| **Kenney — 3D Asset Kits** | Modular stylized low-poly GLTF/GLB kits (nature, buildings, props, primitives) | CC0 1.0 | https://kenney.nl/assets/category:3D |
+| **Quaternius Universal 3D Packs** | Stylized low-poly GLTF/GLB characters, animations, environment kits | CC0 1.0 | https://quaternius.com/ |
+| **KayKit 3D Packs** | Stylized low-poly GLTF/FBX modular kits & rigs | CC0 1.0 (free packs) | https://kaylousberg.itch.io/ |
+| **The Book of Shaders / Three.js ShaderLib** | General-purpose GLSL math, noise, toon/fresnel/dissolve shader references | MIT | https://thebookofshaders.com/ |
+
+---
+
+## 5. Vetted General-Purpose Audio Sources (SFX & Music)
+
+| Source | Content Types | License | URL |
+| --- | --- | --- | --- |
+| **Kenney — Audio Packs** | UI clicks, interface, impact, digital, sci-fi, casino, RPG SFX packs (OGG/WAV) | CC0 1.0 | https://kenney.nl/assets/category:Audio |
+| **ZzFX Sound Designer** | Browser tool to generate parameter arrays for our installed `zzfx` package | MIT | https://killedbyapixel.github.io/ZzFX/ |
+| **Freesound (CC0 filter)** | Foley, ambience, mechanical, UI, nature SFX | CC0 1.0 (filter required) | https://freesound.org/ |
+| **Sonniss GDC Free Audio Bundles** | High-production royalty-free general SFX libraries | Royalty-Free (no attribution required) | https://sonniss.com/gameaudiogdc |
+| **Incompetech (Kevin MacLeod)** | General-purpose background music across all genres | CC BY 4.0 (attribution) | https://incompetech.com/music/royalty-free/ |
+
+---
+
+## 6. Optional Browser Tooling to Consider Next (Still Pre-Jam Allowed)
+
+- **3D Model Compression:** `@gltf-transform/cli` (MIT) to Draco/Meshopt-compress `.glb` models and WebP-compress textures so 3D browser builds stay well under the `512 MiB` ZIP limit.
+- **2D Sprite Atlas Packing:** Free Texture Packer or ShoeBox / `spritesmith` for combining 2D sprites into single draw-call atlases.
+- **ECS Architecture (if desired):** `bitecs` (MIT) or `miniplex` (MIT) for data-oriented entity management across 2D or 3D.
+- **Browser Audio Conversion:** `ffmpeg` batch script to normalize general SFX/music to `.ogg` / `.mp3` for smallest ZIP footprint.
