@@ -2,6 +2,8 @@
 
 Production runs on `main` (renamed from `master`), with `uat` as the integration branch. The repository enforces [CI](../.github/workflows/ci.yml), [pipeline gates](../.github/workflows/pipeline-gates.yml), GitHub branch rulesets on `uat` and `main`, a [status helper](../scripts/agent-review-status.mjs), and an event-driven T3 Code webhook that launches isolated clean-room reviewer threads.
 
+Before opening or updating a PR, follow the [agentic workflow runbook](AGENTIC_WORKFLOW.md) in the feature worktree. Astra 6.3 hands off to the Neon orchestrator for review, then a Neon testing subagent runs literal E2E testing (such as Playwright browser testing of the running game) and automated verification on the approved change. PR reviewers remain isolated from this development loop and each other.
+
 ## Promote a change
 
 1. Fetch `origin` and start each `feature/*` branch from `origin/uat` in its own local worktree. Push the branch and open a PR targeting `uat`.

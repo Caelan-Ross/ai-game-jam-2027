@@ -7,13 +7,11 @@
 
 ## Orchestration & Subagent Workflow
 
-- **Main Orchestrator:** Use **Neon** (Gemini Neon) as the main orchestrator.
-- **Task Delegation:** Delegate implementation/execution tasks to **Astra 6.3** subagents.
-- **Concurrency Limit:** Do not launch **more than 3** Astra 6.3 subagents at once without asking the user for confirmation first.
-- **Review Requirement:** All work produced by Astra 6.3 subagents must be reviewed and verified by the main orchestrator (Neon) before finalizing or reporting back to the user.
-- **Reasoning Levels:**
-  - **Neon (Orchestrator & Reviewer):** `high`
-  - **Astra 6.3 (Subagents):** `medium` for small/scoped tasks, `high` for substantial features, `xhigh` for complex architecture/debugging, and `persistent` only for huge, self-verifiable autonomous runs.
+- **Main Orchestrator and Initial Reviewer** — Neon (`gemini-4-neon`, `high`) defines scope, interfaces and acceptance criteria. Assign each Astra 6.3 (`gpt-6.3-astra`) worker as a **Primary Engineer** for implementation or a **Primary Designer** for design and creative work.
+- **Capacity and effort** — Obtain explicit user confirmation before exceeding three concurrent Astra workers across both roles. Use `medium` for scoped tasks, `high` for substantial features or designs, `xhigh` for complex architecture or debugging and `persistent` only for huge, self-verifiable autonomous runs.
+- **Worktrees** — Give each major addition or feature its own worktree and each parallel worker an isolated child worktree. Share a feature worktree only with one writer at a time.
+- **Review and testing** — Astra returns changes and self-checks to Neon. Neon reviews the integrated diff, then dispatches a separate Neon testing subagent (`high`) after approval to perform literal end-to-end testing of the running game or feature (e.g., driving the live browser build with Playwright to playtest real inputs, gameplay loops, UI/rendering, runtime errors and edge cases—not simply revalidating static checks, unit tests or code). Route failures through the orchestrator for fixes, fresh review and retesting. Only the orchestrator commits and advances the change after both gates pass. Separate clean-room PR gates still apply.
+- Follow the [agentic workflow runbook](docs/AGENTIC_WORKFLOW.md) for handoffs, integration and cleanup.
 
 ## Version Control & Proof-of-Work
 
