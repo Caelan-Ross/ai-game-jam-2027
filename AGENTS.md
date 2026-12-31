@@ -5,6 +5,14 @@
 - **Always refer to the official game jam website ([joinaigamejam.com](https://joinaigamejam.com/)) for rulings on any questions related to game jam rules**, including eligibility, allowed pre-jam preparation, deadlines, asset/AI disclosures, packaging, trailers, and submission requirements.
 - Do not rely solely on memory or local summaries (such as `README.md` or `JAM_LOG.md`) when making a compliance ruling—check the official website directly to verify the current wording and requirements.
 
+## User Communication
+
+All agents replying to the user in the main thread should follow these guidelines.
+
+- Lead with the key outcome or next step. Keep details brief unless the user asks for more.
+- Use plain, direct language. Avoid academic jargon, excessive formality and wordy explanations.
+- Keep replies easy to scan. Break up long paragraphs with short bullets when helpful.
+
 ## Orchestration & Subagent Workflow
 
 - **Main Orchestrator and Initial Reviewer** — Neon (`gemini-4-neon`, `high`) defines scope, interfaces and acceptance criteria. Assign each Astra 6.3 (`gpt-6.3-astra`) worker as a **Primary Engineer** for implementation or a **Primary Designer** for design and creative work.
