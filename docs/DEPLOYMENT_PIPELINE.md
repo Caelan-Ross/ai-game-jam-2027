@@ -6,9 +6,9 @@ Before opening or updating a PR, follow the [agentic workflow runbook](AGENTIC_W
 
 ## Promote a change
 
-1. Fetch `origin` and start each `feature/*` branch from `origin/uat` in its own local worktree. Push the branch and open a PR targeting `uat`.
+1. Fetch `origin` and start each `feature/*` branch from `origin/uat` in its own local worktree. After review and E2E testing pass, present the overall changes in the [AGENTS.md Status-Column Dashboard](../AGENTS.md#suggested-format-for-status-updates-and-multi-point-reports) format and wait for explicit user approval before pushing and opening an unstacked PR (`stack: false`) targeting `uat`.
 2. Squash merge the approved PR into `uat` once all UAT gates pass so the release candidate has its own SHA. A push to `uat` reserves a staging slot for user acceptance testing.
-3. Open a release candidate (RC) PR from this repository's `uat` to `main`. Use a merge commit after both reviews and the automated checks pass. Immediately synchronize back to `uat` as described below.
+3. After explicit user approval to open the release candidate, open an RC PR from this repository's `uat` to `main`. Use a merge commit after both reviews and the automated checks pass. Immediately synchronize back to `uat` as described below.
 
 | PR target | Required GitHub checks and commit statuses | Clean-room reviewers |
 | --- | --- | --- |
@@ -30,6 +30,8 @@ Repeat for each release. Squashing the synchronization can copy identical files 
 
 ### Trusted workflow definitions
 
+GitHub's default public repository policy blocks `pull_request_target` (`startup_failure`). Once the workflow reaches `main`, explicitly allow that event only for `.github/workflows/pipeline-gates.yml` under [Settings → Actions → Policies](https://docs.github.com/en/actions/how-tos/administer/control-workflow-execution).
+
 [Pipeline Gates](../.github/workflows/pipeline-gates.yml) uses [`pull_request_target`](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request_target). GitHub loads the trusted workflow from the base repository's default branch. The event's PR base determines the policy for `uat` or `main`. A workflow change in a feature PR does not protect that PR itself. Verify rollout on the default branch and confirm the required checks appear for the intended PR before relying on them. The gates never check out or execute PR code. Only the queue job has status write access. It posts pending notices to the PR head SHA. The disabled push placeholder has no deployment action.
 
 [CI](../.github/workflows/ci.yml) runs PR code with read-only contents access on PRs to either branch, pushes to `main` or `uat`, and manual dispatch. Both workflows handle opening, reopening, synchronization, marking ready and `edited`. Required check jobs (`checks` and `rc-source-check`) never use a job-level `edited` skip guard, because GitHub treats a `skipped` conclusion as passing and supersedes prior failures. Only the optional `init-review-gates` job, gate cancellation and webhook dispatch skip title or body edits without `changes.base`. Gate concurrency uses the PR number because multiple PRs can share the same target ref.
@@ -50,6 +52,8 @@ On retries, `publish` always writes `failure` statuses before `success` statuses
    - **Fix the issue** — Coordinate the reviewer's suggested fix or another solution the engineer determines best. Repeat orchestrator review and independent Neon E2E testing. After both pass, the orchestrator commits and pushes the new head SHA for fresh checks and clean-room review (for `main` RC PRs, land fixes via a `feature/*` → `uat` PR so `uat` advances the RC head). Keep watching across retries and new head SHAs until the `uat` PR merges or the `main` RC PR is fully green and handed off for human merge approval.
 
 ## Webhook dispatcher
+
+After each RC promotion, fetch and fast-forward trusted dispatcher and publisher checkouts to `origin/main` (or `origin/uat` when running newer reviewed scripts) so `pending`, `claim` and `publish` stay aligned.
 
 GitHub sends repository `pull_request` events to a T3 Code `schedule_task` with `type: "webhook"` via the T3 Connect relay. The relay verifies the HMAC-SHA256 of the raw request body against `x-hub-signature-256` (`sha256=` followed by the hex digest). Keep the signing secret and token-bearing webhook URL outside the repository.
 
@@ -141,11 +145,11 @@ For an RC from `uat` to `main`, collect **both** independent verdicts before pub
 node scripts/agent-review-status.mjs publish --repo "$REPO" --verdict-files "$NEON_FILE" "$ASTRA_FILE"
 ```
 
-The publisher checks the entire batch for one verdict per required reviewer on the same PR, refs and SHA before any writes. Before each write it verifies the live PR is open, ready, in the expected repository on both sides and still matches the submitted refs and head SHA. It pins each [native review](https://docs.github.com/en/rest/pulls/reviews#create-a-review-for-a-pull-request) to the SHA and verifies the author is `ai-game-jam-2027-reviewer[bot]` and a review URL exists. After all reviews pass those checks, it writes the corresponding linked `success` or `failure` statuses and checks the returned creator.
+The publisher checks the entire batch for one verdict per required reviewer on the same PR, refs and SHA before any writes. Before each write it verifies the live PR is open, ready, in the expected repository on both sides and still matches the submitted refs and head SHA. It pins each [native review](https://docs.github.com/en/rest/pulls/reviews#create-a-review-for-a-pull-request) to the SHA and verifies the author is `ai-game-jam-2027-reviewer[bot]` and a review URL exists.
 
-GitHub processes writes separately. `publish` always writes all `failure` statuses before any `success` statuses to prevent a false-green window if verdicts switch on retry or publication stops partway through. Earlier statuses can remain green until replaced. Before RC handoff after a same-SHA retry or retarget, confirm that every required review and linked status comes from the completed retry for the current base and head.
+After all reviews are verified, `publish` writes required `agent-review/*` verdicts [failure first](#pr-review-outcomes), then marks each optional `agent-review-queue/*` as `success` for either verdict. Both statuses link to the review URL and must come from the App. Queue success clears the pending notice even for a change request. A later `requeue` or base retarget reopens dispatch.
 
-An API failure or changed PR can leave a partial batch. Inspect existing reviews and statuses before retrying. For manual recovery only, `review` submits a native review and `set` writes a terminal status. These lower-level commands require the App and do not perform the live batch checks. Recheck the PR first. If only a status failed, use the verified review URL with `set --target-url`. For an investigation blocker, use `set --state error` with a short description. Never use `set` for queue state.
+An API failure or changed PR can leave a partial batch. Inspect existing reviews and statuses before retrying. For manual recovery only, `review` submits a native review and `set` writes a terminal status. These lower-level commands require the App and do not perform the live batch checks. Recheck the PR first. If only a required status failed, use the verified review URL with `set --target-url`. For an investigation blocker, use `set --state error` with a short description. Never use `set` for queue state.
 
 ## Manual reconciliation
 
