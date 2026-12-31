@@ -74,17 +74,70 @@ describe('ZIP packaging', () => {
     expect(fs.readdirSync(sourceDir)).toEqual(['index.html']);
   });
 
-  it('defaults to a sibling CLI manifest and supports an override or opt-out', () => {
-    const script = path.resolve('scripts/package-itch.mjs');
-    const run = (...args: string[]) => execFileSync(process.execPath, [script, sourceDir, outputZip, ...args],
-      { cwd: dir, encoding: 'utf8' });
-    run('--no-manifest');
+  const run = (...args: string[]) => execFileSync(process.execPath,
+    [path.resolve('scripts/package-itch.mjs'), sourceDir, ...args],
+    { cwd: dir, encoding: 'utf8', stdio: 'pipe' });
+
+  it('defaults to a ZIP-specific CLI manifest and supports an override or opt-out', () => {
+    run(outputZip, '--no-manifest');
     expect(fs.readdirSync(dir).sort()).toEqual(['build', 'export.zip']);
-    run('--manifest', 'private.json');
+    run(outputZip, '--manifest', 'private.json');
     expect(fs.existsSync(path.join(dir, 'private.json'))).toBe(true);
-    const stdout = run();
-    const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
+    const stdout = run(outputZip);
+    const manifest = JSON.parse(fs.readFileSync(outputZip + '.manifest.json', 'utf8'));
     expect(stdout).toContain(`SHA-256: ${manifest.zip.sha256}`);
+  });
+
+  it('updates the documented release pair on repeated default packaging', () => {
+    const zip = path.join(dir, 'release/game-html5.zip');
+    const manifest = path.join(dir, 'release/manifest.json');
+    run();
+    const first = JSON.parse(fs.readFileSync(manifest, 'utf8'));
+    expect(first.zip.fileName).toBe('game-html5.zip');
+    fs.writeFileSync(path.join(sourceDir, 'index.html'), 'second build');
+    run(zip);
+    const second = JSON.parse(fs.readFileSync(manifest, 'utf8'));
+    expect(second.zip.sha256).not.toBe(first.zip.sha256);
+    expect(second.zip.sha256).toBe(createHash('sha256').update(fs.readFileSync(zip)).digest('hex'));
+  });
+
+  it('keeps both custom ZIP manifests alongside an unrelated web manifest', () => {
+    const web = path.join(dir, 'manifest.json');
+    fs.writeFileSync(web, '{"name":"app"}');
+    run('first.zip');
+    const first = fs.readFileSync(path.join(dir, 'first.zip.manifest.json'), 'utf8');
+    run('second.zip');
+    expect(fs.readFileSync(web, 'utf8')).toBe('{"name":"app"}');
+    expect(fs.readFileSync(path.join(dir, 'first.zip.manifest.json'), 'utf8')).toBe(first);
+    expect(JSON.parse(first).zip.fileName).toBe('first.zip');
+    expect(JSON.parse(fs.readFileSync(path.join(dir, 'second.zip.manifest.json'), 'utf8')).zip.fileName)
+      .toBe('second.zip');
+  });
+
+  it.each([
+    '{"name":"app"}', 'not JSON', '{"zip":{"fileName":"game-html5.zip"}}',
+  ])('protects unrelated release manifests containing %s', contents => {
+    const manifestPath = path.join(dir, 'release/manifest.json');
+    const zip = path.join(dir, 'release/game-html5.zip');
+    fs.mkdirSync(path.dirname(zip));
+    fs.writeFileSync(manifestPath, contents);
+    fs.writeFileSync(zip, 'previous ZIP');
+    expect(() => run()).toThrow(/overwrite-manifest/);
+    expect(fs.readFileSync(manifestPath, 'utf8')).toBe(contents);
+    expect(fs.readFileSync(zip, 'utf8')).toBe('previous ZIP');
+    const result = packageItch({ sourceDir, outputZip: zip, manifestPath, overwriteManifest: true });
+    expect(JSON.parse(fs.readFileSync(manifestPath, 'utf8'))).toEqual(result.manifest);
+  });
+
+  it('requires explicit authorization to reuse a different ZIP’s manifest', () => {
+    const shared = path.join(dir, 'shared.json');
+    run('first.zip', '--manifest', shared);
+    const previous = fs.readFileSync(shared);
+    expect(() => run('second.zip', '--manifest', shared)).toThrow(/overwrite-manifest/);
+    expect(fs.readFileSync(shared)).toEqual(previous);
+    expect(fs.existsSync(path.join(dir, 'second.zip'))).toBe(false);
+    run('second.zip', '--manifest', shared, '--overwrite-manifest');
+    expect(JSON.parse(fs.readFileSync(shared, 'utf8')).zip.fileName).toBe('second.zip');
   });
 
   it('rejects a real ZIP renamed to data.bin', () => {

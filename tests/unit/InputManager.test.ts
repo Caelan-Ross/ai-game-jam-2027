@@ -109,6 +109,27 @@ describe('InputManager', () => {
     expect(poll()).toEqual(idle);
   });
 
+  it.each([false, true])('retains blur and re-press edges before polling (unrelated key: %s)', (unrelated) => {
+    const { emit, poll } = setup();
+    emit('keydown', { code: 'Space' });
+    expect(poll()).toEqual(pressed);
+    emit('blur');
+    if (unrelated) emit('keydown', { code: 'KeyZ' });
+    emit('keydown', { code: 'Space' });
+    expect(poll()).toEqual({ down: true, pressed: true, released: true });
+    expect(poll()).toEqual(held);
+  });
+
+  it.each([false, true])('keeps a held gamepad action stable on rebind (unrelated key: %s)', (unrelated) => {
+    const { input, emit, poll, getGamepads } = setup();
+    getGamepads.mockReturnValue([{ connected: true, buttons: [{ pressed: true, touched: true, value: 1 }] }]);
+    expect(poll()).toEqual(pressed);
+    input.bindAction('primary', { keys: ['Space', 'Enter'], mouseButtons: [0], gamepadButtons: [0] });
+    if (unrelated) emit('keydown', { code: 'KeyZ' });
+    expect(poll()).toEqual(held);
+    expect(poll()).toEqual(held);
+  });
+
   it('combines opposing actions on a digital axis and handles unbinding', () => {
     const { input, emit, poll } = setup();
     input.bindAction('left', { keys: ['ArrowLeft'] });

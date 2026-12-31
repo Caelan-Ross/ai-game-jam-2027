@@ -22,6 +22,7 @@ Checked December 31, 2026 against the [official rules](https://joinaigamejam.com
 ## Private release procedure for this repository
 
 - [ ] Run `npm run build` and `npm run package:itch`. Test the extracted `release/game-html5.zip`. Compare `sha256sum release/game-html5.zip` with `zip.sha256` in `release/manifest.json` before upload.
+  - Custom ZIP paths default to a private sibling named `<outputZip>.manifest.json` (for example, `first.zip.manifest.json`). Use `--manifest path` to choose another location. The packager replaces only a recognized manifest for the same ZIP filename unless you explicitly pass `--overwrite-manifest`.
 - [ ] Archive the tested pair privately per revision before packaging again. Keep the manifest outside the ZIP and off itch.io. Never rebuild a submitted revision.
 
 ## Public page and trailer from January 1
