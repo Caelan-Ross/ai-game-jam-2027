@@ -2,11 +2,11 @@
 
 Production runs on `main` (renamed from `master`), with `uat` as the integration branch. The repository enforces [CI](../.github/workflows/ci.yml), [pipeline gates](../.github/workflows/pipeline-gates.yml), GitHub branch rulesets on `uat` and `main`, a [review and status helper](../scripts/agent-review-status.mjs), and an event-driven T3 Code webhook that launches isolated clean-room reviewer threads.
 
-Before opening or updating a PR, follow the [agentic workflow runbook](AGENTIC_WORKFLOW.md) in the feature worktree. Astra 6.3 hands off to the Neon orchestrator for review, then a Neon testing subagent runs literal E2E testing (such as Playwright browser testing of the running game) and automated verification on the approved change. PR reviewers remain isolated from this development loop and each other.
+Before opening or updating a PR, follow the [agentic workflow runbook](AGENTIC_WORKFLOW.md) in the feature worktree. Astra 6.3 runs unit and literal E2E tests during implementation (including Playwright against the live build when available). The Neon orchestrator reviews the integrated diff and test evidence before committing. PR reviewers remain isolated from this development loop and each other.
 
 ## Promote a change
 
-1. Fetch `origin` and start each `feature/*` branch from `origin/uat` in its own local worktree. After review and E2E testing pass, present the overall changes in the [AGENTS.md Status-Column Dashboard](../AGENTS.md#suggested-format-for-status-updates-and-multi-point-reports) format and wait for explicit user approval before pushing and opening an unstacked PR (`stack: false`) targeting `uat`.
+1. Fetch `origin` and start each `feature/*` branch from `origin/uat` in its own local worktree. Once Astra’s unit and E2E tests pass and Neon reviews and commits the approved change, present the overall changes in the [AGENTS.md Status-Column Dashboard](../AGENTS.md#suggested-format-for-status-updates-and-multi-point-reports) format and wait for explicit user approval before pushing and opening an unstacked PR (`stack: false`) targeting `uat`.
 2. Squash merge the approved PR into `uat` once all UAT gates pass so the release candidate has its own SHA. A push to `uat` reserves a staging slot for user acceptance testing.
 3. After explicit user approval to open the release candidate, open an RC PR from this repository's `uat` to `main`. Use a merge commit after both reviews and the automated checks pass. Immediately synchronize back to `uat` as described below.
 
@@ -49,7 +49,7 @@ On retries, `publish` always writes `failure` statuses before `success` statuses
    - **`main` RC PRs** — Once `checks`, `rc-source-check`, `agent-review/neon` and `agent-review/astra` all pass on the current head SHA, the orchestrator does **not** merge. It calls `unwatch_pull_request`, reports the verified RC state and awaits explicit human merge approval (merge with a merge commit, then synchronize `main` → `uat`).
 2. **Denied with actionable notes or failed checks** — The originating orchestrator examines every finding and failed check.
    - **Counter with evidence** — Post code references, test output, reproduction steps or specification evidence on the PR showing why no change is needed. For a disputed denial on an unchanged head, use [manual reconciliation](#manual-reconciliation) to requeue review. For a transient CI failure, rerun the failed check. Evidence alone cannot satisfy either gate.
-   - **Fix the issue** — Coordinate the reviewer's suggested fix or another solution the engineer determines best. Repeat orchestrator review and independent Neon E2E testing. After both pass, the orchestrator commits and pushes the new head SHA for fresh checks and clean-room review (for `main` RC PRs, land fixes via a `feature/*` → `uat` PR so `uat` advances the RC head). Keep watching across retries and new head SHAs until the `uat` PR merges or the `main` RC PR is fully green and handed off for human merge approval.
+   - **Fix the issue** — Coordinate the reviewer's suggested fix or another solution the engineer determines best. Astra 6.3 reruns unit and literal E2E tests. After reviewing and approving the revised diff and test evidence, the Neon orchestrator commits and pushes the new head SHA for fresh checks and clean-room review (for `main` RC PRs, land fixes via a `feature/*` → `uat` PR so `uat` advances the RC head). Keep watching across retries and new head SHAs until the `uat` PR merges or the `main` RC PR is fully green and handed off for human merge approval.
 
 ## Webhook dispatcher
 
