@@ -20,6 +20,8 @@ Everything listed here is **general-purpose** and permissively licensed (`MIT`, 
 | **Audio Playback** | `howler` + `@types/howler` | MIT | Reliable Web Audio API playback, audio sprites, spatial sound, autoplay unlock |
 | **Procedural SFX** | `zzfx` | MIT | Zero-asset procedural arcade/UI/impact sound synthesizer (~1 KB) |
 | **Noise & PRNG** | `simplex-noise`, `seedrandom` | MIT | Seeded 2D/3D/4D noise (terrain, shake, textures) & reproducible RNG |
+| **ECS Architecture** | `miniplex` | MIT | Ergonomic TypeScript Entity-Component-System for 2D or 3D |
+| **3D Asset Optimizer** | `@gltf-transform/core`, `functions`, `extensions` | MIT | Deduplicate, prune, weld, quantize, and resample `.glb`/`.gltf` assets (`npm run optimize:glb`) |
 | **Perf Overlay** | `stats.js` | MIT | Lightweight FPS / frame-time / memory monitor (`F3` toggle via `PerfOverlay`) |
 | **Offline Fonts** | `@fontsource/inter`, `@fontsource/space-grotesk`, `@fontsource/jetbrains-mono`, `@fontsource/press-start-2p` | OFL-1.1 | Self-hosted WOFF2 fonts (UI sans, geometric display, mono HUD, pixel retro) — zero CDN calls in itch.io ZIPs |
 | **Build & Export** | `vite`, `typescript`, `fflate` | MIT / Apache-2.0 | Relative-path (`base: './'`) HTML5 builds + validated Deflate itch.io ZIP packager |
@@ -36,6 +38,10 @@ All modules are strictly game-agnostic and work across Three.js, PixiJS, Phaser,
 - `SaveStorage` — Versioned JSON persistence with schema migration and automatic in-memory fallback for restricted itch.io iframes.
 - `Prng` & math helpers — Seeded RNG (`range`, `intRange`, `pick`, `weightedPick`, `shuffle`) + `clamp`, `lerp`, `remap`, `damp`, `smoothstep`.
 - `CameraShake` — Trauma-based 2D/3D camera offset generator powered by Simplex noise.
+- `Camera2DController` — Smooth-follow 2D camera with deadzone, bounds clamping, damped zoom, shake, and screen/world conversions.
+- `OrbitCamera3D` — Damped spherical orbit / third-person Three.js camera controller with shake.
+- `FirstPersonCamera3D` — Pointer-lock yaw/pitch FPS Three.js camera controller with XZ movement basis vectors and shake.
+- `glslSnippets` — Reusable GLSL helpers (hash/value noise/FBM, Fresnel rim, noise dissolve, vignette, pixelate UV, chromatic aberration, toon stepping).
 - `EventBus` — Strongly-typed pub/sub event dispatcher.
 - `AssetLoader` — Parallel manifest preloader (`json`, `text`, `arrayBuffer`, `blob`, `image`) with progress callbacks.
 - `PerfOverlay` — Toggleable `stats.js` FPS/MS/MB overlay.
@@ -79,9 +85,18 @@ All modules are strictly game-agnostic and work across Three.js, PixiJS, Phaser,
 
 ---
 
-## 6. Optional Browser Tooling to Consider Next (Still Pre-Jam Allowed)
+## 6. Vendored CC0 General-Purpose Starter Packs (`assets/third-party/`)
 
-- **3D Model Compression:** `@gltf-transform/cli` (MIT) to Draco/Meshopt-compress `.glb` models and WebP-compress textures so 3D browser builds stay well under the `512 MiB` ZIP limit.
+Already downloaded locally (all **CC0 1.0 Universal**; tracked in [CREDITS_AND_DISCLOSURES.md](../CREDITS_AND_DISCLOSURES.md)):
+
+- `assets/third-party/polyhaven/hdri/` — `studio_small_09_1k.hdr` & `kloofendal_48d_partly_cloudy_puresky_1k.hdr` (1K Three.js PBR environment lighting)
+- `assets/third-party/polyhaven/textures/` — `concrete_floor_worn_001` & `metal_plate` (1K Diffuse, OpenGL Normal, Roughness maps)
+- `assets/third-party/kenney/particle-pack/` — Transparent white particle sprites (2D & 3D billboards)
+- `assets/third-party/kenney/prototype-textures/` — Dark, Light, and Orange grid prototyping textures
+- `assets/third-party/kenney/interface-sounds/` — General UI interaction SFX (`.ogg`)
+- `assets/third-party/kenney/impact-sounds/` — General physical impact SFX (`.ogg`)
+
+## 7. Optional Browser Tooling to Consider Next (Still Pre-Jam Allowed)
+
 - **2D Sprite Atlas Packing:** Free Texture Packer or ShoeBox / `spritesmith` for combining 2D sprites into single draw-call atlases.
-- **ECS Architecture (if desired):** `bitecs` (MIT) or `miniplex` (MIT) for data-oriented entity management across 2D or 3D.
 - **Browser Audio Conversion:** `ffmpeg` batch script to normalize general SFX/music to `.ogg` / `.mp3` for smallest ZIP footprint.

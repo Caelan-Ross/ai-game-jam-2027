@@ -15,6 +15,23 @@ export { Prng, clamp, damp, inverseLerp, lerp, remap, smoothstep } from './math/
 export { CameraShake } from './camera/CameraShake';
 export type { CameraShakeOptions, CameraShakeSample } from './camera/CameraShake';
 
+export { Camera2DController } from './camera/Camera2DController';
+export type { Camera2DBounds, Camera2DOptions, Camera2DTransform } from './camera/Camera2DController';
+
+export { OrbitCamera3D } from './camera/OrbitCamera3D';
+export type { OrbitCamera3DOptions } from './camera/OrbitCamera3D';
+
+export { FirstPersonCamera3D } from './camera/FirstPersonCamera3D';
+export type { FirstPersonCamera3DOptions } from './camera/FirstPersonCamera3D';
+
+export {
+  GLSL_DISSOLVE,
+  GLSL_FRESNEL,
+  GLSL_HASH_AND_NOISE,
+  GLSL_SCREEN_FX,
+  GLSL_TOON_SHADING,
+} from './shaders/glslSnippets';
+
 export { EventBus } from './events/EventBus';
 export type { EventHandler } from './events/EventBus';
 

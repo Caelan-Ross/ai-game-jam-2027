@@ -1,0 +1,15 @@
+Poly Haven Assets — CC0 1.0 Universal (Public Domain Dedication)
+https://polyhaven.com/license
+
+All Poly Haven HDRIs and PBR texture maps in this directory are released under
+CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/).
+
+Included general-purpose starter assets:
+- hdri/studio_small_09_1k.hdr
+  Source: https://polyhaven.com/a/studio_small_09
+- hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr
+  Source: https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky
+- textures/concrete_floor_worn_001/ (diff_1k.jpg, nor_gl_1k.jpg, rough_1k.jpg)
+  Source: https://polyhaven.com/a/concrete_floor_worn_001
+- textures/metal_plate/ (diff_1k.jpg, nor_gl_1k.jpg, rough_1k.jpg)
+  Source: https://polyhaven.com/a/metal_plate
