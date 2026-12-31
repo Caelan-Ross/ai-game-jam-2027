@@ -49,7 +49,8 @@ Use a **Status-Column Dashboard** layout to make progress easy to scan. You can 
 
 ## Branching, Pull Requests & Clean-Room Review Gates
 
-- Start each `feature/*` branch from `origin/uat` in a local worktree. **Do not open PRs automatically:** after orchestrator review and independent Neon E2E testing pass, present the overall verified changes to the user in the [Status-Column Dashboard](#suggested-format-for-status-updates-and-multi-point-reports) format and wait for explicit user approval before opening any PR. PRs to `uat` require `checks` plus clean-room Neon (`high`, `agent-review/neon`).
+- Start each `feature/*` branch from `origin/uat` in a local worktree. **Do not open PRs automatically:** after orchestrator review and independent Neon E2E testing pass, present the overall verified changes to the user in the [Status-Column Dashboard](#suggested-format-for-status-updates-and-multi-point-reports) format and wait for explicit user approval before opening any PR. PRs to `uat` require `checks` and `agent-review/neon`.
+- For the `uat` clean-room gate, use Luna 6 (`gpt-6-luna`, `medium`) for [verified Dependabot dependency bumps](docs/DEPLOYMENT_PIPELINE.md#run-the-review-loop) and Neon (`high`) for all other PRs.
 - Always pass `stack: false` to `pull_request_create` for feature and sync PRs targeting `uat`. Otherwise they can join an open `uat` → `main` RC stack and inherit `main`'s `rc-source-check`.
 - Promote only this repository's `uat` to `main` through a release candidate PR. Require `checks`, `rc-source-check` and parallel clean-room reviews by Neon and Astra 6.3 (both `high`, `agent-review/neon` and `agent-review/astra`).
 - Keep reviewers isolated from development threads and each other's findings. Follow the [deployment pipeline runbook](docs/DEPLOYMENT_PIPELINE.md).
