@@ -5,15 +5,43 @@
 - **Always refer to the official game jam website ([joinaigamejam.com](https://joinaigamejam.com/)) for rulings on any questions related to game jam rules**, including eligibility, allowed pre-jam preparation, deadlines, asset/AI disclosures, packaging, trailers, and submission requirements.
 - Do not rely solely on memory or local summaries (such as `README.md` or `JAM_LOG.md`) when making a compliance ruling—check the official website directly to verify the current wording and requirements.
 
+## User Communication
+
+All agents replying to the user in the main thread should follow these guidelines.
+
+- Lead with the key outcome or next step. Keep details brief unless the user asks for more.
+- Use plain, direct language. Avoid academic jargon, excessive formality and wordy explanations.
+- Keep replies easy to scan. Break up long paragraphs with short bullets when helpful.
+
+### Suggested format for status updates and multi-point reports
+
+Use a **Status-Column Dashboard** layout to make progress easy to scan. You can skip the template for 1–2 line replies or quick clarifications.
+
+1. Name the topic in a `##` heading.
+2. Summarize the outcome or latest change in 1–2 short lines directly below it.
+3. Add a 3-column table (`Area` | `Status` | `Details`) with one row per area. Keep statuses short (`Passed`, `Open`, `Watching`, `Queued`, `Blocked`) and put context in `Details`.
+4. Add brief notes or next steps below the table only when needed.
+
+```markdown
+## [Topic]
+
+[1–2 line summary of the update or outcome]
+
+| Area | Status | Details |
+| --- | --- | --- |
+| [Area] | Passed | [What passed] |
+| [Area] | Blocked | [What's needed] |
+
+[Optional notes or next steps]
+```
+
 ## Orchestration & Subagent Workflow
 
-- **Main Orchestrator:** Use **Neon** (Gemini Neon) as the main orchestrator.
-- **Task Delegation:** Delegate implementation/execution tasks to **Astra 6.3** subagents.
-- **Concurrency Limit:** Do not launch **more than 3** Astra 6.3 subagents at once without asking the user for confirmation first.
-- **Review Requirement:** All work produced by Astra 6.3 subagents must be reviewed and verified by the main orchestrator (Neon) before finalizing or reporting back to the user.
-- **Reasoning Levels:**
-  - **Neon (Orchestrator & Reviewer):** `high`
-  - **Astra 6.3 (Subagents):** `medium` for small/scoped tasks, `high` for substantial features, `xhigh` for complex architecture/debugging, and `persistent` only for huge, self-verifiable autonomous runs.
+- **Main Orchestrator and Initial Reviewer** — Neon (`gemini-4-neon`, `high`) defines scope, interfaces and acceptance criteria. Assign each Astra 6.3 (`gpt-6.3-astra`) worker as a **Primary Engineer** for implementation or a **Primary Designer** for design and creative work.
+- **Capacity and effort** — Obtain explicit user confirmation before exceeding three concurrent Astra workers across both roles. Use `medium` for scoped tasks, `high` for substantial features or designs, `xhigh` for complex architecture or debugging and `persistent` only for huge, self-verifiable autonomous runs.
+- **Worktrees** — Give each major addition or feature its own worktree and each parallel worker an isolated child worktree. Share a feature worktree only with one writer at a time.
+- **Review and testing** — Astra returns changes and self-checks to Neon. Neon reviews the integrated diff, then dispatches a separate Neon testing subagent (`high`) after approval to perform literal end-to-end testing of the running game or feature (e.g., driving the live browser build with Playwright to playtest real inputs, gameplay loops, UI/rendering, runtime errors and edge cases—not simply revalidating static checks, unit tests or code). Route failures through the orchestrator for fixes, fresh review and retesting. Only the orchestrator commits and advances the change after both gates pass. Separate clean-room PR gates still apply.
+- Follow the [agentic workflow runbook](docs/AGENTIC_WORKFLOW.md) for handoffs, integration and cleanup.
 
 ## Version Control & Proof-of-Work
 
@@ -24,3 +52,11 @@
 - Start each `feature/*` branch from `origin/uat` in a local worktree. Open a PR to `uat` and require `checks` plus clean-room Neon (`high`, `agent-review/neon`).
 - Promote only this repository's `uat` to `main` through a release candidate PR. Require `checks`, `rc-source-check` and parallel clean-room reviews by Neon and Astra 6.3 (both `high`, `agent-review/neon` and `agent-review/astra`).
 - Keep reviewers isolated from development threads and each other's findings. Follow the [deployment pipeline runbook](docs/DEPLOYMENT_PIPELINE.md).
+- **Tight review scope & 3-cycle cap** — Keep clean-room reviews concrete and grounded, never purely theoretical. Blocking findings must be one of two things (plus official jam-rule compliance): (1) **directly provable bugs** reproducible with a realistic unit or E2E test, or (2) **consistency with the rest of the codebase's architecture and coding styles**. Cycles 1–3 on a PR receive full standard review under these criteria. Past **3 review cycles** (`cycle > 3`), clean-room reviewers block **only on Critical issues** (real exploitable security vulnerabilities, deterministic single-run data loss/corruption, broken builds or tests, or official jam-rule violations). Record non-critical or theoretical items under remaining risks and approve when no Critical issue remains.
+- Clean-room reviewers never merge PRs. Completed clean-room review threads auto-settle once their verdicts are published. The originating Neon orchestrator watches both `uat` PRs and `main` RC PRs through checks, reviews and rework, but **never auto-merges into `main`**.
+- As soon as the main Neon orchestrator thread opens a PR to `uat`, it calls `watch_pull_request` with `until: "merged"`. For an RC PR to `main`, it watches the PR until all four required gates pass on the current head SHA (using `until: "merged"` while actively handling rework, then calling `unwatch_pull_request` as soon as all gates are green). The same thread wakes on check and review results and handles both outcomes without user intervention.
+  1. **Approved**
+     - **`uat` PRs** — Automatically squash merge features into `uat` once `checks` and `agent-review/neon` pass on the current head SHA.
+       **Exception** — Use merge commits for RC promotions and the reviewed `main` → `uat` synchronization PR immediately after each release. Exempt synchronization PRs from squash to preserve ancestry for the next RC.
+     - **`main` RC PRs** — Once `checks`, `rc-source-check`, `agent-review/neon` and `agent-review/astra` all pass on the current head SHA, do **not** merge. Call `unwatch_pull_request`, summarize the verified RC state and await explicit human merge approval.
+  2. **Denied with actionable notes or failed checks** — Assess each finding. Post concrete counter-evidence on the PR and requeue the disputed review or rerun the failed check. For issues requiring changes, coordinate fixes, repeat orchestrator review and independent Neon E2E testing, then commit and push for fresh checks and review (for `main` RC PRs, land fixes through a `feature/*` → `uat` PR so `uat` advances the RC head). Keep watching across retries and new head SHAs until the `uat` PR is merged or the `main` RC PR is fully green and handed off for human merge approval.

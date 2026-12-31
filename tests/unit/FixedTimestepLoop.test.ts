@@ -38,11 +38,13 @@ function setup(pauseOnHidden = true) {
 }
 
 describe('FixedTimestepLoop', () => {
-  it.each([0, -1])('rejects a frequency of %i', (fixedHz) => {
-    expect(() => new FixedTimestepLoop({
-      fixedHz, onFixedUpdate: vi.fn(), onRender: vi.fn(),
-    })).toThrow(RangeError);
-  });
+  for (const option of ['fixedHz', 'maxFrameDeltaSec']) {
+    it.each([0, -1, NaN, Infinity, -Infinity])(`rejects ${option} = %s`, (value) => {
+      expect(() => new FixedTimestepLoop({
+        [option]: value, onFixedUpdate: vi.fn(), onRender: vi.fn(),
+      })).toThrow(RangeError);
+    });
+  }
 
   it('accumulates fractional steps and interpolates once per frame', () => {
     const { loop, frame, update, render } = setup();
@@ -95,6 +97,41 @@ describe('FixedTimestepLoop', () => {
     setHidden(true);
     setHidden(false);
     expect(loop.isPaused).toBe(true);
+    setHidden(true);
+    loop.setPaused(false);
+    frame(125);
+    expect(loop.isPaused).toBe(true);
+    expect(update).toHaveBeenCalledTimes(1);
+    setHidden(false);
+    expect(loop.isPaused).toBe(false);
+  });
+
+  it('resumes when the document became visible while stopped', () => {
+    const { loop, setHidden, frame, update } = setup();
+    loop.start();
+    setHidden(true);
+    loop.stop();
+    expect(loop.isPaused).toBe(false);
+    setHidden(false);
+    loop.start();
+    frame(125);
+    expect(update).toHaveBeenCalledTimes(1);
+  });
+
+  it('samples visibility at start and retains manual pause across restarts', () => {
+    const { loop, setHidden, frame, update } = setup();
+    setHidden(true);
+    loop.start();
+    frame(125);
+    expect(update).not.toHaveBeenCalled();
+    loop.setPaused(true);
+    loop.stop();
+    setHidden(false);
+    loop.start();
+    expect(loop.isPaused).toBe(true);
+    loop.setPaused(false);
+    frame(125);
+    expect(update).toHaveBeenCalledTimes(1);
   });
 
   it('can opt out of visibility pausing', () => {

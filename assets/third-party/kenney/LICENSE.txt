@@ -1,28 +1,18 @@
-	
+Kenney assets — Creative Commons Zero (CC0 1.0 Universal)
+https://creativecommons.org/publicdomain/zero/1.0/
 
-	Castle Kit (2.0)
+Created and distributed by Kenney (https://kenney.nl/).
+The counts below describe the files collected in this repository.
+Acquired 2026-12-30 20:48 CST / 2026-12-31T02:48Z.
 
-	Created/distributed by Kenney (www.kenney.nl)
-	Creation date: 27-03-2024 13:37
-	
-			------------------------------
+Particle Pack (80 PNG files)
+https://kenney.nl/assets/particle-pack
 
-	License: (Creative Commons Zero, CC0)
-	http://creativecommons.org/publicdomain/zero/1.0/
+Prototype Textures (39 PNG files)
+https://kenney.nl/assets/prototype-textures
 
-	You can use this content for personal, educational, and commercial purposes.
+Interface Sounds (100 OGG files)
+https://kenney.nl/assets/interface-sounds
 
-	Support by crediting 'Kenney' or 'www.kenney.nl' (this is not a requirement)
-
-			------------------------------
-
-	• Website : www.kenney.nl
-	• Donate  : www.kenney.nl/donate
-
-	• Patreon : patreon.com/kenney
-	
-	Follow on social media for updates:
-
-	• Twitter:   twitter.com/KenneyNL
-	• Instagram: instagram.com/kenney_nl
-	• Mastodon:  mastodon.gamedev.place/@kenney
+Impact Sounds (130 OGG files)
+https://kenney.nl/assets/impact-sounds

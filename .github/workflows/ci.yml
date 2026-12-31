@@ -1,20 +1,32 @@
 name: CI
 
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches: [main, uat]
+  pull_request:
+    branches: [main, uat]
+    types: [opened, reopened, synchronize, ready_for_review, edited]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   checks:
+    timeout-minutes: 15
+    # Required checks must never skip via a job-level `if:` on `edited`,
+    # because GitHub treats a `skipped` conclusion as passing.
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
+    env:
+      REQUIRE_GAME_EXPORT: ${{ vars.REQUIRE_GAME_EXPORT || 'false' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24'
           cache: 'npm'
@@ -24,19 +36,19 @@ jobs:
       - run: npm test
       - name: Check utility script syntax
         run: |
-          node --check scripts/package-itch.mjs
-          node --check scripts/optimize-glb.mjs
-          node --check scripts/agent-review-status.mjs
-      - run: npx playwright install --with-deps chromium
-      - name: Smoke test in memory
-        run: npm run test:smoke
+          for script in scripts/*.mjs; do node --check "$script"; done
 
-      # Build only when the repository supplies an entry point.
+      - name: Lint GitHub Actions workflows
+        run: node scripts/lint-workflows.mjs
+
       - name: Detect root index.html
         id: entry
         run: |
           if [ -f index.html ]; then
             echo "has_index=true" >> "$GITHUB_OUTPUT"
+          elif [ "$REQUIRE_GAME_EXPORT" = "true" ]; then
+            echo "::error::REQUIRE_GAME_EXPORT is true but root index.html is missing"
+            exit 1
           else
             echo "has_index=false" >> "$GITHUB_OUTPUT"
           fi
@@ -47,7 +59,9 @@ jobs:
       - name: Package and validate ZIP
         if: steps.entry.outputs.has_index == 'true'
         run: npm run package:itch
-      # Playwright starts Vite preview when dist/index.html exists.
-      - name: Smoke test production build
-        if: steps.entry.outputs.has_index == 'true'
+      - run: npx playwright install --with-deps chromium
+      - name: Browser smoke and resilience tests
         run: npm run test:smoke
+      - name: Report ZIP and browser budgets
+        if: always() && steps.entry.outputs.has_index == 'true' && hashFiles('release/game-html5.zip') != ''
+        run: npm run report:budget

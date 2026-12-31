@@ -7,9 +7,9 @@ Companion registry to [JAM_LOG.md](JAM_LOG.md) for **Asmongold's AI Game Jam 202
 
 ---
 
-## 1. General-Purpose Open-Source Libraries & Reusable Utility Systems
+## 1. Collected Pre-Jam Resources — Libraries & Reusable Tools
 
-Track engine plugins, open-source packages, and reusable game-agnostic systems (e.g., input wrappers, camera rigs, audio managers, save/serialization helpers, UI utilities) gathered prior to or during the jam.
+Sections 1 and 2 inventory available resources. Confirm actual use in each submitted revision in Section 4.
 
 | Name | Category | Source URL | License | Date Added (CT / UTC) | Intended Reuse Disclosure |
 | --- | --- | --- | --- | --- | --- |
@@ -26,7 +26,7 @@ Track engine plugins, open-source packages, and reusable game-agnostic systems (
 | `stats.js` (`0.17.0`) + `@types/stats.js` | Performance Monitor | https://github.com/mrdoob/stats.js | MIT | `2026-12-30 20:43 CST` / `2026-12-31T02:43Z` | Dev-time FPS/MS/MB overlay |
 | `vite` (`8.4.6`) | Build Tool / Bundler | https://github.com/vitejs/vite | MIT | `2026-12-30 20:43 CST` / `2026-12-31T02:43Z` | Standalone relative-path HTML5 build pipeline |
 | `typescript` (`7.1.2`) + `@types/node` | Language / Typechecker | https://github.com/microsoft/TypeScript | Apache-2.0 / MIT | `2026-12-30 20:43 CST` / `2026-12-31T02:43Z` | Static typing & compilation checks |
-| `fflate` (`0.8.4`) | ZIP Compression | https://github.com/101arrowz/fflate | MIT | `2026-12-30 20:43 CST` / `2026-12-31T02:43Z` | Deflate-only itch.io standalone ZIP packaging script |
+| `fflate` (`0.8.4`) | ZIP Compression | https://github.com/101arrowz/fflate | MIT | `2026-12-30 20:43 CST` / `2026-12-31T02:43Z` | Stored and Deflate compression for standalone itch.io ZIPs |
 | `miniplex` (`2.0.0`) | ECS Library | https://github.com/hmans/miniplex | MIT | `2026-12-30 20:48 CST` / `2026-12-31T02:48Z` | General-purpose TypeScript Entity-Component-System for 2D/3D |
 | `@gltf-transform/core`, `functions`, `extensions` (`4.5.1`) | 3D Asset Optimizer | https://github.com/donmccurdy/glTF-Transform | MIT | `2026-12-30 20:48 CST` / `2026-12-31T02:48Z` | Dev-time `.glb`/`.gltf` deduplication, pruning, welding, quantization |
 | `toolkit/src/*` (`FixedTimestepLoop`, `InputManager`, `AudioManager`, `SaveStorage`, `Prng`, `CameraShake`, `Camera2DController`, `OrbitCamera3D`, `FirstPersonCamera3D`, `glslSnippets`, `EventBus`, `AssetLoader`, `PerfOverlay`) | Reusable Utility Library (In-Repo) | Local (`toolkit/src/index.ts`) | Project Repo | `2026-12-30 20:43–20:48 CST` / `2026-12-31T02:43–02:48Z` | Game-agnostic reusable browser 2D/3D utility modules & GLSL snippets prepared pre-jam |
@@ -37,12 +37,17 @@ Track engine plugins, open-source packages, and reusable game-agnostic systems (
 | `tests/unit/*`, `tests/e2e/*`, `vitest.config.ts`, `playwright.config.ts` | Reusable Test & Smoke Harness (In-Repo) | Local (`tests/`) | Project Repo | `2026-12-30 21:03 CST` / `2026-12-31T03:03Z` | General-purpose toolkit unit tests & browser build smoke-verification helpers prepared pre-jam |
 | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | Reusable CI Workflow (In-Repo) | Local (`.github/workflows/`) | Project Repo | `2026-12-30 22:01 CST` / `2026-12-31T04:01Z` | General-purpose GitHub Actions checks for types, unit tests, script syntax and Chromium smoke tests, with build and ZIP validation when a root entry point exists. |
 | [Pipeline gates](.github/workflows/pipeline-gates.yml), [review status helper](scripts/agent-review-status.mjs) and [runbook](docs/DEPLOYMENT_PIPELINE.md) | Reusable CI / Governance Tooling (In-Repo) | Local (`.github/workflows/`, `scripts/`, `docs/`) | Project Repo | `2026-12-30 22:25:41 CST` / `2026-12-31T04:25:41Z` | General-purpose PR source checks, clean-room review statuses and branch promotion guidance. UAT hosting is disabled. |
+| [Agentic workflow runbook](docs/AGENTIC_WORKFLOW.md) | Reusable Engineering / Design Workflow (In-Repo) | Local (`docs/`) | Project Repo | `2026-12-30 23:03:19 CST` / `2026-12-31T05:03:19Z` | General-purpose worker roles, worktree isolation, orchestrator review and independent pre-commit E2E gameplay testing. |
+| [GitHub App authentication](scripts/github-app-auth.mjs) and [native review CLI](scripts/agent-review-status.mjs) | Reusable CI / Governance Tooling (In-Repo) | Local (`scripts/`) | Project Repo | `2026-12-30 23:55:50 CST` / `2026-12-31T05:55:50Z` | Repository-scoped bot authentication, native pull request reviews and linked commit statuses using Node built-ins. |
+| [Clean-room runner](scripts/clean-room-runner.mjs) | Review automation | Local (`scripts/`) | Project Repo | `2026-12-31 00:51 CST` / `2026-12-31T06:51Z` | Isolated checks on proposed changes |
+| [Build budget report](scripts/report-build-budget.mjs) | Build diagnostics | Local (`scripts/`) | Project Repo | `2026-12-31 00:59 CST` / `2026-12-31T06:59Z` | Report build size and packaging limits |
+| [Workflow linter](scripts/lint-workflows.mjs), [pipeline gate policy](scripts/pipeline-gate-policy.mjs) and [housekeeping](scripts/housekeeping.mjs) | Reusable CI / Repository Utilities (In-Repo) | Local (`scripts/`) | Project Repo | `2026-12-31 01:30 CST` / `2026-12-31T07:30Z` | Validate workflow definitions, check release and review rules, and identify completed worktrees for cleanup. |
 
 ---
 
-## 2. General-Purpose Licensed Assets
+## 2. Collected Pre-Jam Resources — Licensed Assets
 
-Track general-purpose third-party assets (fonts, SFX packs, music packs, shaders, textures, icon sets) with verifiable licensing and attribution requirements.
+See the [Kenney license](assets/third-party/kenney/LICENSE.txt) and [pack provenance](assets/third-party/kenney/PROVENANCE.json) for sources, acquisition times and local file counts.
 
 | Name | Asset Type | Creator | Source URL | License | Date Acquired (CT / UTC) | Attribution / Notes |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -61,10 +66,24 @@ Track general-purpose third-party assets (fonts, SFX packs, music packs, shaders
 
 ## 3. AI Tools Disclosure (Jam Build: Jan 1, 2027+ Compliance)
 
-Track every AI tool or model used for game creation on or after `2027-01-01 00:00:00 CST` (`2027-01-01T06:00:00Z`) so the official submission disclosure matches actual usage (or confirm `None` if no AI tools are used during the build).
+Record every AI tool used to make the entry and how it contributed to code, art, writing, audio or other work. Use **Other** for unlisted tools.
+
+**Before selecting None**, review every reused AI-assisted tool, script, asset and code contribution included in the submitted build, including pre-jam utilities. Check the development workflow as well as the ZIP. Select **None** only if no AI was used for the entry.
 
 *Note: Workflow/compliance setup prior to Jan 1 is logged in `JAM_LOG.md` and produces no game-specific assets, prompts, or code.*
 
 | Tool / Model Name | Provider | Usage Category (`Code` / `Art` / `Writing` / `Audio` / `Other`) | First Used (CT / UTC) | Scope & Disclosure Notes |
 | --- | --- | --- | --- | --- |
 | *(Ready for Jan 1, 2027+ build)* | — | — | — | — |
+
+---
+
+## 4. Shipped Build Manifest & Substantial Reuse
+
+Starting January 1, reconcile each tested ZIP with its bundled dependencies, assets and reused systems. Record the files or versions shipped, confirm permissions, include required notices and credit third-party work. Describe substantial reuse and modifications on the entry form. Cross-check AI contributions against Section 3.
+
+Keep the matching ZIP and its private `release/manifest.json` together outside the build source. Follow the [submission checklist](docs/SUBMISSION_CHECKLIST.md) for each revision.
+
+| Revision | Shipped asset, library or system | ZIP path / bundle | Creator & source | License & notice location | Substantial reuse, changes & disclosure |
+| --- | --- | --- | --- | --- | --- |
+| Pending first build | — | — | — | — | — |

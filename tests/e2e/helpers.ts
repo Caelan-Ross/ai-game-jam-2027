@@ -1,38 +1,40 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Frame, type Page } from '@playwright/test';
 
 /** Attach before navigation so errors in the first script or stylesheet are included. */
-export function monitorPage(page: Page, target: string) {
+export function monitorPage(page: Page) {
   const errors: string[] = [];
-  const origin = new URL(target).origin;
-  const isLocal = (url: string) => {
-    const requestOrigin = new URL(url).origin;
-    return requestOrigin === origin || requestOrigin === new URL(page.url()).origin;
-  };
-
-  page.on('console', (message) => {
+  page.on('console', message => {
     if (message.type() === 'error') errors.push(`console.error: ${message.text()}`);
   });
-  page.on('pageerror', (error) => errors.push(error.stack ?? error.message));
-  page.on('requestfailed', (request) => {
-    if (isLocal(request.url())) {
-      errors.push(`${request.method()} ${request.url()} ${request.failure()?.errorText}`);
-    }
+  page.on('pageerror', error => errors.push(error.stack ?? error.message));
+  page.on('requestfailed', request => {
+    errors.push(`${request.method()} ${request.url()} ${request.failure()?.errorText}`);
   });
-  // HTTP errors still complete successfully at the transport layer.
-  page.on('response', (response) => {
-    if (response.status() >= 400 && isLocal(response.url())) {
-      errors.push(`HTTP ${response.status()} ${response.url()}`);
-    }
+  page.on('response', response => {
+    if (response.status() >= 400) errors.push(`HTTP ${response.status()} ${response.url()}`);
   });
-
-  return () => expect.soft(errors, 'Browser and local request errors').toEqual([]);
+  return () => expect.soft(errors, 'Browser and request errors').toEqual([]);
 }
 
-export async function expectCanvas(page: Page) {
-  // Ignore hidden buffers and wait for both CSS layout and backing-store allocation.
+export async function restrictOrigin(page: Page, origin: string) {
+  const blocked: string[] = [];
+  await page.route('**/*', route => {
+    const url = route.request().url();
+    if (new URL(url).origin === origin) return route.continue();
+    blocked.push(url);
+    return route.abort('blockedbyclient');
+  });
+  await page.routeWebSocket('**/*', socket => {
+    blocked.push(socket.url());
+    return socket.close();
+  });
+  return blocked;
+}
+
+export async function expectCanvas(frame: Page | Frame) {
   await expect.poll(
-    () => page.locator('canvas:visible').evaluateAll((canvases) =>
-      canvases.some((canvas) =>
+    () => frame.locator('canvas:visible').evaluateAll(canvases =>
+      canvases.some(canvas =>
         canvas instanceof HTMLCanvasElement && canvas.width > 0 && canvas.height > 0,
       ),
     ),
@@ -40,24 +42,26 @@ export async function expectCanvas(page: Page) {
   ).toBe(true);
 }
 
-/** Measure browser frame delivery independently of any particular renderer. */
-export async function expectAnimationFrames(page: Page) {
-  const fps = await page.evaluate(() => new Promise<number>((resolve, reject) => {
-    const timeout = setTimeout(() => reject(new Error('Animation frames stalled')), 5_000);
-    requestAnimationFrame((start) => {
-      let intervals = 0;
-      function sample(now: number) {
-        if (++intervals < 12) {
-          requestAnimationFrame(sample);
-          return;
-        }
+/** Sample browser delivery inside the tested document, including long frames. */
+export async function expectAnimationFrames(frame: Frame) {
+  const intervals = await frame.evaluate(() => new Promise<number[]>((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error('Animation frames stalled')), 10_000);
+    const samples: number[] = [];
+    requestAnimationFrame(function start(previous) {
+      requestAnimationFrame(now => {
+        samples.push(now - previous);
+        if (samples.length < 90) return start(now);
         clearTimeout(timeout);
-        resolve((intervals * 1000) / (now - start));
-      }
-      requestAnimationFrame(sample);
+        resolve(samples);
+      });
     });
   }));
+  const fps = intervals.length * 1000 / intervals.reduce((a, b) => a + b);
+  const sorted = [...intervals].sort((a, b) => a - b);
+  const p95Ms = sorted[Math.ceil(intervals.length * 0.95) - 1];
   expect(Number.isFinite(fps)).toBe(true);
-  expect(fps, 'Browser frame rate (FPS)').toBeGreaterThan(0);
-  return fps;
+  expect(fps).toBeGreaterThan(0);
+  expect(p95Ms).toBeGreaterThan(0);
+  console.info(`Browser animation frames: ${fps.toFixed(1)} FPS, p95 ${p95Ms.toFixed(2)} ms`);
+  return { fps, p95Ms, intervals };
 }
