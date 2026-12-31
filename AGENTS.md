@@ -13,6 +13,28 @@ All agents replying to the user in the main thread should follow these guideline
 - Use plain, direct language. Avoid academic jargon, excessive formality and wordy explanations.
 - Keep replies easy to scan. Break up long paragraphs with short bullets when helpful.
 
+### Suggested format for status updates and multi-point reports
+
+Use a **Status-Column Dashboard** layout to make progress easy to scan. You can skip the template for 1–2 line replies or quick clarifications.
+
+1. Name the topic in a `##` heading.
+2. Summarize the outcome or latest change in 1–2 short lines directly below it.
+3. Add a 3-column table (`Area` | `Status` | `Details`) with one row per area. Keep statuses short (`Passed`, `Open`, `Watching`, `Queued`, `Blocked`) and put context in `Details`.
+4. Add brief notes or next steps below the table only when needed.
+
+```markdown
+## [Topic]
+
+[1–2 line summary of the update or outcome]
+
+| Area | Status | Details |
+| --- | --- | --- |
+| [Area] | Passed | [What passed] |
+| [Area] | Blocked | [What's needed] |
+
+[Optional notes or next steps]
+```
+
 ## Orchestration & Subagent Workflow
 
 - **Main Orchestrator and Initial Reviewer** — Neon (`gemini-4-neon`, `high`) defines scope, interfaces and acceptance criteria. Assign each Astra 6.3 (`gpt-6.3-astra`) worker as a **Primary Engineer** for implementation or a **Primary Designer** for design and creative work.
