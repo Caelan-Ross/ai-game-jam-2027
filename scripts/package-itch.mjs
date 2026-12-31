@@ -17,11 +17,17 @@ export const limits = Object.freeze({
 const signatures = [
   ['ZIP', '504b0304'], ['ZIP', '504b0506'], ['ZIP', '504b0708'],
   ['7z', '377abcaf271c'], ['RAR', '526172211a0700'], ['RAR', '526172211a070100'],
+  ['LZ4', '04224d18'], ['CAB', '4d534346'],
   ['GZIP', '1f8b'], ['BZIP2', '425a68'], ['XZ', 'fd377a585a00'],
 ].map(([name, hex]) => [name, Buffer.from(hex, 'hex')]);
 
 export function detectArchiveSignature(headerBytes) {
   const header = Buffer.from(headerBytes.buffer, headerBytes.byteOffset, headerBytes.length);
+  if (header.length >= 4) {
+    const magic = header.readUInt32LE(0);
+    // Zstandard permits 16 skippable frame IDs in addition to the standard frame.
+    if (magic === 0xfd2fb528 || (magic & 0xfffffff0) === 0x184d2a50) return 'ZSTD';
+  }
   for (const [name, magic] of signatures) {
     if (header.subarray(0, magic.length).equals(magic)) return name;
   }
@@ -33,7 +39,7 @@ function validateName(name) {
   if (!name || unsafe || name.startsWith('/') || name.includes('//') || /^(?:[a-z]:)|[\\\0]/i.test(name)) {
     throw new Error(`Unsafe ZIP path: ${name}`);
   }
-  if (/\.(zip|7z|rar|tar|gz|tgz|bz2|xz)$/i.test(name)) {
+  if (/\.(zip|7z|rar|tar|gz|tgz|bz2|xz|zst|zstd|tzst|tbz|tbz2|txz|lz4|lzma|cab)$/i.test(name)) {
     throw new Error(`Nested archive prohibited: ${name}`);
   }
   if (/\.(img|iso|dmg|vhd|vhdx|vmdk|vdi|qcow2?|udf|toast|nrg|mdf|cdr|ova|ovf|wim|squashfs|sfs|ext[234])$/i.test(name)) {

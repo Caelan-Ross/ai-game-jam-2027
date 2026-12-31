@@ -358,15 +358,18 @@ async function publish(args, deps) {
     await checkLive();
     reviews.push(await postReview(api, item));
   }
+  // On a same-SHA retry, an old approval can still be green until its replacement lands.
+  const published = batch.map((item, index) => ({ item, review: reviews[index] }));
+  published.sort((a, b) => Number(a.item.verdict === 'approve') - Number(b.item.verdict === 'approve'));
   const results = [];
-  for (const [index, item] of batch.entries()) {
+  for (const { item, review } of published) {
     await checkLive();
     const status = await postStatus(api, {
       repo, sha: headSha, reviewer: item.reviewer,
       state: item.verdict === 'approve' ? 'success' : 'failure',
-      description: formatDescription(item.summary), targetUrl: reviews[index].reviewUrl,
+      description: formatDescription(item.summary), targetUrl: review.reviewUrl,
     });
-    results.push({ ...reviews[index], ...status });
+    results.push({ ...review, ...status });
   }
   return results;
 }
