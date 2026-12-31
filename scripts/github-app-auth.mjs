@@ -97,6 +97,14 @@ export async function mintInstallationToken(config, { fetchImpl = fetch, repo, n
   if (typeof data?.token !== 'string' || !data.token.trim()) {
     throw new Error('GitHub App token response missing a valid token');
   }
+  if (data.repositories !== undefined) {
+    const repositories = data.repositories;
+    if (!Array.isArray(repositories) || repositories.length !== 1
+      || typeof repositories[0]?.full_name !== 'string'
+      || repositories[0].full_name.toLowerCase() !== target.toLowerCase()) {
+      throw new Error('GitHub App token response has unexpected repository scope');
+    }
+  }
   return {
     token: data.token,
     expiresAt: data.expires_at,

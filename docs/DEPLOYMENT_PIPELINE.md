@@ -17,7 +17,7 @@ Before opening or updating a PR, follow the [agentic workflow runbook](AGENTIC_W
 
 Configure a [branch ruleset](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#require-status-checks-to-pass-before-merging) per target. Require a pull request and the exact checks above, with zero required native approvals. The dedicated GitHub App `ai-game-jam-2027-reviewer[bot]` can submit native **Approved** and **Request changes** reviews on the author's PRs. GitHub prevents authors from approving their own PRs.
 
-Both reviewers use that one bot identity. An approval count cannot enforce a separate Neon and Astra verdict on the current head. Keep [commit statuses](https://docs.github.com/en/rest/commits/statuses) as the merge gates. Select the reviewer App as the expected source for each required `agent-review/*` status once it has published that context. Actions queues pending work, and the App publishes the final verdicts. Restrict access to the App because a single writer can set either context. Statuses are scoped to a SHA and context across PRs.
+Both reviewers use that one bot identity. An approval count cannot enforce a separate Neon and Astra verdict on the current head. Keep [commit statuses](https://docs.github.com/en/rest/commits/statuses) as the merge gates. Pin each required `agent-review/*` context to the reviewer App's integration ID in the ruleset. Only the reviewer App publishes final verdicts. Keep the dispatcher's `agent-review-queue/neon` and `agent-review-queue/astra` contexts optional. Restrict access to the App because a single writer can set either required context. Statuses are scoped to a SHA and context across PRs.
 
 ### UAT PR review outcomes
 
@@ -25,7 +25,7 @@ The main Neon orchestrator thread that opens a PR to `uat` immediately calls `wa
 
 1. **Approved** — The originating orchestrator automatically squash merges into `uat` once `checks` and `agent-review/neon` pass on the current head SHA.
 2. **Denied with actionable notes or failed checks** — The originating orchestrator examines every finding and failed check.
-   - **Counter with evidence** — Post code references, test output, reproduction steps or specification evidence on the PR showing why no change is needed. For a disputed denial on an unchanged head, requeue review using the [step 3 status command](#run-the-review-loop) with `--state pending --description "Queued for retry"` in place of the claim flags. Follow [manual reconciliation](#manual-reconciliation) to start re-review. For a transient CI failure, rerun the failed check. Evidence alone cannot satisfy either gate.
+   - **Counter with evidence** — Post code references, test output, reproduction steps or specification evidence on the PR showing why no change is needed. For a disputed denial on an unchanged head, use [manual reconciliation](#manual-reconciliation) to requeue review. For a transient CI failure, rerun the failed check. Evidence alone cannot satisfy either gate.
    - **Fix the issue** — Coordinate the reviewer's suggested fix or another solution the engineer determines best. Repeat orchestrator review and independent Neon E2E testing. After both pass, the orchestrator commits and pushes the new head SHA for fresh checks and clean-room review.
 
 ## Webhook dispatcher
@@ -51,48 +51,89 @@ Install the App on the target repository with write access to **Pull requests** 
 - Override the file with `REVIEWER_APP_CONFIG`, or supply individual fields via `GITHUB_APP_ID`, `GITHUB_APP_INSTALLATION_ID`, `GITHUB_APP_PRIVATE_KEY_PATH` and `GITHUB_APP_REPOSITORY`.
 - Run `node scripts/github-app-auth.mjs check --repo Caelan-Ross/ai-game-jam-2027` to verify installation metadata and permissions. The `token` subcommand is for direct capture by another process only. Never display, log or save its output.
 
-For `review` and `set`, the CLI uses `REVIEWER_GH_TOKEN` first, then `GH_TOKEN`, then a repository-scoped App installation token. Leave both overrides unset to use the local App. An override selects its own identity. Only `set` retains the stored `gh` login fallback when no reviewer credentials exist. `review` fails in that case. The dispatcher uses its usual read access for `pending` and live PR checks.
+The trusted publisher uses a repository-scoped installation token for `publish`, `review` and `set`. It ignores `GH_TOKEN` and `REVIEWER_GH_TOKEN` for verdicts and never uses a stored `gh` login for those writes. Missing or invalid App configuration stops publication. If GitHub returns a repository list with a token, it must contain exactly the requested repository, including its owner. The dispatcher uses its own `gh` access for reads and optional queue writes. It needs no App key.
 
 ## Run the review loop
 
-1. On PR open, reopen, synchronization or readiness, `init-review-gates` initializes missing contexts as `pending` on the head SHA. Drafts get a notice. Existing claims and verdicts survive reruns. The job skips forks and never checks out PR code. `rc-source-check` rejects every other source for `main`, including a fork named `uat`.
-2. Treat webhook fields as untrusted hints. Run `node scripts/agent-review-status.mjs pending` against the trusted repository to find eligible tasks. Match the PR number and head SHA to the live results. Skip superseded deliveries.
-3. Before claiming or launching work, run `gh pr view "$PR" --repo "$REPO" --json state,isDraft,isCrossRepository,baseRefName,headRefName,headRefOid` using the trusted repository and task number. Confirm the PR is open, ready, same-repository and still matches the task's base, source and head SHA. For `main`, require source branch `uat`. Stop if any check fails. Serialize claims by SHA and context since GitHub appends statuses without an atomic lock. Use the full task SHA and reviewer name (`neon` or `astra`) for every write.
+1. The `init-review-gates` workflow queues missing work without checking out PR code. Drafts get a notice. Skip forks. During migration the dispatcher also understands pending notices and claims on legacy `agent-review/*` contexts. Move workflow queue notices to `agent-review-queue/*` when updating the workflow. The `rc-source-check` gate rejects any source for `main` except this repository's `uat`.
+2. Treat webhook fields as untrusted hints. From a trusted checkout, set `REPO` to the configured repository and run the following command. Use a full 40-character hexadecimal head SHA for all filters, claims and verdicts. Skip a superseded delivery if the task is absent.
 
    ```sh
-   node scripts/agent-review-status.mjs set --repo "$REPO" --sha "$SHA" --reviewer "$REVIEWER" \
-     --state pending --description "In progress: $RUN_ID"
+   node scripts/agent-review-status.mjs pending --repo "$REPO" --pr "$PR" --sha "$SHA"
    ```
 
-4. Launch each reviewer with `t3_thread_launch`, `reviewPullRequest` set to the PR URL and `workspaceStrategy.type` set to `worktree`. Verify the isolated checkout matches the claimed SHA. Give each reviewer the change, its base and the review criteria. Only on a requeued `uat` review may Neon also inspect its own prior review and the orchestrator's public counter-evidence comment on the PR. Exclude development-thread history and the other reviewer's findings. Collect both independent RC verdicts before publishing either.
-5. Clean-room reviewers never merge PRs. Recheck the live head before reporting and discard superseded results. Include the reviewer name, full SHA, verdict, checks run and remaining risks in the Markdown body. For a denial, include actionable findings with file and line references. Set `VERDICT` to `approve` or `request-changes`. The CLI pins the [native review](https://docs.github.com/en/rest/pulls/reviews#create-a-review-for-a-pull-request) to `commit_id` and sends the body via JSON stdin. Supply either `--body-file` or `--body`.
+3. Before claiming or dispatching work, run `gh pr view "$PR" --repo "$REPO" --json state,isDraft,isCrossRepository,baseRefName,headRefName,headRefOid`. Confirm the PR is open, ready, same-repository and still matches the task's base, source and SHA. For `main`, require source branch `uat`. Serialize claims by SHA and reviewer because GitHub appends statuses without an atomic lock. Use `neon` or `astra` for `REVIEWER` and a non-secret identifier for `RUN_ID`.
 
    ```sh
-   REVIEW=$(node scripts/agent-review-status.mjs review --repo "$REPO" --pr "$PR" \
-     --sha "$SHA" --reviewer "$REVIEWER" --verdict "$VERDICT" --body-file "$BODY_FILE") || exit 1
-   REVIEW_URL=$(node -e '
-     const { author, reviewUrl } = JSON.parse(process.argv[1])
-     if (author !== "ai-game-jam-2027-reviewer[bot]" || !reviewUrl) process.exit(1)
-     console.log(reviewUrl)
-   ' "$REVIEW") || exit 1
-
-   case "$VERDICT" in
-     approve) STATE=success ;;
-     request-changes) STATE=failure ;;
-   esac
-   node scripts/agent-review-status.mjs set --repo "$REPO" --sha "$SHA" --reviewer "$REVIEWER" \
-     --state "$STATE" --description "$SUMMARY" --target-url "$REVIEW_URL"
+   node scripts/agent-review-status.mjs claim --repo "$REPO" --sha "$SHA" \
+     --reviewer "$REVIEWER" --run-id "$RUN_ID"
    ```
 
-   If the review cannot run or publication fails, investigate the error and use `set --state error` with a short description. If only the status write failed, confirm the head is still current and retry that write with the existing review URL.
+4. Launch each reviewer with `t3_thread_launch`, `reviewPullRequest` set to the PR URL and `workspaceStrategy.type` set to `worktree`. Verify the isolated checkout matches the claimed SHA. Give each reviewer the change, its base and the review criteria. Only on a requeued `uat` review may Neon also inspect its own prior review and the orchestrator's public counter-evidence comment on the PR. Exclude development-thread history and the other reviewer's findings. Run PR commands in the [credential-free environment](#run-untrusted-checks).
+5. Clean-room reviewers never merge or publish. They return structured verdicts through the review channel. The trusted publisher [validates and publishes](#publish-trusted-verdicts) once it has every required verdict. Discard superseded results. For `uat`, the originating orchestrator [handles approvals, denials and failed checks](#uat-pr-review-outcomes) under its existing watch.
 
-   For `uat`, the originating orchestrator calls `watch_pull_request` with `until: "merged"` when it opens the PR. It automatically [squash merges on approval or handles denials and failed checks](#uat-pr-review-outcomes) without waiting for the user.
+### Run untrusted checks
 
-Only a pending description starting with `In progress:` holds a claim. Refresh long-running claims before 30 minutes. At the timeout (configurable via `pending --stale-minutes 30`) or with an invalid timestamp the task is eligible again. All three terminal states stop retries. For an RC PR targeting `main` or an `error`, resolve findings or blockers, push fixes for a new SHA, or requeue with `--state pending --description "Queued for retry"`.
+Use a disposable container or separate account that cannot access publisher processes, credentials, sockets, trusted checkout or writable shared Git metadata. Give it a disposable copy of the PR head, a trusted toolchain and the [runner](../scripts/clean-room-runner.mjs) from a trusted revision. Keep secrets out of the checkout, arguments and command output. Environment scrubbing alone cannot prevent access to absolute paths, other processes or the network.
+
+Run these commands inside that environment. Set `RUNNER` to the trusted runner's absolute path and `CHECKOUT` to the PR copy. For browser tests, provide a preinstalled browser directory via `PLAYWRIGHT_BROWSERS_PATH` if needed.
+
+```sh
+node "$RUNNER" --cwd "$CHECKOUT" -- npm ci
+node "$RUNNER" --cwd "$CHECKOUT" -- npm run typecheck
+node "$RUNNER" --cwd "$CHECKOUT" -- npm test
+node "$RUNNER" --cwd "$CHECKOUT" --timeout-ms 600000 -- npm run test:smoke
+```
+
+Each command gets a new temporary `HOME`, `XDG_CONFIG_HOME` and `GH_CONFIG_DIR`. The runner passes only selected environment variables and rejects pre-existing credential paths such as `~/.config/ai-game-jam-2027` and `~/.config/gh` in that home. It removes the home on completion, passes through command exit codes and fails on timeout (default 10 minutes). Treat output as untrusted evidence. Never use command output or files from the PR as a reviewer's verdict.
+
+### Publish trusted verdicts
+
+The publisher runs in a separate trusted checkout. Collect JSON directly from each assigned reviewer, validate the assignment against the dispatch record and keep the files outside the PR checkout. Include the reviewer name, full SHA, checks, risks and verdict in the body. For `request-changes`, include actionable findings with file and line references. Use `approve` for approval.
+
+```json
+{
+  "pr": 123,
+  "repo": "Caelan-Ross/ai-game-jam-2027",
+  "baseRef": "uat",
+  "headRef": "feature/tooling",
+  "headSha": "0123456789abcdef0123456789abcdef01234567",
+  "reviewer": "neon",
+  "verdict": "approve",
+  "summary": "Tooling checks passed",
+  "body": "Neon approves 0123456789abcdef0123456789abcdef01234567. Unit tests and type checking passed. No outstanding risks."
+}
+```
+
+For a PR to `uat`, supply one Neon verdict. Omit `--verdict-file` to read JSON from stdin.
+
+```sh
+node scripts/agent-review-status.mjs publish --repo "$REPO" --verdict-file "$NEON_FILE"
+```
+
+For an RC from `uat` to `main`, collect **both** independent verdicts before publishing either. Supply one file per reviewer or a JSON array on stdin.
+
+```sh
+node scripts/agent-review-status.mjs publish --repo "$REPO" --verdict-files "$NEON_FILE" "$ASTRA_FILE"
+```
+
+The publisher checks the entire batch for one verdict per required reviewer on the same PR, refs and SHA before any writes. Before each write it verifies the live PR is open, ready, in the expected repository on both sides and still matches the submitted refs and head SHA. It pins each [native review](https://docs.github.com/en/rest/pulls/reviews#create-a-review-for-a-pull-request) to the SHA and verifies the author is `ai-game-jam-2027-reviewer[bot]` and a review URL exists. After all reviews pass those checks, it writes the corresponding linked `success` or `failure` statuses and checks the returned creator.
+
+GitHub processes writes separately. An API failure or changed PR can leave a partial batch. Inspect existing reviews and statuses before retrying. For manual recovery only, `review` submits a native review and `set` writes a terminal status. These lower-level commands require the App and do not perform the live batch checks. Recheck the PR first. If only a status failed, use the verified review URL with `set --target-url`. For an investigation blocker, use `set --state error` with a short description. Never use `set` for queue state.
 
 ## Manual reconciliation
 
-For a missed delivery, stale claim or deliberate requeue, run `node scripts/agent-review-status.mjs pending` on demand. This same live verification command reads up to 50 open PRs and emits JSON with `repo`, `checkedAt` and `tasks`. Use `--repo owner/name` to override the current repository. For each missing, queued or stale task, follow steps 3–5 above. No recurring schedule is needed.
+Run `node scripts/agent-review-status.mjs pending --repo "$REPO"` on demand. The dispatcher paginates all open PRs and [commit status history](https://docs.github.com/en/rest/commits/statuses#list-commit-statuses-for-a-reference), returning JSON with `repo`, `checkedAt` and `tasks`. Add `--pr` or `--sha` to narrow the results. Each task identifies the required verdict context. Claims and retries always write to its separate queue context.
+
+A pending `In progress:` claim holds work for 30 minutes. Refresh long-running claims with `claim` before expiry. At the timeout (configurable via `pending --stale-minutes`) or with an invalid timestamp the task becomes eligible again. A `success`, `failure` or `error` on the required context ends retries only when its creator is the trusted reviewer App. A missing or unknown creator cannot complete a task.
+
+To retry a disputed denial or resolved blocker on the same SHA, run the following command. For a fresh RC review, requeue both reviewers and collect the pair again.
+
+```sh
+node scripts/agent-review-status.mjs requeue --repo "$REPO" --sha "$SHA" --reviewer "$REVIEWER"
+```
+
+The newer `Queued for retry` notice opens the task again while preserving the previous required status. Run `pending` and follow steps 3–5 of the [review loop](#run-the-review-loop). A new head SHA gets fresh checks and reviews.
 
 ## Reserved UAT slot
 
