@@ -1,0 +1,59 @@
+# AI Game Jam 2027 — Compliance & Development Log
+
+Proof-of-work and rule-compliance audit log for **Asmongold's AI Game Jam 2027** ([joinaigamejam.com](https://joinaigamejam.com/)).
+
+## Official Jam Window & Rule Boundary
+
+| Milestone | Central Time (CT) | UTC | Mountain Time (MT) |
+| --- | --- | --- | --- |
+| **Build Window Opens (Hard Cutoff)** | `2027-01-01 00:00:00 CST` | `2027-01-01T06:00:00Z` | `2026-12-31 23:00:00 MST` |
+| **Submission Deadline** | `2027-01-28 23:59:59 CST` | `2027-01-29T05:59:59Z` | `2027-01-28 22:59:59 MST` |
+| **Community Trailer Voting** | `2027-01-29` – `2027-01-31` | — | — |
+| **Live Finals** | `2027-02-01` | — | — |
+
+### Rule-Compliance Verification Checklist
+
+#### Pre-Jam Period (Before `2027-01-01 00:00:00 CST` / `2027-01-01T06:00:00Z`)
+- [x] **No game design documents (GDD)** or game-specific design specs in repo.
+- [x] **No project-specific AI prompts** authored or stored.
+- [x] **No game code, prototypes, menus, or levels** created.
+- [x] **No game-specific art, characters, UI, or music** created.
+- [x] **No itch.io page created** prior to Jan 1, 2027.
+- [x] Only allowed pre-jam activities logged: workspace/workflow setup, learning tools/engines, team coordination, and collecting **general-purpose** open-source libraries, reusable utility systems, and licensed general-purpose asset packs.
+
+#### Jam Build Period (`2027-01-01 00:00:00 CST` Onward)
+- [ ] All game-specific design, prompts, code, art, audio, and levels created on or after `2027-01-01T06:00:00Z`.
+- [ ] Dated proof-of-work maintained continuously (git commits, milestone screenshots, exports).
+- [ ] All third-party libraries, reusable utilities, and licensed assets credited in [CREDITS_AND_DISCLOSURES.md](CREDITS_AND_DISCLOSURES.md).
+- [ ] All AI tools/models disclosed accurately in [CREDITS_AND_DISCLOSURES.md](CREDITS_AND_DISCLOSURES.md) (or `None` selected on submission).
+- [ ] New public itch.io page dated `2027-01-01` or later, verified with jam entry code, with a single compliant standalone ZIP (`<= 512 MiB` compressed / `<= 2 GiB` unpacked).
+- [ ] Trailer (`60s+` total, `30s+` unedited gameplay) published cleanly with no prohibited links/QR codes/playtest requests.
+
+---
+
+## Reusable Resources, Third-Party Credits & AI Disclosures
+
+All general-purpose open-source libraries, reusable utility systems, licensed general-purpose asset packs, and Jan 1+ AI tool disclosures are tracked in **[CREDITS_AND_DISCLOSURES.md](CREDITS_AND_DISCLOSURES.md)**.
+
+Every addition to `CREDITS_AND_DISCLOSURES.md` must also receive a corresponding timestamped entry in the chronological log below.
+
+---
+
+## Entry Format & Audit Conventions
+
+Each log entry records:
+- **Timestamp (CT & UTC):** Exact `YYYY-MM-DD HH:MM:SS CST` and ISO-8601 UTC (`YYYY-MM-DDTHH:MM:SSZ`).
+- **Phase:** `Pre-Jam Allowed` (before `2027-01-01T06:00:00Z`) or `Jam Build (Jan 1+)` (on or after `2027-01-01T06:00:00Z`).
+- **Task / Action:** Concise description of what was added, changed, or verified.
+- **Rule-Compliance Note:** Explicit confirmation of why the action complies with jam boundaries.
+- **Git Commit / Evidence:** Commit hash(es), file paths, or dated artifacts providing verifiable proof-of-work.
+
+---
+
+## Timestamped Development & Compliance Log
+
+| Timestamp (CT) | Timestamp (UTC) | Phase | Task / Action | Rule-Compliance Note | Git Commit / Evidence |
+| --- | --- | --- | --- | --- | --- |
+| `2026-12-30 20:14:58 CST` | `2026-12-31T02:14:58Z` | `Pre-Jam Allowed` | Initialized git repository with starter `README.md` and workspace icon (`assets/icon.svg`). | Allowed workspace/tooling setup only; no game-specific code, design, prompts, or assets. | `c857b1ffcf5ec6de5ab42c0c3c3391ed6b128d55` (`Initial commit`) |
+| `2026-12-30 20:15:16 CST` | `2026-12-31T02:15:16Z` | `Pre-Jam Allowed` | Documented official AI Game Jam 2027 rules summary, schedule, eligibility requirements, and submission checklist in `README.md`. | Allowed rules reference & compliance preparation; no game-specific content. | `e8b970d9c440dd4cd1941c553909e7aaadec94c1` (`Add official AI Game Jam 2027 rules summary and checklist`) |
+| `2026-12-30 20:39:00 CST` | `2026-12-31T02:39:00Z` | `Pre-Jam Allowed` | Created `JAM_LOG.md` (backfilled from git history) and `CREDITS_AND_DISCLOSURES.md` to track timestamped proof-of-work, general-purpose reusable resources, third-party licenses, and Jan 1+ AI disclosures. | Allowed workflow & compliance documentation only; strictly respects the `2027-01-01 00:00 CT` cutoff. | Committed with this entry (`Add timestamped compliance log and disclosures tracker`); `JAM_LOG.md`, `CREDITS_AND_DISCLOSURES.md` |
