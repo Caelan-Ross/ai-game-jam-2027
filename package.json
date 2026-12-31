@@ -31,7 +31,7 @@
     "seedrandom": "^3.0.5",
     "simplex-noise": "^4.0.3",
     "stats.js": "^0.17.0",
-    "three": "~0.187.0",
+    "three": "~0.188.0",
     "zzfx": "^1.4.0"
   },
   "devDependencies": {
@@ -43,7 +43,7 @@
     "@types/node": "^22.0.0",
     "@types/seedrandom": "^3.0.8",
     "@types/stats.js": "^0.17.4",
-    "@types/three": "~0.187.0",
+    "@types/three": "~0.188.0",
     "fflate": "^0.8.4",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
