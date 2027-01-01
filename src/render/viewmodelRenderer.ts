@@ -271,7 +271,7 @@ export class ViewmodelRenderer {
         root.rotateX(slam * 0.067);
       }
     }
-    this.reload.update(kit,this.kits.rifle,s,this.onBrassClink);
+    this.reload.update(kit,this.kits.rifle,s,reach,this.onBrassClink);
     this.shots = s.range.totalShots;
     if (this.inspect) {
       if (sidearm) {

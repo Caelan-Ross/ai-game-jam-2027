@@ -62,7 +62,7 @@ export class RifleReload {
     disposeHardware(this.looseRound);
   }
 
-  pose(kit: WeaponAssembly, arm: ReloadHand, elapsed: number, seat: number, loaded: number) {
+  pose(kit: WeaponAssembly, arm: ReloadHand, elapsed: number, seat: number, loaded: number, carryWidth: number) {
     const { root } = kit.frame;
     const feed = kit.parts.get(3)!;
     const fresh = feed.root;
@@ -84,17 +84,19 @@ export class RifleReload {
     const rack = smoothstep(seat,1,11) - smoothstep(seat,20,30);
     const rock = smoothstep(elapsed,release-1,release+15)*(1-smoothstep(seat,drawStart,-8));
     const slap = smoothstep(seat,-2,0) - smoothstep(seat,0,4);
-    // Show the underside of the magwell, then turn the receiver toward the
-    // player so the action is clear of the sights and the outboard tool.
-    root.position.x -= 0.075*present;
-    root.position.y += 0.399*present - 0.21*rack + 0.023*slap - 0.034*rock;
-    root.position.z += 0.165*present;
-    root.rotation.z += -0.63*present + 0.86*rack;
-    root.rotation.y += 0.7*present - 0.265*rack + 0.071*rock;
-    root.rotation.x += 0.02*present - 0.18*rack + 0.044*rock;
+    // Tuck the stock outboard and dip the muzzle. A modest roll exposes
+    // the feed without swinging the barrel across the reticle. Level the
+    // action for the pull, then blend straight back into the carry pose.
+    root.position.x += carryWidth*(0.34*present - 0.08*rack);
+    root.position.y += 0.131*present - 0.07*rack + 0.013*slap - 0.012*rock;
+    root.position.z -= 0.214*present - 0.074*rack;
+    root.rotation.z += -0.36*present + 0.28*rack;
+    root.rotation.y += 0.301*present - 0.105*rack + 0.025*rock;
+    root.rotation.x += -0.305*present + 0.15*rack - 0.045*rock;
 
     const pull = smoothstep(elapsed,9,release);
-    const twist = smoothstep(elapsed,14,release);
+    // Keep the feed lips on the socket axis until they clear the collar.
+    const twist = smoothstep(pull,0.36,1);
     const drop = Math.max(0,elapsed-release)/FIXED_HZ;
     const below = drum ? -0.224 : -0.247;
     spent.visible = drop < 0.37;
@@ -109,7 +111,7 @@ export class RifleReload {
     const align = 1-smoothstep(seat,drawStart,-12);
     const insert = 1-smoothstep(seat,-11,0);
     fresh.visible = seat >= drawStart;
-    fresh.position.set(-0.33*align, -0.155*insert - 0.75*align, 0.023*insert + 0.056*align);
+    fresh.position.set(-0.33*align, -0.155*insert - 0.75*align, 0.056*align);
     fresh.rotation.set(-0.14*align,0.42*align, -0.23*align);
     const winding = fresh.getObjectByName('winding-key');
     if (winding) winding.rotation.z = -Math.PI*(1-smoothstep(seat,-26,0));

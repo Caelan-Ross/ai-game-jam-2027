@@ -73,7 +73,7 @@ export class RevolverReload {
   dispose() { disposeHardware(this.ammo.root); }
 
   pose(kit: WeaponAssembly, cylinder: NonNullable<PartAnimHooks['cylinder']>, arm: ReloadHand,
-    s: SimSnapshot, elapsed: number, seat: number, previousLoaded: number, clink?: (count: number) => void) {
+    s: SimSnapshot, elapsed: number, seat: number, previousLoaded: number, carryWidth: number, clink?: (count: number) => void) {
     const { yoke, drum } = cylinder;
     const { root } = kit.frame;
     const { weapon: w } = s;
@@ -88,15 +88,17 @@ export class RevolverReload {
     yoke.rotation.z = 1.79*open;
     const index = smoothstep(seat,batch ? 9 : 15,21);
     if (active) {
-      const raise = smoothstep(elapsed,0,9) - smoothstep(seat,18,29);
+      const tuck = smoothstep(elapsed,0,9) - smoothstep(seat,18,29);
       const tip = smoothstep(elapsed,2,9) - smoothstep(elapsed,11,21);
       const lock = smoothstep(seat,15,18) - smoothstep(seat,18,22);
-      root.position.x -= 0.178*raise;
-      root.position.y += 0.237*raise - 0.015*lock;
-      root.position.z += 0.245*raise;
-      root.rotation.z -= 0.396*raise - 0.15*lock;
-      root.rotation.x += 0.38*tip - 0.04*raise;
-      root.rotation.y -= 0.406*raise;
+      // Leave room on the right for the frame while the crane swings
+      // the chambers inboard. Tip just enough to spill the empties.
+      root.position.x += 0.26*carryWidth*tuck;
+      root.position.y += 0.018*tuck - 0.015*lock;
+      root.position.z -= 0.1*tuck;
+      root.rotation.z -= 0.29*tuck - 0.11*lock;
+      root.rotation.x += 0.105*tip - 0.09*tuck;
+      root.rotation.y += 0.105*tuck;
       // Compensate for crane rotation; the ratchet, not the hinge, indexes
       // the chambers. Between single seats, ease forward exactly one tooth.
       const advance = seat >= 0 ? (loaded-previousLoaded)*(1-index) :
@@ -191,6 +193,9 @@ export class RevolverReload {
       }
       arm.target.add(this.offset).applyQuaternion(gear.quaternion).add(gear.position);
       arm.turn.setFromAxisAngle(axis,-0.23);
+      // Centre a single case between the pinched fingertips, above the
+      // palm. Keep the primer visible as it meets the chamber.
+      if (!batch) arm.target.add(this.point.set(0,-0.043,0).applyQuaternion(arm.turn));
       arm.set(root,retract,1,batch ? 0.15 : 1-retract);
     } else if (arm.hand.parent === root) arm.reset();
 

@@ -24,7 +24,7 @@ export class WeaponReload {
 
   snapshot() { return this.pose; }
 
-  update(kit: WeaponAssembly, rifle: WeaponAssembly, s: SimSnapshot, clink?: (count: number) => void) {
+  update(kit: WeaponAssembly, rifle: WeaponAssembly, s: SimSnapshot, reach: number, clink?: (count: number) => void) {
     if (kit.frame.tier !== '10x') return;
     const { weapon: w, tick } = s;
     const { plan } = w;
@@ -50,12 +50,12 @@ export class WeaponReload {
     if (!cylinder && this.revolver) this.revolver.reset();
     if (transfer && plan.weapon === 'rifle' && (plan.feedId === 'box_mag' || plan.feedId === 'drum_feed')) {
       this.rifle ??= new RifleReload();
-      Object.assign(probe,this.rifle.pose(kit,this.arm,elapsed,seat,transfer.loaded));
+      Object.assign(probe,this.rifle.pose(kit,this.arm,elapsed,seat,transfer.loaded,reach));
     } else {
       this.rifle?.reset();
       if (plan.weapon === 'revolver' && cylinder) {
         this.revolver ??= new RevolverReload();
-        Object.assign(probe,this.revolver.pose(kit,cylinder,this.arm,s,elapsed,seat,transfer?.loaded ?? 0,clink));
+        Object.assign(probe,this.revolver.pose(kit,cylinder,this.arm,s,elapsed,seat,transfer?.loaded ?? 0,reach,clink));
       }
     }
     if (this.arm.hand.parent === kit.frame.root && this.arm.hand.visible) probe.hand = this.arm.hand.position.toArray();

@@ -4,7 +4,7 @@ import { PALETTE as P, addStencil, disposeSurface, paintGeometry, surface, weath
 import { shaftHand, SPEAR_SUPPORT_Z_MM, triggerHand } from './hands';
 import { rearRoll } from './gloves';
 import type { DetailTier, WeaponFrame } from './types';
-import { rifleArmor, revolverLock, spearSocket } from './frameDetails';
+import { magazineWell, rifleArmor, revolverLock, spearSocket } from './frameDetails';
 import { billet, turned, type Point } from './machining';
 
 const mm = 0.001;
@@ -185,7 +185,8 @@ function frame(weapon: WeaponFrame['weapon'], k: ScrapKit, mounts: Point[]): Wea
 
 export function createRifleFrame(tier: DetailTier = '1x'): WeaponFrame {
   const k = new ScrapKit(tier);
-  k.forging(P.darkSteel, 0, -32, 0, 156, 126, 476, 15);
+  if (k.machined) magazineWell(k);
+  else k.forging(P.darkSteel, 0, -32, 0, 156, 126, 476, 15);
   if (!k.enhanced) k.box(P.steel, 0, 91, 0, 134, 22, 458);
   k.box(P.oil, 0, 110, -38, 94, 16, 270);
   if (!k.enhanced) {

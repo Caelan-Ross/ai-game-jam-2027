@@ -34,6 +34,65 @@ function range(weapon: Firearm = 'rifle', id?: string) {
 }
 
 describe('10× physical reloads', () => {
+  it.each(['box_mag','drum_feed','gate_six','fan_wheel','slag_three','flash_drum'])(
+    '%s keeps the reload and working surfaces in the lower-right pocket', id => {
+      const rifle = id === 'box_mag' || id === 'drum_feed';
+      const { sim, view, advance, weaponState } = rifle ? range() :
+        range('revolver',id === 'gate_six' ? undefined : id);
+      if (id === 'drum_feed') {
+        expect(sim.equipFieldPart('rifle',3,id).ok).toBe(true);
+        advance(20);
+      } else if (id === 'box_mag' || id === 'gate_six') advance(60,fire);
+      const { root, sockets } = view.assembly.frame;
+      const work = rifle ? sockets.get(3)! : view.assembly.parts.get(1)!.hooks!.cylinder!.drum;
+      const weapon = rifle ? 'rifle' : 'revolver';
+      const { plans, ammo } = weaponState();
+      const before = plans[weapon];
+      const transfers = Math.ceil((before.capacity-ammo[weapon].loaded)/before.roundsPerSeat);
+      const duration = before.reloadTicks*transfers;
+      const point = new Vector3();
+      const check = () => {
+        for (const node of [root,work]) {
+          node.getWorldPosition(point);
+          expect(point.z).toBeLessThan(-view.camera.near-0.7);
+          point.project(view.camera);
+          expect(point.x).toBeGreaterThan(0.12);
+          expect(point.x).toBeLessThan(0.65);
+          expect(point.y).toBeLessThan(-0.18);
+          expect(point.y).toBeGreaterThan(-0.75);
+        }
+      };
+      for (let tick=0; tick<duration+30; tick++) {
+        const pose = advance(1,tick === 0 ? load : {});
+        expect(pose.active).toBe(true);
+        check();
+        // At full presentation even the tip stays clear of the reticle.
+        if (tick >= 15 && tick <= duration) {
+          const { tipNdc, roll } = view.getPose();
+          expect(tipNdc[0]).toBeGreaterThan(0.08);
+          expect(tipNdc[1]).toBeLessThan(-0.08);
+          expect(Math.abs(roll)).toBeGreaterThan(15*Math.PI/180);
+          expect(Math.abs(roll)).toBeLessThan(22*Math.PI/180);
+        }
+        if (rifle && pose.phase === 'insert') {
+          const [x,,z] = pose.freshMagazine!;
+          expect(Math.hypot(x,z)).toBe(0);
+        }
+      }
+      expect(advance().active).toBe(false);
+      expect(Math.abs(view.getPose().roll)).toBeLessThan(0.01);
+      view.dispose();
+    });
+
+  it.each(['rifle','revolver'] as const)('%s yields the recovery pose to ADS on the seat tick', weapon => {
+    const { advance, view, weaponState } = range(weapon);
+    advance(60,fire);
+    expect(advance(weaponState().plans[weapon].reloadTicks,load).active).toBe(true);
+    expect(advance(1,{ads:true}).active).toBe(false);
+    expect(view.adsBlend).toBeGreaterThan(0);
+    view.dispose();
+  });
+
   it.each([
     ['bolt','box_mag',0.183], ['pile_driver','box_mag',0.167], ['ratchet','drum_feed',0],
   ] as const)('%s keeps the left grip planted through withdrawal, seating and rack', (id,feed,travel) => {

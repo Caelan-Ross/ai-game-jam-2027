@@ -2,6 +2,48 @@ import { PALETTE as P, surface } from '../lowPolyFactory';
 import type { ScrapKit } from './frames';
 import { billet, brass, ferrule, gunmetal, knurl, left, nickel, plate, screw, spring, turned, up, weld, wire } from './machining';
 
+// The socket sits at (0,-95,-55). Cut the bottom of the receiver away
+// between the two shoulders so the feed lips enter an actual blind pocket.
+export function magazineWell(k: ScrapKit) {
+  billet(k, P.darkSteel, [0,-6,0],156,74,476,12);
+  billet(k, P.darkSteel, [0,-66,-191],156,58,94,12);
+  billet(k, P.darkSteel, [0,-66,136],156,58,204,12);
+
+  // Four overlapping forgings return around a 128 × 164 throat. Flare
+  // both faces of the mouth, with a lower heel on the far side.
+  for (const s of [-1,1]) {
+    const heel = s < 0 ? -99 : -115;
+    plate(k,gunmetal,[0,0,-55],[
+      [67*s,-37],[79*s,-37],[80*s,heel+20],[92*s,heel+6],
+      [91*s,heel],[75*s,heel],[67*s,heel+10],
+    ],184,3);
+    plate(k,gunmetal,[0,0,-55],[
+      [85*s,-37],[98*s,-37],[99*s,-93],[111*s,-107],
+      [110*s,-115],[94*s,-115],[85*s,-103],
+    ],161,3,left);
+    // Polished guide strips below the carrier run alongside the feed lips.
+    billet(k,nickel,[s*54,-61,-55],13,42,136,4);
+    billet(k,brass,[s*53,-83,-55],9,4,117,1);
+    billet(k,P.wornEdge,[s*64,-92,-55],4,10,144,2);
+    for (const z of [-106,-55,-4]) billet(k,nickel,[s*64,-71,z],5,45,10,2);
+  }
+  // Striker plate and two bright feed ramps on the forward return.
+  billet(k,P.darkSteel,[0,-83,-140],118,57,6,4);
+  for (const x of [-37,37]) {
+    billet(k,P.wornEdge,[x,-84,-137],19,54,6,4);
+    billet(k,brass,[x,-84,-134],10,47,3,2);
+  }
+  billet(k,P.steel,[0,-44,-55],90,14,149,6);
+  billet(k,brass,[0,-52,-55],45,6,131,3);
+  billet(k,nickel,[0,-55,-56],25,3,97,1);
+  // A broad serrated release sits proud of the left cheek, behind the lip.
+  plate(k,P.darkSteel,[-100,-82,27],[[-24,14],[-12,23],[15,21],[34,-12],
+    [28,-27],[-17,-27],[-24,-19]],15,3,left);
+  screw(k,[-108,-74,24],10,left,brass);
+  billet(k,brass,[-111,-98,32],11,25,48,4);
+  for (const z of [17,27,37,47]) billet(k,nickel,[-117,-98,z],5,21,4,1);
+}
+
 export function rifleArmor(k: ScrapKit) {
   // The wrist and cocking arm occlude the upper left side. Let the yellow
   // cheek hang below them and return over the back lip of the magazine.
@@ -97,6 +139,24 @@ export function revolverLock(k: ScrapKit, hammer: ScrapKit) {
   }
   screw(hammer, [-20,9,12], 9, left);
   if (!k.machined) return;
+  // Back the open crane with a solid recoil shield. The firing-pin
+  // bushing is centred on the top chamber, clear of the moving case heads.
+  plate(k,gunmetal,[0,0,149],[[-34,-87],[-58,-54],[-61,37],[-44,97],
+    [-21,122],[21,122],[44,97],[61,37],[58,-54],[34,-87]],21,4);
+  k.pipe(nickel,0,80,146,28,25,32);
+  k.ring(brass,0,80,160,29,11,9,24);
+  k.pipe(P.oil,0,80,161,11,6,20);
+  k.pipe(nickel,0,80,164,6,4,16);
+  for (const s of [-1,1]) {
+    screw(k,[s*43,12,160],8);
+    screw(k,[s*39,-42,160],7,undefined,brass);
+  }
+  // Seat the forcing cone in the front strap behind the swung-out drum.
+  k.pipe(P.darkSteel,0,78,-130,48,9,32);
+  k.ring(nickel,0,78,-125,43,29,8,32);
+  k.ring(brass,0,78,-123,30,24,5,24);
+  k.ring(P.steel,0,0,-126,43,29,9,24);
+  screw(k,[0,0,-109],17,undefined,brass);
   // Exposed return spring and cable guard inside the lower frame. Both rods
   // land in flanged sockets, with a bright end nut next to the loading gate.
   for (const z of [-102,96]) {

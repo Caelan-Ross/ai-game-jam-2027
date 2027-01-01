@@ -107,6 +107,66 @@ describe('procedural weapon library', () => {
 });
 
 describe('mating faces and clearances', () => {
+  it('closes all four sides and the recessed roof of the empty 10× magwell', () => {
+    const frame = createRifleFrame('10x');
+    const socket = frame.sockets.get(3)!;
+    expect(socket.position.toArray()).toEqual([0,-0.095,-0.055]);
+    frame.root.updateMatrixWorld();
+    // Probe the actual front-facing triangles from inside the throat. A
+    // flat receiver floor, missing wall or reversed face must fail here.
+    const ray = new T.Raycaster();
+    const depth = (origin: number[], direction: number[]) => {
+      ray.set(new T.Vector3().fromArray(origin).add(socket.position),new T.Vector3().fromArray(direction));
+      return ray.intersectObject(frame.root)[0]?.distance ?? Infinity;
+    };
+    for (const x of [-0.055,-0.03,0,0.03,0.055]) {
+      for (const z of [-0.07,-0.03,0,0.03,0.07]) {
+        const roof = depth([x,-0.04,z],[0,1,0]);
+        expect(roof).toBeGreaterThan(0.045);
+        expect(roof).toBeLessThan(0.1);
+      }
+    }
+    for (const y of [0.005,0.025,0.04]) {
+      for (let i=0; i<48; i++) {
+        const angle = Math.PI*i/24;
+        const wall = depth([0,y,0],[Math.cos(angle),0,Math.sin(angle)]);
+        expect(wall).toBeGreaterThan(0.046);
+        expect(wall).toBeLessThan(0.11);
+      }
+    }
+    new WeaponAssembly(frame).dispose();
+  });
+
+  it.each(catalog.rifle[2])('%s seats inside the 10× throat without crossing the guides', id => {
+    const kit = new WeaponAssembly(createRifleFrame('10x'));
+    const socket = kit.frame.sockets.get(3)!;
+    kit.fit(STARTERS.rifle.map((part,i) => i === 2 ? id : part));
+    const feed = kit.parts.get(3)!.root;
+    expect(feed.parent).toBe(socket);
+    expect(feed.position.length()).toBe(0);
+    expect(socket.position.toArray()).toEqual([0,-0.095,-0.055]);
+    const block = new T.Box3(), lips = new T.Box3();
+    const vertex = new T.Vector3();
+    feed.updateWorldMatrix(true,true);
+    for (const mesh of meshes(feed)) {
+      const relative = feed.matrixWorld.clone().invert().multiply(mesh.matrixWorld);
+      const pos = mesh.geometry.getAttribute('position');
+      for (let i=0; i<pos.count; i++) {
+        vertex.fromBufferAttribute(pos,i).applyMatrix4(relative);
+        if (vertex.y > -0.024) block.expandByPoint(vertex);
+        if (vertex.y > 0.01) lips.expandByPoint(vertex);
+      }
+    }
+    for (const s of [-1,1]) {
+      const edge = s < 0 ? block.min : block.max;
+      expect(edge.x*s).toBeCloseTo(0.06,5);
+      expect(edge.z*s).toBeCloseTo(0.077,5);
+    }
+    expect(lips.max.y).toBeCloseTo(0.026,5);
+    expect(Math.max(-lips.min.x,lips.max.x)).toBeLessThan(0.0475);
+    kit.dispose();
+  });
+
   it.each(barrels)('%s ends in a straight 40 × Ø50 mm boss on the bore axis', id => {
     const part = buildPartModel(id);
     const collar = part.frontCollar!;

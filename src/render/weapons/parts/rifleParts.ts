@@ -55,6 +55,17 @@ function muzzle(k: ScrapKit, length: number) {
   return { muzzleTip: k.anchor('muzzleTip', 0, 0, -length) };
 }
 
+// A common insertion block mates the different feed bodies to socket 3.
+// The two lips pass between the receiver rails, leaving the round exposed.
+function feedBlock(k: ScrapKit, magnetic = false) {
+  billet(k, gunmetal, [0,-13,0],120,36,154,6);
+  if (magnetic) k.ring(nickel,0,14,0,46,32,24,24,up);
+  else {
+    for (const s of sides) billet(k,nickel,[s*40,12,0],10,28,116,4);
+    billet(k,P.darkSteel,[0,5,0],64,9,110,4);
+  }
+}
+
 export function registerRifleParts(part: PartRegistrar) {
   part(1, 'bolt', 'Pipe', k => {
     receiver(k, P.pipe);
@@ -221,7 +232,10 @@ export function registerRifleParts(part: PartRegistrar) {
   });
 
   part(3, 'box_mag', 'Salvage', k => {
-    k.forging(P.oil, 0, -28, 0, 123, 56, 157, 10);
+    if (k.machined) {
+      feedBlock(k);
+      billet(k,P.darkSteel,[0,-46,0],123,36,157,8);
+    } else k.forging(P.oil, 0, -28, 0, 123, 56, 157, 10);
     k.box(P.steel, 0, -143, 13, 106, 201, 134, [-0.13, 0, 0]);
     k.box(P.oldOxide, 0, -241, 26, 118, 30, 149, [-0.13, 0, 0]);
     k.box(P.darkSteel, -52, -156, -22, 9, 124, 19, [-0.1, 0, 0.05]);
@@ -229,7 +243,7 @@ export function registerRifleParts(part: PartRegistrar) {
     k.box(P.wornEdge, -56, -117, 44, 5, 5, 39, [-0.27, 0, 0]);
     if (k.enhanced) {
       billet(k, gunmetal, [-51,-151,73], 12,150,14,4, [-0.13,0,0]);
-      screw(k, [-62,-26,46], 8, left);
+      screw(k, [-62,k.machined ? -46 : -26,46], 8, left);
       if (k.detailed) {
         for (const y of [-154, -180, -206]) {
           k.rod(P.oil, [-53,y,32], [-55,y,32], 7,7,10);
@@ -237,8 +251,6 @@ export function registerRifleParts(part: PartRegistrar) {
         }
       }
       if (k.machined) {
-        for (const s of sides) billet(k,nickel,[s*40,12,0],10,28,116,4);
-        billet(k,P.darkSteel,[0,1,0],64,9,110,4);
         weld(k, [-54,-63,-34], [-54,-65,45], 3, 12);
         screw(k, [-57,-189,77], 7, left);
         billet(k, P.darkSteel, [0,-139,80], 65,152,12,5,[-0.13,0,0]);
@@ -251,7 +263,10 @@ export function registerRifleParts(part: PartRegistrar) {
 
   part(3, 'magnet_mag', 'Pipe', k => {
     const vertical: [number, number, number] = [quarter, 0, 0];
-    k.ring(P.darkSteel, 0, -42, 0, 70, 43, 84, 8, vertical);
+    if (k.machined) {
+      feedBlock(k,true);
+      k.ring(P.darkSteel,0,-56,0,70,43,56,8,vertical);
+    } else k.ring(P.darkSteel, 0, -42, 0, 70, 43, 84, 8, vertical);
     for (const s of sides) k.box(P.steel, s * 63, -113, 0, 21, 100, 55);
     k.ring(P.oil, 0, -166, 0, 92, 48, 28, 16, vertical);
     k.ring(P.pipe, 0, -200, 0, 99, 48, 40, 16, vertical);
@@ -287,7 +302,7 @@ export function registerRifleParts(part: PartRegistrar) {
           screw(k, [105*Math.cos(a),-159+105*Math.sin(a),73], 8);
         }
         if (k.machined) {
-          for (const s of sides) billet(k,nickel,[s*40,12,0],10,28,96,4);
+          feedBlock(k);
           knurl(k,[0,-159,81],89,10,56);
           spring(k, brass,[0,-159,90],17,11,2,2);
         }
