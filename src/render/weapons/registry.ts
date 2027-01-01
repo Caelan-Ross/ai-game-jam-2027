@@ -3,7 +3,7 @@ import { registerPart, type PartDefinition, type WeaponId } from '../../sim';
 import { ScrapKit, disposeHardware } from './frames';
 import { registerRifleParts } from './parts/rifleParts';
 import { registerRevolverParts } from './parts/revolverParts';
-import { registerSpearParts } from './parts/spearParts';
+import { registerSpearParts, SPEAR_CROSS_SECTION } from './parts/spearParts';
 import type { BuiltPartModel, PartModelFactory, PartRegistrar, RegisterPartModel, WeaponFrame } from './types';
 
 const factories = new Map<string, PartModelFactory>();
@@ -57,7 +57,7 @@ export function buildPartModel(id: string): BuiltPartModel {
   if (!factory) throw new Error('Unknown part model: ' + id);
   const kit = new ScrapKit();
   const { weapon, socket, origin, ...mounts } = factory({ id, kit });
-  if (weapon === 'spear') kit.crossSection = 1.45;
+  if (weapon === 'spear') kit.crossSection = SPEAR_CROSS_SECTION;
   const root = kit.finish();
   root.name = id;
   const meta = { weapon, socket, origin, triangleCount: countTriangles(root),

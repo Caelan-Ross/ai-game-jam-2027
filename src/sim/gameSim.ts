@@ -143,12 +143,13 @@ export class GameSim {
     if (travel) this.player.setImpulse(-Math.sin(travel.yaw) * travel.distance,
       -Math.cos(travel.yaw) * travel.distance, travel.ticks, true);
     const plan = this.weapons.plan;
+    const sprintFire = plan.weapon !== 'spear' && plan.sprintFire;
+    const firing = !!(intent || actions.primaryHeld || actions.primaryPressed);
     const movementEvents: SimEvent[] = [];
     const eye = this.player.step(actions, tick, movementEvents, {
       deferImpulse: true, ads: this.weapons.aiming, rooted: this.weapons.movementLocked || this.docked,
       fullAdsSpeed: plan.weapon !== 'spear' && plan.fullAdsSpeed,
-      blockSprint: this.weapons.winding || (plan.weapon === 'spear' ? !!(intent || actions.primaryHeld || actions.primaryPressed)
-        : !plan.sprintFire && !!(intent || (plan.trigger === 'hold' && actions.primaryHeld))),
+      sprintFire, blockSprint: this.weapons.reloading || firing,
     });
     const speed = Math.hypot(pos.x - player.previousPosition.x, pos.z - player.previousPosition.z) * FIXED_HZ;
     const magnet = this.weapons.rifle.magnetPickup;

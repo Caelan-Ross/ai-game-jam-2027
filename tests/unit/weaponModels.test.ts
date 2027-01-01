@@ -366,7 +366,7 @@ describe('first-person poses', () => {
       // Sight picture at the firing line, including the two outermost cans.
       for (const x of [-1.7, -0.84, 0, 0.84, 1.7]) {
         const ray = new T.Raycaster();
-        const halfHeight = 8 * Math.tan(T.MathUtils.degToRad(25 / 2));
+        const halfHeight = 8 * Math.tan(T.MathUtils.degToRad(82 / 3 / 2));
         ray.setFromCamera(new T.Vector2(x / (halfHeight * camera.aspect), 0.01), camera);
         expect(ray.intersectObject(frame.root)).toHaveLength(0);
       }
@@ -419,7 +419,7 @@ describe('movement and action timing', () => {
     const root = view.assembly.frame.root;
     const rest = root.position.clone();
     state.player.sprinting = true;
-    state.player.velocity.z = -7.8;
+    state.player.velocity.z = -6.1;
     view.update(state, 16 / 9, 0.3);
     expect(root.rotation.z).toBeLessThan(-0.25);
     state.player.grounded = false;
@@ -430,7 +430,7 @@ describe('movement and action timing', () => {
     view.update(state, 16 / 9, 1 / 60);
     expect(root.position.y).toBeLessThan(rest.y - 0.05);
     state.reducedShake = state.player.sprinting = true;
-    state.player.velocity.z = -7.8;
+    state.player.velocity.z = -6.1;
     view.update(state, 16 / 9, 1 / 60);
     expect(root.position).toEqual(rest);
     expect(root.rotation.z).toBeCloseTo(0);
@@ -457,6 +457,38 @@ describe('movement and action timing', () => {
     step(0);
     expect(handle.rotation.z).toBeCloseTo(0);
     part.dispose();
+  });
+
+  it.each(catalog.spear[1])('guides %s to the reticle at contact even when windup frames are skipped', tip => {
+    const sim = new GameSim();
+    sim.jumpToState('at-vise');
+    expect(sim.dockVise()).toBe(true);
+    expect(sim.equipBenchPart('spear', 1, 'slide_pole').ok).toBe(true);
+    sim.undockVise();
+    if (tip !== 'rusted_spike') {
+      expect(sim.equipFieldPart('spear', 2, tip).ok).toBe(true);
+      for (let i = 0; i < 18; i++) sim.step();
+    }
+    sim.step({ switchTo: 'spear' });
+    const plan = sim.getSnapshot().weapon.plans.spear;
+    for (let i = 0; i < plan.drawTicks; i++) sim.step();
+    for (let i = 0; i < plan.chargeTicks; i++) sim.step({ primaryHeld: true });
+    sim.step({ primaryReleased: true });
+    for (let i = 0; i < plan.contactTicks; i++) sim.step();
+    const view = new ViewmodelRenderer();
+    for (const aspect of [16 / 9, 4 / 3]) {
+      view.update(sim.getSnapshot(), aspect, 1 / 30);
+      expect(view.assembly.muzzleTip).not.toBe(view.assembly.frame.root);
+      expect(view.muzzle.x).toBeCloseTo(0, 6);
+      expect(view.muzzle.y).toBeCloseTo(0, 6);
+      expect(view.muzzle.z).toBeLessThan(1);
+      expect(view.assembly.parts.get(1)!.tipCarrier!.position.z).toBeCloseTo(-0.7);
+    }
+    const recovery = sim.getSnapshot().weapon.lockTicks;
+    for (let i = 0; i < recovery; i++) sim.step();
+    view.update(sim.getSnapshot(), 16 / 9, 1 / 60);
+    expect(view.assembly.parts.get(1)!.tipCarrier!.position.z).toBeCloseTo(0);
+    view.dispose();
   });
 
   it('braces the spear, hits full reach on contact, then recovers', () => {

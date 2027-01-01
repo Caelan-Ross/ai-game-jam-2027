@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { FIELD_SWAP_TICKS, type SimSnapshot, type WeaponId } from '../sim';
 import { PALETTE as P } from './lowPolyFactory';
+import { spearExtension } from './weapons/parts/spearParts';
 import { WeaponAssembly, createRifleFrame, createRevolverFrame, createSpearFrame } from './weapons';
 
 const { damp, lerp, smoothstep } = T.MathUtils;
@@ -23,7 +24,6 @@ export class ViewmodelRenderer {
   private guard = 0;
   private aim = 0;
   private walk = 0;
-  private lunge = 0;
   private windup = 0;
   private sprint = 0;
   private landing = 0;
@@ -54,7 +54,7 @@ export class ViewmodelRenderer {
     const { weapon: w, player: p, reducedShake } = s;
     if (this.active !== w.active) {
       this.kickAge = 1;
-      this.aim = this.windup = this.lunge = 0;
+      this.aim = this.windup = 0;
       this.active = w.active;
     }
     const kit = this.assembly;
@@ -92,17 +92,23 @@ export class ViewmodelRenderer {
 
     if (spear) {
       const charge = Math.min(1, w.chargeTicks / w.plans.spear.chargeTicks);
-      const progress = w.thrust?.progress ?? 0;
+      const extension = spearExtension(w.thrust?.progress ?? 0);
       this.windup = damp(this.windup, charge, w.thrust ? 32 : 15, dt);
-      // Contact consumes the simulation thrust. Hold full extension on that frame.
-      this.lunge = w.thrust ? smoothstep(progress, 0.06, 0.94)
-        : s.range.totalShots > this.shots && w.lockTicks ? 1 : damp(this.lunge, 0, 10, dt);
-      root.position.z += this.windup*0.201 - this.lunge*0.66;
-      root.position.x += this.windup*0.07 - this.guard*0.174 - this.lunge*0.12;
-      root.position.y += this.guard*0.159 + this.lunge*0.093 - this.windup*0.046;
-      root.rotation.x = 0.071 + this.guard*0.29 - this.windup*0.065;
-      root.rotation.y += this.guard*0.67 - this.lunge*0.34;
-      root.rotation.z += this.guard*0.19 - this.windup*0.215;
+      const brace = this.windup * (1 - extension);
+      // Compress world reach into the arm stroke. The Slide Pole's sleeve carries its extra length.
+      const armReach = kit.parts.get(1)?.tipCarrier ? w.plans.spear.range : w.effectiveRange;
+      root.position.z += brace*0.201 - extension*(0.38 + (armReach - 2.8)*0.2);
+      root.position.x += brace*0.07 - this.guard*0.174;
+      root.position.y += this.guard*0.159 - brace*0.046;
+      root.rotation.x = 0.071 + this.guard*0.29 - brace*0.065;
+      root.rotation.y += this.guard*0.67 - extension*0.34;
+      root.rotation.z += this.guard*0.19 - brace*0.215;
+      // Guide the actual point (or fork midpoint) onto the same axis as the contact sweep.
+      if (extension) {
+        kit.muzzleTip.getWorldPosition(this.eye);
+        root.position.x -= this.eye.x * extension;
+        root.position.y -= this.eye.y * extension;
+      }
     } else {
       // Solve the eye pose in frame space. The anchor itself stays 15 cm in
       // front of the camera, so it has a finite projection, even at full ADS.

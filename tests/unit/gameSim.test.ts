@@ -235,10 +235,12 @@ describe('spear and guard', () => {
       sim.jumpToState('close-to-table');
       sim.step({ switchTo: 'spear', lookPitch: Math.atan2(-0.56, 1.5) });
       run(sim, 11);
-      sim.step({ ads: true });
+      expect(sim.step({ ads: true }).events.map(e => e.type)).toEqual(['spearGuard']);
+      expect(sim.step({ ads: true }).events).toEqual([]);
       expect(sim.getSnapshot().weapon.guarding).toBe(true);
       if (ticks) run(sim, ticks, { ...hold, ads: true });
-      sim.step({ primaryPressed: !ticks, primaryReleased: true, ads: true });
+      const swing = sim.step({ primaryPressed: !ticks, primaryReleased: true, ads: true });
+      expect(swing.events.map(e => e.type)).toEqual(['spearSwing']);
       const heavy = ticks >= 24;
       expect(sim.getSnapshot().weapon).toMatchObject({ guarding: false, cycleTicks: heavy ? 38 : 26 });
       expect(run(sim, 7)).toEqual([]);
@@ -260,8 +262,9 @@ describe('spear and guard', () => {
     run(sim, 17);
     run(sim, 12);
     // Walk approximately half the gap between the center and right cans.
-    run(sim, 5, { moveX: 1 });
-    run(sim, 5);
+    run(sim, 7, { moveX: 1 });
+    run(sim, 7);
+    expect(sim.getSnapshot().player.position.x).toBeCloseTo(0.42);
     sim.step({ ...press, lookPitch: Math.atan2(-0.56, 1.5) });
     const hits = run(sim, 8).filter(e => e.type === 'canHit');
     expect(hits.map(e => [e.canId, e.damage, e.rust])).toEqual([[2, 16, false], [3, 16, false]]);
@@ -298,17 +301,48 @@ describe('top-level state, inputs and presentation', () => {
   it('honors ADS optics, stock speed, sprint restrictions and Stub Iron sprint fire', () => {
     const sim = new GameSim();
     const move = { sprint: true, moveZ: 1 };
-    run(sim, 5, { ...move, ads: true });
+    run(sim, 8, { ...move, ads: true });
     expect(sim.getSnapshot().weapon.zoom).toBe(3);
-    expect(sim.getSnapshot().player.velocity.z).toBeCloseTo(-5.2);
+    expect(sim.getSnapshot().player.velocity.z).toBeCloseTo(-3.1);
+    expect(sim.getSnapshot().player.sprinting).toBe(false);
+    run(sim, 8, move);
+    expect(sim.getSnapshot().player.sprinting).toBe(true);
     sim.step({ ...move, ...press });
     expect(sim.getSnapshot().player.sprinting).toBe(false);
+    run(sim, 8, { ...move, ...hold });
+    expect(sim.getSnapshot().player.velocity.z).toBeCloseTo(-4.1);
     sim.equipFieldPart('rifle', 5, 'sawblade_sight');
     run(sim, 18, { ads: true });
     expect(sim.getSnapshot().weapon).toMatchObject({ zoom: 1, plan: { guideDeg: 12, label: 'KILL THIS WAY' } });
     sim.step({ switchTo: 'revolver' });
     run(sim, 8, move);
-    sim.step({ ...move, ...press });
+    expect(sim.step({ ...move, ...press }).events.some(e => e.type === 'shot')).toBe(true);
+    expect(sim.getSnapshot().player.sprinting).toBe(true);
+    run(sim, 8, { ...move, ads: true });
+    expect(sim.getSnapshot().player.sprinting).toBe(true);
+    sim.step({ ...move, ...reload });
+    expect(sim.getSnapshot().weapon.reloadTicks).toBeGreaterThan(0);
+    expect(sim.getSnapshot().player.sprinting).toBe(true);
+    run(sim, 16, { moveZ: 1, ads: true });
+    expect(sim.getSnapshot().player.velocity.z).toBeCloseTo(-2.4);
+  });
+
+  it('blocks sprint throughout a box reload and resumes on the seat or cancel tick', () => {
+    const sim = new GameSim();
+    const move = { sprint: true, moveZ: 1 };
+    sim.step(press);
+    run(sim, 8, move);
+    expect(sim.getSnapshot().player.sprinting).toBe(true);
+    sim.step({ ...move, ...reload });
+    expect(sim.getSnapshot().player.sprinting).toBe(false);
+    run(sim, 71, move);
+    expect(sim.getSnapshot().player.sprinting).toBe(false);
+    expect(sim.step(move).events.some(e => e.type === 'reloadSeat')).toBe(true);
+    expect(sim.getSnapshot().player.sprinting).toBe(true);
+    sim.step(press);
+    sim.step({ ...move, ...reload });
+    expect(sim.getSnapshot().player.sprinting).toBe(false);
+    expect(sim.step({ ...move, cancel: true }).events.some(e => e.type === 'reloadCancel')).toBe(true);
     expect(sim.getSnapshot().player.sprinting).toBe(true);
   });
 
@@ -387,7 +421,7 @@ describe('context boundaries', () => {
 
   it('keeps bench access tied to a real approach and the 2.4 m boundary', () => {
     const sim = new GameSim();
-    for (let i = 0; i < 22; i++) sim.step({ moveX: -1 });
+    run(sim, 30, { moveX: -1 });
     expect(sim.dockVise()).toBe(false);
     sim.step({ moveX: -1 });
     expect(sim.dockVise()).toBe(true);

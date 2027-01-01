@@ -60,12 +60,16 @@ export class WeaponSim {
   get aiming() { return this.ads; }
   get rifle() { return this.plans.rifle; }
   get movementLocked() { return this.clamped || this.rooted || (this.planted && !!this.rifle.plantOnGroundedAds?.lockMovement); }
-  get winding() { return this.reload?.weapon === 'rifle' && !!this.rifle.blockSprintWhileReloading; }
+  get reloading() { return this.reload !== null; }
   get absorbsBrake() { return this.clamped || this.planted || !this.rifle.retainBrake; }
   get busy() { return !!this.fit || this.tick < this.lockedUntil || this.tick < this.drawUntil; }
+  private get chargeTicks() { return this.chargeStart === null ? 0 : this.tick - this.chargeStart + 1; }
   get effectiveRange() {
     const plan = this.plan;
-    if (plan.weapon === 'spear') return plan.range;
+    if (plan.weapon === 'spear') {
+      const heavy = this.thrust?.heavy ?? (this.chargeTicks >= plan.chargeTicks);
+      return heavy ? plan.heavyRange ?? plan.range : plan.range;
+    }
     if (plan.weapon === 'revolver' && this.ads && plan.interruptWindupRange) return plan.interruptWindupRange;
     return this.settledTicks < plan.settleTicks ? plan.unsettledRange ?? plan.range : plan.range;
   }
@@ -102,7 +106,7 @@ export class WeaponSim {
   getSnapshot() {
     const plan = this.plan;
     const plans = structuredClone(this.plans);
-    const chargeTicks = this.chargeStart === null ? 0 : this.tick - this.chargeStart + 1;
+    const chargeTicks = this.chargeTicks;
     const toolCooldowns = Object.fromEntries(Object.entries(this.toolReady).map(([id, end]) => [id, remaining(end, this.tick)]));
     const wheel = this.wheels.get(this.rifle.partIds[0]);
     const heat = wheel?.heat ?? 0;
@@ -117,7 +121,11 @@ export class WeaponSim {
       recoil: this.recoil(), ads: this.ads, zoom: this.ads && plan.weapon !== 'spear' ? plan.zoom : 1,
       guarding: this.guarding, charging: this.chargeStart !== null, chargeTicks,
       heavy: chargeTicks >= this.plans.spear.chargeTicks, thrust: this.thrust && {
-        ...this.thrust, progress: 1 - (this.thrust.contact - this.tick) / plans.spear.contactTicks,
+        ...this.thrust,
+        // Normalized extension. Keep the contact pose available across skipped render frames.
+        progress: this.tick < this.thrust.contact
+          ? 1 - (this.thrust.contact - this.tick) / plans.spear.contactTicks
+          : (this.lockedUntil - this.tick) / (this.lockedUntil - this.thrust.contact),
       },
       drawTicks: remaining(this.drawUntil, this.tick), lockTicks: remaining(this.lockedUntil, this.tick),
       cycleTicks: remaining(this.nextShot[this.active], this.tick), toolCooldowns,
@@ -247,11 +255,10 @@ export class WeaponSim {
     const plan = this.plans.spear;
     if (this.thrust && this.thrust.contact === this.tick) {
       const { heavy } = this.thrust;
-      this.thrust = null;
       if (heavy && plan.heavyRecoilBack) this.travel = { ...plan.heavyRecoilBack, yaw: yaw + Math.PI };
       const attack = {
         type: 'spearThrust', weapon: 'spear', yaw, pitch, shotId: ++this.shotId, partIds: plan.partIds,
-        heavy, damage: heavy ? plan.heavyDamage : plan.lightDamage, range: heavy ? plan.heavyRange ?? plan.range : plan.range,
+        heavy, damage: heavy ? plan.heavyDamage : plan.lightDamage, range: this.effectiveRange,
         width: plan.width, rust: plan.rust, pull: heavy ? undefined : plan.lightPull, guardBreak: heavy && !!plan.heavyGuardBreak,
       } as const;
       events.push({ ...attack, tick: this.tick, source: 'player' });
@@ -267,6 +274,7 @@ export class WeaponSim {
     if (this.held) return;
     const heavy = this.tick - this.chargeStart >= plan.chargeTicks;
     this.chargeStart = null;
+    events.push({ type: 'spearSwing', source: 'player', tick: this.tick });
     this.thrust = { heavy, contact: this.tick + plan.contactTicks };
     this.rooted = heavy && !!plan.heavyRoot;
     if (heavy && plan.heavyLunge) this.travel = { ...plan.heavyLunge, yaw };
@@ -330,7 +338,8 @@ export class WeaponSim {
   beginStep(input: SimInput, tick: number, baseYaw: number, basePitch: number, events: SimEvent[], pose: Pose): Intent {
     this.tick = tick;
     this.travel = undefined;
-    this.rooted = !!(this.thrust?.heavy && this.plans.spear.heavyRoot);
+    if (tick >= this.lockedUntil) this.thrust = null;
+    this.rooted = !!(this.thrust?.heavy && tick <= this.thrust.contact && this.plans.spear.heavyRoot);
     this.planted = false;
     this.kicks = this.kicks.filter(k => tick - k.tick < 24);
     this.seat(events);
@@ -365,6 +374,7 @@ export class WeaponSim {
     }
     const flame = this.active === 'rifle' && this.rifle.alt.action === 'flameCone' && !!input.altHeld;
     this.resources(down, flame, events);
+    const wasGuarding = this.guarding;
     const wasAiming = this.ads;
     this.ads = this.guarding = false;
     const recoil = this.recoil();
@@ -388,7 +398,9 @@ export class WeaponSim {
     const plan = this.plan;
     if (plan.weapon === 'spear') {
       this.guarding = !!input.ads;
-      return this.spear(yaw, pitch, events);
+      const attack = this.spear(yaw, pitch, events);
+      if (this.guarding && !wasGuarding) events.push({ type: 'spearGuard', source: 'player', tick });
+      return attack;
     }
     this.ads = !!input.ads;
     if (plan.weapon === 'rifle' && this.ads && pose.grounded) {

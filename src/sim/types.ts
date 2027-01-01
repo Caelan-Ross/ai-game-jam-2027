@@ -73,7 +73,7 @@ export type SimEvent = { tick: number; source: 'player' | 'range' } & (
   | { type: 'anchorChange'; state: 'clamped' | 'ripping' | 'released' | 'miss' }
   | { type: 'ammoPickup'; rounds: number; magnet: boolean; points: Vec3[] }
   | { type: 'cansReset'; automatic: boolean }
-  | Kind<'playerJump' | 'playerLand'>
+  | Kind<'playerJump' | 'playerLand' | 'spearSwing' | 'spearGuard'>
 );
 
 export function direction(yaw: number, pitch: number): Vec3 {

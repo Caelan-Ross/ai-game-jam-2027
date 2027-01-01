@@ -5,7 +5,7 @@
 A hand has rubbed the lever bright. A new weld runs straight through someone’s old tally.
 See which piece comes off, hear what it does, then decide whether to keep it.
 
-Owner direction covers the look, hardware and combat reads below. Numeric art and mix targets are proposed Slice 1 gates.
+Owner direction covers the look, hardware and combat reads below. **Treat this Design Bible as a general reference point for vibe and direction—not a rigid 1-to-1 3D conversion blueprint.** Always compare live 3D gameplay directly against the locked visual target ([concept-art/01-style-target-yard.jpg](concept-art/01-style-target-yard.jpg)) and bold *Gachiakuta*-inspired trash-world grunge first. Numeric art and mix targets are flexible working targets, not hard barriers against visual quality.
 Use the Overview for the campaign, Weapons §2–5 for mounts and framing and Classes §5 for the current status ledger.
 Crew, class and status display names remain TBD. Leave plot, lines and consequences to the story page.
 
@@ -92,9 +92,16 @@ Each atlas set is one sRGB base color and one linear packed mask of equal dimens
 
 ### Standalone itch.io export
 
+**Quality first, optimize to fit later.** Push visual, geometry, texture, shader and audio fidelity as high as browser WebGL can render cleanly first; trim and compress assets to fit the 512 MiB itch.io ZIP cap later only when approaching the limit.
+
+**First-person asset budget.** Weapons, attachments, player and hand models, and their high-resolution PBR textures
+may use up to **10% of the project’s 512 MiB itch.io ZIP cap (about 51 MiB compressed)** in total as a quality floor/headroom guide.
+Spend that allowance on close-up geometry and material detail. Measure shared assets once in the packaged ZIP.
+The table plans for 40 MiB. Draw up to another 11.2 MiB from the reserve if the close-up assets need it.
+
 | Payload including meshes, clips and maps | ZIP MiB | Unpacked MiB |
 | --- | ---: | ---: |
-| 43 parts, chassis, hands and poses | 40 | 160 |
+| Weapons, attachments, player, hands, poses and PBR maps | 40 | 160 |
 | Three crews and shared rigs | 36 | 144 |
 | Reusable props, pickups and benches | 24 | 96 |
 | Four lighting stages, including both territory routes | 120 | 480 |
@@ -246,8 +253,9 @@ Only sight air and reticle marks overlap the box. Use separate viewmodel project
 ## 8 · Sound, music and silence
 
 Put steel close to the ear, boots on the ground and engines beyond the fence. A tool gives itself away before the next shot.
-Howler plays pooled positional one-shots and short local loops. Pre-render ZzFX clicks, pressure noise and short resonances once.
-Start from the CC0 Kenney Impact Sounds tin, wood and soft hits and Interface Sounds clicks and switches. Trim and layer only selected clips.
+The shooting range synthesizes its mechanical sounds locally with Web Audio. Cache each mix of filtered noise,
+bass transients and short metal resonances on first use. Run overlapping voices through soft saturation.
+Keep the hammer, bolt and piston timing distinct. The range uses no sampled effects.
 Unlock audio on input. Pause on focus loss. Discard stale tails on restore. Keep muted play fully legible.
 
 ### Foley score
@@ -257,8 +265,8 @@ Unlock audio on input. Pause on focus loss. Discard stale tails on restore. Keep
 | Bolt | One hard rifle crack, lever scrape across the thumb, then a dry double stop within the 54-tick cycle. |
 | Ratchet Core | One short tooth every 3 ticks. Accent 10 and 11. Clean release vents for 6 ticks. Shot 12 lands with a dead jam knock and 48 ticks of locked wheel. |
 | Pile Driver | Low anvil blow every 40 ticks, piston wheeze on return. Leave clear air before the next planted blow. |
-| Six-shooter | Narrow cap snap and hollow chamber ring. Click on each actual seat or one batch lock. Dry press gets one dull click. |
-| Spear | Tape creak on draw, shaft swish, hard stopped wood on plate or wet bite and withdrawal on flesh. No contact thunk on a miss. |
+| Six-shooter | Gate Six snaps, Fan Wheel slaps, Slag Three booms and Flash Drum rattles. Click on each actual seat or one batch lock. Dry press gets one dull click. |
+| Spear | Swish at release, metallic crunch on contact and a sharp steel clank when the guard comes up. No contact thunk on a miss. |
 | Open-Bottom Magnet | Rising metal clink through the hole on accepted collection. Cluster pickups within 60 ms. No hand reload sound. |
 | Barrier Clamp | Opposed teeth bite once on latch. Two-second tearing scrape on detach, release clunk at tick 120. |
 | Field / vise | Small pin drop on committed Fit. Heavy screw turn on docked exchange. Cancel leaves out the seat. |

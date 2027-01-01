@@ -1,5 +1,10 @@
+import { MathUtils } from 'three';
 import { PALETTE as P } from '../../lowPolyFactory';
 import type { PartRegistrar } from '../types';
+
+// Cross-section is baked into the mesh, so off-axis tip anchors need the same scale.
+export const SPEAR_CROSS_SECTION = 1.45;
+export const spearExtension = (progress: number) => MathUtils.smoothstep(progress, 0, 1);
 
 export function registerSpearParts(part: PartRegistrar) {
   part(1, 'track_haft', 'Salvage', k => {
@@ -25,6 +30,7 @@ export function registerSpearParts(part: PartRegistrar) {
   part(1, 'slide_pole', 'Pipe', k => {
     const sleeve = k.moving('telescoping-section', 0, 0, 0);
     sleeve.pipe(P.wornEdge, 0, 0, -607, 29, 764);
+    sleeve.pipe(P.steel, 0, 0, -1019, 57, 62, 8);
     for (let i = 0; i < 3; i++) {
       const z = 722 - i * 571;
       const radius = 63 - 13 * i;
@@ -33,14 +39,9 @@ export function registerSpearParts(part: PartRegistrar) {
       segment.pipe(P.pipe, 0, 0, z - 549, radius + 8, 44);
       segment.pipe(P.wornEdge, 0, 0, z - 501, radius + 3, 12);
     }
-    return { tipCarrier: sleeve.root, hooks: { update(w, dt) {
-      const plan = w.plans.spear;
-      const extra = (plan.heavyRange ?? plan.range) - plan.range;
-      const extension = w.thrust?.heavy ? Math.min(1, w.thrust.progress * 1.3) ** 2 : 0;
-      if (extension) sleeve.root.position.z = -extra * 0.35 * extension;
-      else if (w.lockTicks < plan.heavyTicks - plan.contactTicks - 2) {
-        sleeve.root.position.z = Math.min(0, sleeve.root.position.z + dt * 2.4);
-      }
+    return { tipCarrier: sleeve.root, hooks: { update(w) {
+      const extra = w.thrust?.heavy ? w.effectiveRange - w.plans.spear.range : 0;
+      sleeve.root.position.z = -extra * 0.35 * spearExtension(w.thrust?.progress ?? 0);
     } } };
   });
 
@@ -63,6 +64,7 @@ export function registerSpearParts(part: PartRegistrar) {
     k.rod(P.rust, [0, 0, -242], [-54, 41, -486], 51, 0);
     k.pipe(P.rust, 0, 0, -99, 69, 22, 6);
     k.box(P.oldOxide, -51, 18, -129, 24, 22, 40, [0.4, 0, 0.6]);
+    return { muzzleTip: k.anchor('point', -54 * SPEAR_CROSS_SECTION, 41 * SPEAR_CROSS_SECTION, -486) };
   });
 
   part(2, 'stove_fork', 'Flame', k => {
@@ -73,6 +75,7 @@ export function registerSpearParts(part: PartRegistrar) {
       k.pipe(P.flame, s * 148, 0, -109, 41, 39, 8);
       for (const z of [-148, -171]) k.pipe(0xb26942, s * 148, 0, z, 40, 17, 8);
     }
+    return { muzzleTip: k.anchor('between-tines', 0, 0, -502.5) };
   });
 
   part(2, 'crook_barb', 'Pipe', k => {
@@ -82,6 +85,7 @@ export function registerSpearParts(part: PartRegistrar) {
     k.rod(P.pipe, [0, 4, -312], [0, -86, -428], 57, 42, 8);
     k.rod(P.darkSteel, [0, -81, -423], [0, -190, -364], 43, 36, 8);
     k.rod(P.wornEdge, [0, -187, -365], [0, -168, -202], 37, 0);
+    return { muzzleTip: k.anchor('hook', 0, -86 * SPEAR_CROSS_SECTION, -428) };
   });
 
   part(2, 'breaker_wedge', 'Rail', k => {
@@ -92,5 +96,6 @@ export function registerSpearParts(part: PartRegistrar) {
       for (const x of [-83, 83]) k.pipe(P.wornEdge, x, s * 49, -141, 19, 27, 6);
     }
     k.box(P.wornEdge, 0, 0, -391, 263, 49, 26);
+    return { muzzleTip: k.anchor('edge', 0, 0, -404) };
   });
 }

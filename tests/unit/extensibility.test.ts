@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { BITE_RAIL, CanSim, DEG, GameSim, PARTS, PLAYER_RADIUS, RANGE, SOCKETS, STARTERS,
+import { BITE_RAIL, CanSim, DEG, GameSim, HIT_RADIUS, PARTS, PLAYER_RADIUS, RANGE, SOCKETS, STARTERS, TABLE,
   createPartRegistry, getPart, hasPart, listParts, registerPart, resolveWeapon, unregisterPart,
   type Attack, type PartDefinition, type SimEvent, type SimInput, type WeaponId } from '../../src/sim';
 import { ViewmodelRenderer } from '../../src/render/viewmodelRenderer';
@@ -135,6 +135,24 @@ describe('open registration', () => {
   });
 });
 
+describe('gunshot profiles', () => {
+  it.each([
+    ['bolt', 'boltShot'], ['ratchet', 'ratchetShot'], ['pile_driver', 'pileShot'],
+    ['gate_six', 'gate_six'], ['fan_wheel', 'fan_wheel'], ['slag_three', 'slag_three'], ['flash_drum', 'flash_drum'],
+  ])('routes %s through the fitted shot plan', (id, cue) => {
+    const g = new GameSim();
+    const { weapon } = PARTS[id];
+    if (STARTERS[weapon][0] !== id) fit(g, id);
+    if (weapon === 'revolver') {
+      g.step({ switchTo: weapon });
+      run(g, state(g).drawTicks);
+      g.step(reload);
+      run(g, 120);
+    }
+    expect(g.step(press).events.find(e => e.type === 'shot')).toMatchObject({ weapon, audioCue: cue });
+  });
+});
+
 describe('rifle policies', () => {
   it('cycles a held hammer at 40 ticks with 8° rise', () => {
     const g = rig('pile_driver');
@@ -172,6 +190,8 @@ describe('rifle policies', () => {
     run(g, 72);
     expect(state(g).ammo.rifle.loaded).toBe(17);
     g.step({ moveX: 1 });
+    expect(state(g).ammo.rifle.loaded).toBe(17);
+    g.step({ moveX: 1 });
     expect(state(g).ammo.rifle.loaded).toBe(18);
     expect(g.getSnapshot().range.pickups.reduce((a,b) => a + b)).toBe(17);
     g.resetRange();
@@ -180,6 +200,7 @@ describe('rifle policies', () => {
 
   it('can spend a magnet pickup on the same tick it enters the mag', () => {
     const g = rig('magnet_mag');
+    expect(g.step({ moveZ: 1 }).events).toEqual([]); // Still below the 1 m/s pickup threshold.
     const events = g.step({ moveZ: 1, ...press }).events;
     expect(events.map(e => e.type)).toEqual(['ammoPickup', 'shot']);
     expect(state(g).ammo.rifle).toEqual({ loaded: 11, reserve: 54 });
@@ -198,8 +219,8 @@ describe('rifle policies', () => {
 
   it('blocks sprint while the 48-round drum winds and conserves ammo across refits', () => {
     const g = rig('drum_feed');
-    const sprint = { moveZ: -1, sprint: true };
-    g.step({ ...sprint, ...reload });
+    const sprint = { moveZ: 1, sprint: true };
+    g.step({ ...sprint, ...reload, lookYaw: Math.PI / 2 }); // Face away from loose ammo.
     expect(g.getSnapshot().player.sprinting).toBe(false);
     run(g, 131, sprint);
     expect(state(g).ammo.rifle.loaded).toBe(0);
@@ -457,27 +478,82 @@ describe('cylinder, barrel and grip', () => {
 });
 
 describe('charged handles and tips', () => {
+  it.each([
+    ['track_haft', 3.6, 4.2], ['piston_haft', 3.2, 4], ['slide_pole', 3.6, 5.6], ['dock_haft', 2.8, 2.8],
+  ] as const)('%s uses the selected reach for the whole strike and stops beyond the swept point', (id, light, heavy) => {
+    const g = new GameSim();
+    if (id !== 'track_haft') fit(g, id);
+    g.step({ switchTo: 'spear' });
+    run(g, state(g).drawTicks);
+    for (const charged of [false, true]) {
+      const reach = charged ? heavy : light;
+      expect(state(g).effectiveRange).toBe(light);
+      if (charged) run(g, 24, hold);
+      expect(state(g).effectiveRange).toBe(reach);
+      g.step({ primaryPressed: !charged, primaryReleased: true });
+      expect(state(g).effectiveRange).toBe(reach);
+      const events = run(g, state(g).plans.spear.contactTicks);
+      const contact = events.find(e => e.type === 'spearThrust')!;
+      expect(contact).toMatchObject({ heavy: charged, range: reach });
+      expect(state(g)).toMatchObject({ effectiveRange: reach, thrust: { progress: 1 } });
+      // Measure against the near face of the can plus the 8 cm sweep radius.
+      for (const margin of [-0.01, 0.01]) {
+        const range = new CanSim();
+        range.attack({ x: 0, y: 1.09, z: -8 + reach + HIT_RADIUS + 0.08 + margin }, contact, 1, []);
+        expect(range.cans[2].standing).toBe(margin > 0);
+      }
+      expect(run(g, state(g).lockTicks).some(e => e.type === 'spearThrust')).toBe(false);
+      expect(state(g)).toMatchObject({ effectiveRange: light, thrust: null });
+    }
+  });
+
+  it('taps Track Haft from the spear line and lunges into Piston range from the fan line', () => {
+    const starter = new GameSim();
+    starter.jumpToState('spear-line');
+    starter.step({ switchTo: 'spear', lookPitch: Math.atan2(-0.56, 3.5) });
+    run(starter, 12);
+    starter.step({ ...press, primaryReleased: true });
+    expect(run(starter, 8)[1]).toMatchObject({ type: 'canHit', canId: 2, damage: 32 });
+    const piston = rig('piston_haft');
+    piston.jumpToState('fan-line');
+    run(piston, 24, hold);
+    piston.step({ lookPitch: Math.atan2(-0.56, 5.3 - 2) });
+    run(piston, 11);
+    expect(piston.getSnapshot().player.position.z).toBeCloseTo(-4.7);
+    expect(piston.step().events[1]).toMatchObject({ type: 'canHit', canId: 2, damage: 68 });
+  });
+
+  it('clips the Piston lunge at the table without adding the blocked distance to reach', () => {
+    const g = rig('piston_haft');
+    g.jumpToState('close-to-table');
+    run(g, 24, hold);
+    g.step();
+    const contact = run(g, 12).find(e => e.type === 'spearThrust');
+    expect(g.getSnapshot().player.position.z).toBeCloseTo(TABLE.max.z + PLAYER_RADIUS);
+    expect(contact).toMatchObject({ heavy: true, range: 4 });
+  });
+
   it.each([23,24])('Piston + Breaker at %i ticks sweeps travel and adds recovery only for heavy', ticks => {
     const g = rig('piston_haft', 'breaker_wedge');
     run(g, ticks, hold);
     g.step();
     expect(state(g).lockTicks).toBe(ticks === 24 ? 60 : 36);
     const events = run(g, 12);
-    expect(g.getSnapshot().player.position.z).toBeCloseTo(ticks === 24 ? -1.5 : 0);
+    expect(g.getSnapshot().player.position.z).toBeCloseTo(ticks === 24 ? -2 : 0);
     const contact = events.find(e => e.type === 'spearThrust')!;
-    expect(contact).toMatchObject({ range: 2, heavy: ticks === 24, guardBreak: ticks === 24 });
+    expect(contact).toMatchObject({ range: ticks === 24 ? 4 : 3.2, heavy: ticks === 24, guardBreak: ticks === 24 });
     const range = new CanSim();
     range.cans[2].guard = true;
     range.attack({ x: 0, y: 1.1, z: -6.5 }, contact, 1, []);
     expect(range.knockedCount).toBe(ticks === 24 ? 1 : 0);
   });
-  it('roots Slide Pole through heavy contact and pins a can at 3.5 m', () => {
+  it('roots Slide Pole through heavy contact and pins a can at 5.3 m', () => {
     const g = rig('slide_pole');
-    g.jumpToState('spear-line');
+    g.jumpToState('fan-line');
     run(g, 24, hold);
-    g.step({ lookPitch: Math.atan2(-0.56,3.5), moveX: 1 });
+    g.step({ lookPitch: Math.atan2(-0.56, 5.3), moveX: 1 });
     const hits = run(g, 14, { moveX: 1 });
-    expect(hits[0]).toMatchObject({ type: 'spearThrust', range: 3.8 });
+    expect(hits[0]).toMatchObject({ type: 'spearThrust', range: 5.6 });
     expect(g.getSnapshot().player.position.x).toBe(0);
     expect(g.getSnapshot().range.cans[2].pinnedUntil).toBe(g.ticks + 36);
     g.step({ moveX: 1 });

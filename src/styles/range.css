@@ -59,6 +59,8 @@ canvas#game-canvas {
 
 /* HUD Layer — never blocks pointer except interactive overlays */
 .hud-layer {
+  --ui-scale: 1;
+  zoom: var(--ui-scale);
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -73,7 +75,7 @@ canvas#game-canvas {
   transform: translate(-50%, -50%);
   width: 36px;
   height: 36px;
-  transition: transform 60ms linear;
+  transition: opacity 90ms linear;
 }
 
 .reticle-dot {
@@ -131,7 +133,7 @@ canvas#game-canvas {
 }
 
 .reticle.ads {
-  transform: translate(-50%, -50%) scale(0.75);
+  opacity: 0;
 }
 
 .reticle.spread-fan {
@@ -237,6 +239,7 @@ canvas#game-canvas {
 
 /* Bottom Right — Weapon & Ammo Readout */
 .hud-bottom-right {
+  max-width: min(340px, 51%);
   position: absolute;
   right: 16px;
   bottom: 16px;
@@ -372,7 +375,7 @@ canvas#game-canvas {
   font-size: 11px;
   line-height: 1.5;
   color: var(--worn);
-  max-width: 260px;
+  max-width: 300px;
 }
 
 .hud-controls kbd {
@@ -405,7 +408,9 @@ canvas#game-canvas {
   background: #141e22;
   border: 2px solid var(--worn);
   padding: 20px 24px;
-  width: min(560px, calc(100vw - 32px));
+  width: min(560px, calc(100% - 32px));
+  max-height: 96%;
+  overflow: auto;
   box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55);
 }
 
@@ -536,8 +541,13 @@ canvas#game-canvas {
 }
 
 .overlay-panel:is(.vise,.field) {
-  width: min(1240px, calc(100vw - 32px));
-  padding: 16px;
+  width: min(1240px, calc(100% - 32px));
+  padding: 12px 16px;
+}
+
+.overlay-panel:is(.vise,.field) .swap-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+  margin-bottom: 0;
 }
 
 .kit-tabs {
@@ -551,7 +561,7 @@ canvas#game-canvas {
 .swap-buttons .btn {
   font-size: 12px;
   line-height: 1.25;
-  padding: 6px 8px;
+  padding: 4px 8px;
   letter-spacing: 0;
 }
 .swap-buttons .btn:disabled { opacity: 0.75; }

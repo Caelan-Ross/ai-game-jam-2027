@@ -28,7 +28,7 @@ export type Clamp = {
 };
 type Trigger = {
   trigger: 'press' | 'hold'; cycleTicks: number; damage: number; pitchDeg: number; yawDeg: number;
-  audioCue?: 'boltShot' | 'ratchetShot' | 'pileShot' | 'revolverShot';
+  audioCue?: 'boltShot' | 'ratchetShot' | 'pileShot' | 'gate_six' | 'fan_wheel' | 'slag_three' | 'flash_drum';
 };
 type Barrel = { range: number; lanesDeg: readonly number[]; settleTicks: number; unsettledRange?: number };
 type Feed = { capacity: number; reloadTicks: number; roundsPerSeat: number };
@@ -39,7 +39,7 @@ export interface SocketStats {
   rifle: {
     1: Trigger & { heat: Heat | null };
     2: Barrel;
-    3: Feed & { manualReload: boolean; magnetPickup?: { radius: number; minSpeed: number }; blockSprintWhileReloading?: boolean };
+    3: Feed & { manualReload: boolean; magnetPickup?: { radius: number; minSpeed: number } };
     4: { fullAdsSpeed: boolean; retainBrake: boolean; plantOnGroundedAds?: { pierceExtra: number; lockMovement: boolean };
       sprintAdsSlide?: Travel & { resetTicks: number } };
     5: { zoom: number; guideDeg: number; label?: string; markTargetTicks?: { holdTicks: number; durationTicks: number };

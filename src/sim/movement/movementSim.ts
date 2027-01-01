@@ -3,8 +3,15 @@ import { BUFFER_TICKS, DEG, FIXED_DT, type SimEvent, type SimInput, type Vec3 } 
 export const PLAYER_RADIUS = 0.38;
 export const EYE_HEIGHT = 1.65;
 export const STANDING_HEIGHT = 1.8;
+// Gravity also drives loose cans. Set the player's apex with launch speed alone.
 export const GRAVITY = 2 * 1.25 / 0.36 ** 2;
-export const JUMP_SPEED = GRAVITY * 0.36;
+export const JUMP_SPEED = Math.sqrt(2 * GRAVITY * 0.95);
+const WALK_SPEED = 4.1;
+const SPRINT_SPEED = 6.1;
+const ADS_SPEED = 2.4;
+const STOCK_ADS_SPEED = 3.1;
+const ACCEL_TICKS = 8;
+const AIR_CONTROL = 0.22;
 export const VISE_DISTANCE = 2.4;
 export const RANGE = { left: -10, right: 10, back: 6, front: -14, floor: 0 } as const;
 export interface Box { id: string; min: Vec3; max: Vec3 }
@@ -74,6 +81,7 @@ function rejectSteep(p: Vec3, r: Ramp) {
 export interface MoveContext {
   ads?: boolean;
   fullAdsSpeed?: boolean;
+  sprintFire?: boolean;
   blockSprint?: boolean;
   rooted?: boolean;
   deferImpulse?: boolean;
@@ -204,15 +212,16 @@ export class MovementSim {
     const x = input.moveX ?? 0;
     const z = input.moveZ ?? 0;
     const ads = context.ads ?? input.ads;
-    this.sprinting = !!input.sprint && !ads && !context.blockSprint && !!(x || z);
-    const speed = this.sprinting ? 7.8 : ads && !context.fullAdsSpeed ? 3.6 : 5.2;
+    this.sprinting = !!input.sprint && z > 0 && (!!context.sprintFire || (!ads && !context.blockSprint));
+    const aimSpeed = context.fullAdsSpeed ? STOCK_ADS_SPEED : ADS_SPEED;
+    const speed = this.sprinting ? SPRINT_SPEED : ads ? aimSpeed : WALK_SPEED;
     const scale = speed / Math.max(1, Math.hypot(x, z));
     const sin = Math.sin(this.yaw);
     const cos = Math.cos(this.yaw);
     const v = this.velocity;
     const dx = (x * cos - z * sin) * scale - v.x;
     const dz = (-z * cos - x * sin) * scale - v.z;
-    const acceleration = speed / 5 * (this.grounded ? 1 : 0.35);
+    const acceleration = speed / ACCEL_TICKS * (this.grounded ? 1 : AIR_CONTROL);
     const fraction = Math.min(1, acceleration / Math.hypot(dx, dz));
     v.x += dx * fraction;
     v.z += dz * fraction;

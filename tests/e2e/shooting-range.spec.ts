@@ -103,6 +103,109 @@ test('WebGL renders a textured range at both aspect ratios and keeps HUD clear',
   }
 });
 
+test('HUD and menus scale from 720p to 1440p without clipping or collisions', async ({ page }) => {
+  const measurements: number[][] = [];
+  await engage(page);
+  await expect(page.locator('.lock-hint')).toBeHidden();
+  async function checkLayout(selector: string) {
+    const problems = await page.locator(selector).evaluateAll(nodes => {
+      const visible = nodes.filter(node => node.getClientRects().length);
+      const issues: string[] = [];
+      for (const [i, el] of visible.entries()) {
+        const a = el.getBoundingClientRect();
+        if (a.left < 0 || a.top < 0 || a.right > innerWidth || a.bottom > innerHeight
+          || el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1) {
+          issues.push(el.className + ' clipped');
+        }
+        for (const other of visible.slice(i + 1)) {
+          const b = other.getBoundingClientRect();
+          if (a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom) {
+            issues.push(el.className + ' overlaps ' + other.className);
+          }
+        }
+      }
+      return issues;
+    });
+    expect(problems).toEqual([]);
+  }
+  await page.evaluate(() => document.fonts.ready);
+  for (const [width, height] of [[1280, 720], [2560, 1440], [1920, 1080], [1024, 768]]) {
+    await page.setViewportSize({ width, height });
+    await expect.poll(() => page.evaluate(() => window.__RANGE_DEBUG__.getCanvasMetrics().width)).toBe(width);
+    await jump(page, 'firing-line');
+    await expect(page.getByTestId('vise-prompt')).toBeHidden();
+    await checkLayout('.hud-top,.hud-controls,.hud-bottom-left,.hud-bottom-right,.lock-hint,.reticle');
+    const sizes = await page.locator('.hud-top,.hud-controls,.hud-bottom-left,.hud-bottom-right,.ammo-count,.part-chip:first-child')
+      .evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().height));
+    if (height === 720 || height === 1440) await capture(page, 'wave2-' + height + 'p');
+    await jump(page, 'at-vise');
+    await expect(page.getByTestId('vise-prompt')).toBeVisible();
+    await checkLayout('.hud-top,.hud-controls,.lock-hint');
+    for (const code of ['KeyE', 'KeyQ', 'KeyP']) {
+      await key(page, code);
+      const panel = page.getByRole('dialog');
+      await expect(panel).toBeVisible();
+      await checkLayout('.overlay-panel');
+      await checkLayout('.overlay-title,.overlay-subtitle,.kit-tabs,.swap-group,.overlay-actions');
+      await checkLayout('.overlay-panel button');
+      sizes.push((await panel.boundingBox())!.width);
+      await key(page, code);
+      await expect(panel).toBeHidden();
+    }
+    measurements.push(sizes);
+  }
+  const [base, large, medium, small] = measurements;
+  for (const [i, value] of base.entries()) {
+    expect(large[i] / value).toBeGreaterThan(1.7);
+    expect(large[i] / value).toBeLessThan(1.96);
+    expect(medium[i]).toBeGreaterThan(value);
+    expect(medium[i]).toBeLessThan(large[i]);
+    expect(small[i]).toBeLessThanOrEqual(value);
+  }
+});
+
+test('a blocked overlay return retries pointer lock on each click without spending a shot', async ({ page }) => {
+  await engage(page);
+  await until(page, s => s.locked, 'native lock acquired');
+  await dock(page);
+  await fit(page, 'split_chute');
+  for (const code of ['KeyE', 'KeyQ', 'KeyP']) {
+    if (code !== 'KeyE') await key(page, code);
+    await expect(page.getByRole('dialog')).toBeVisible();
+    const canvas = page.locator('#game-canvas');
+    // Deny the automatic request and one click as if still in cooldown, then
+    // let Chrome handle the next real user gesture without a synthetic lock.
+    await canvas.evaluate(el => {
+      let attempts = 0;
+      el.requestPointerLock = () => {
+        el.dataset.attempts = String(++attempts);
+        if (attempts <= 2) return Promise.reject(new DOMException('Cooldown', 'NotAllowedError'));
+        Reflect.deleteProperty(el, 'requestPointerLock');
+        return el.requestPointerLock();
+      };
+    });
+    await key(page, code);
+    await expect(canvas).toHaveAttribute('data-attempts', '1');
+    await expect(page.locator('.lock-hint')).toBeVisible();
+    const count = Number(await canvas.getAttribute('data-input-count'));
+    await fire(page);
+    await expect(canvas).toHaveAttribute('data-attempts', '2');
+    await expect(canvas).toHaveAttribute('data-input-count', String(count + 1));
+    await expect(page.locator('.lock-hint')).toHaveText('CLICK VIEWPORT TO LOCK AIM');
+    await fire(page);
+    await expect(canvas).toHaveAttribute('data-attempts', '3');
+    await until(page, s => s.locked && s.engaged, 'click restores native lock');
+    await expect(page.locator('.lock-hint')).toBeHidden();
+    expect((await snapshot(page)).range.totalShots).toBe(0);
+    await expect(ammo(page)).toHaveText('18 / 54');
+  }
+  await jump(page, 'firing-line');
+  await until(page, s => s.player.pitch < -0.06, 'aim at center can');
+  await fire(page);
+  await expect(score(page)).toContainText('CANS: 5 / 5');
+  expect((await snapshot(page)).range.totalShots).toBe(1);
+});
+
 test('first click spends nothing and the next bolt hits only can 2', async ({ page }) => {
   await engage(page);
   await expect(ammo(page)).toHaveText('18 / 54');
@@ -113,6 +216,7 @@ test('first click spends nothing and the next bolt hits only can 2', async ({ pa
   const s = await snapshot(page);
   expect(s.range.cans.map(c => c.standing)).toEqual([true, true, false, true, true]);
   expect(s.range.totalShots).toBe(1);
+  expect(s.lastShot).toBe('boltShot');
 });
 
 test('reload seats one missing round and switching cancels a second reload without losing ammo', async ({ page }) => {
@@ -203,27 +307,11 @@ test('field menu locks cores, fits Sawblade and Scrap Brake, which pushes the pl
   await capture(page, '03-sawblade-brake');
 });
 
-test('Ratchet jams on shot 12 and both switches preserve the jam', async ({ page }) => {
-  await engage(page);
-  await dock(page);
-  await key(page, 'Digit1');
-  await undock(page);
-  expect((await snapshot(page)).weapon.plan.partIds[0]).toBe('ratchet');
-  await page.mouse.down();
-  await until(page, s => s.weapon.jamTicks > 0 && s.range.totalShots === 12, 'jam on shot 12');
-  await page.mouse.up();
-  await key(page, 'Digit2');
-  await until(page, s => s.weapon.active === 'revolver' && s.weapon.jamTicks > 0 && !s.weapon.drawTicks,
-    'draw revolver during jam');
-  await key(page, 'Digit1');
-  await until(page, s => s.weapon.active === 'rifle' && s.weapon.jamTicks > 0, 'jam persists on switch back');
-});
-
 test('Gate Six reload can be interrupted after one seat and a close spear strike knocks down a can', async ({ page }) => {
   await engage(page);
   await equip(page, 2);
   await fire(page);
-  await until(page, s => s.weapon.ammo.revolver.loaded === 5 && !s.weapon.cycleTicks, 'first shot cycles');
+  await until(page, s => s.weapon.ammo.revolver.loaded === 5 && !s.weapon.cycleTicks && s.lastShot === 'gate_six', 'first shot cycles');
   await fire(page);
   await expect(ammo(page)).toHaveText('4 / 24');
   await key(page, 'KeyR');
@@ -240,17 +328,62 @@ test('Gate Six reload can be interrupted after one seat and a close spear strike
   await until(page, s => s.range.cans[2].rust && !s.range.cans[2].standing, 'spike hits can');
 });
 
+test('starter spear light thrust hits the center can from 3.5 m away', async ({ page }) => {
+  await engage(page);
+  await equip(page, 3);
+  await jump(page, 'spear-line');
+  await until(page, s => s.player.pitch < -0.15, 'line up the table');
+  const before = await snapshot(page);
+  expect(before.weapon.plan.partIds[0]).toBe('track_haft');
+  expect(before.player.position.z - before.range.cans[2].position.z).toBeCloseTo(3.5);
+  await fire(page);
+  await until(page, s => !s.range.cans[2].standing && s.range.totalShots === 1, 'strike from a stand-off');
+  expect((await snapshot(page)).player.position).toEqual(before.player.position);
+  await expect(score(page)).toHaveText('CANS: 1 / 5');
+});
+
+test('forward sprint widens FOV and yields to rifle fire, reload and ADS', async ({ page }) => {
+  await engage(page);
+  expect((await snapshot(page)).fov).toBeCloseTo(82);
+  await page.keyboard.down('ShiftLeft');
+  await page.keyboard.down('KeyW');
+  await until(page, s => s.player.sprinting && s.player.velocity.z === -6.1 && s.fov > 85.8, 'full sprint');
+  await page.mouse.down();
+  await until(page, s => s.range.totalShots === 1 && !s.player.sprinting, 'fire cancels sprint');
+  await page.mouse.up();
+  await until(page, s => s.player.sprinting, 'resume sprint');
+  await key(page, 'KeyR');
+  await until(page, s => s.weapon.reloadTicks > 0 && !s.player.sprinting, 'reload cancels sprint');
+  await until(page, s => !s.weapon.reloadTicks && s.player.sprinting, 'resume after reload');
+  await page.mouse.down({ button: 'right' });
+  await until(page, s => s.weapon.ads && !s.player.sprinting && s.player.velocity.z === -3.1 && s.fov < 28,
+    'Tubular Stock aiming pace and zoom');
+  await page.mouse.up({ button: 'right' });
+  await page.keyboard.up('KeyW');
+  await page.keyboard.up('ShiftLeft');
+  await key(page, 'KeyP');
+  await page.getByRole('button', { name: /Reduced shake/i }).click();
+  await key(page, 'KeyP');
+  await jump(page, 'firing-line');
+  await page.keyboard.down('ShiftLeft');
+  await page.keyboard.down('KeyW');
+  await until(page, s => s.reducedShake && s.player.sprinting && s.player.position.z < -2, 'reduced shake sprint');
+  expect((await snapshot(page)).fov).toBeCloseTo(82, 0);
+});
+
 test('sprint, strafe, jump, land, collide with table, climb 25° and reject 55°', async ({ page }) => {
   await engage(page);
   const kb = page.keyboard;
   await kb.down('ShiftLeft');
   await kb.down('KeyA');
-  await until(page, s => s.player.sprinting && s.player.position.x < -0.35, 'sprint left');
+  await until(page, s => s.player.position.x < -0.35 && s.player.velocity.x === -4.1, 'walk left with Shift');
+  expect((await snapshot(page)).player.sprinting).toBe(false);
   await kb.up('KeyA');
-  await kb.up('ShiftLeft');
   await kb.down('KeyS');
-  await until(page, s => s.player.position.z > 0.3, 'reverse');
+  await until(page, s => s.player.position.z > 0.3 && s.player.velocity.z === 4.1, 'reverse with Shift');
+  expect((await snapshot(page)).player.sprinting).toBe(false);
   await kb.up('KeyS');
+  await kb.up('ShiftLeft');
   await kb.down('Space');
   await until(page, s => !s.player.grounded && s.player.position.y > 0.55, 'jump');
   await kb.up('Space');
@@ -328,12 +461,14 @@ test('ADS, arrow look, wheel, guard and auxiliary tools respond to real inputs',
   await engage(page);
   await page.mouse.down({ button: 'right' });
   await until(page, s => s.weapon.ads && s.fov < 30 && s.fov >= 25, '3× ADS');
+  await expect(page.locator('.reticle')).toHaveCSS('opacity', '0');
   await page.keyboard.down('ArrowLeft');
   await until(page, s => s.player.yaw > 0.02, 'arrow look');
   await page.keyboard.up('ArrowLeft');
   await page.mouse.up({ button: 'right' });
   await page.evaluate(() => window.__RANGE_DEBUG__.setLook(0, -0.07));
   await until(page, s => s.player.yaw === 0 && s.fov > 70, 'return to hip');
+  await expect(page.locator('.reticle')).toHaveCSS('opacity', '1');
   await key(page, 'KeyF');
   await until(page, s => s.range.cans[2].rust, 'harpoon');
   await dock(page);
@@ -347,7 +482,7 @@ test('ADS, arrow look, wheel, guard and auxiliary tools respond to real inputs',
   await page.mouse.wheel(0, -120);
   await until(page, s => s.weapon.active === 'spear' && !s.weapon.drawTicks, 'scroll to spear');
   await page.mouse.down({ button: 'right' });
-  await until(page, s => s.weapon.guarding, 'guard');
+  await until(page, s => s.weapon.guarding && s.lastSound === 'spearGuard', 'guard clanks');
   await page.mouse.up({ button: 'right' });
   await key(page, 'KeyQ');
   await expect(page.getByRole('dialog')).toBeVisible();
@@ -366,6 +501,9 @@ test('denied pointer lock keeps drag aiming, pause hotkeys and range reset usabl
   });
   await engage(page);
   await fire(page);
+  await expect(page.locator('.lock-hint')).toBeVisible();
+  expect((await snapshot(page)).range.totalShots).toBe(0);
+  await key(page, 'Enter');
   await expect(score(page)).toHaveText('CANS: 1 / 5');
   await page.mouse.down({ button: 'right' });
   await page.mouse.move(680, 380);
@@ -464,6 +602,34 @@ test.describe('attachment impact frames', () => {
     await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 500));
   }
 
+  test('Ratchet jams on shot 12 and both switches preserve the jam', async ({ page }) => {
+    await engage(page);
+    await dock(page);
+    await key(page, 'Digit1');
+    await undock(page);
+    expect((await snapshot(page)).weapon.plan.partIds[0]).toBe('ratchet');
+    // Keep both switches within the 48-tick jam, even on software WebGL.
+    await freeze(page);
+    await page.mouse.down();
+    await page.clock.runFor(640);
+    await page.mouse.up();
+    const jam = await snapshot(page);
+    expect(jam.range.totalShots).toBe(12);
+    expect(jam.lastShot).toBe('ratchetShot');
+    expect(jam.weapon.jamTicks).toBeGreaterThan(0);
+    await key(page, 'Digit2');
+    await page.clock.runFor(200);
+    const drawn = await snapshot(page);
+    expect(drawn.weapon).toMatchObject({ active: 'revolver', drawTicks: 0 });
+    expect(drawn.weapon.jamTicks).toBeGreaterThan(0);
+    await key(page, 'Digit1');
+    await page.clock.runFor(48);
+    const back = await snapshot(page);
+    expect(back.weapon.active).toBe('rifle');
+    expect(back.weapon.jamTicks).toBeGreaterThan(0);
+    expect(back.weapon.jamTicks).toBe(jam.weapon.jamTicks - (back.tick - jam.tick));
+  });
+
   test('Pile Driver locks to the bite rail and blocks inputs through the full rip', async ({ page }) => {
     await engage(page);
     await dock(page);
@@ -482,6 +648,7 @@ test.describe('attachment impact frames', () => {
     await page.clock.runFor(48);
     const impact = await snapshot(page);
     expect(impact.range.knockedCount).toBe(1);
+    expect(impact.lastShot).toBe('pileShot');
     expect(impact.player.position).toEqual(pos);
     expect(impact.weapon.recoil.pitch * 180 / Math.PI).toBeGreaterThan(0.3);
     expect(impact.weapon.recoil.pitch * 180 / Math.PI).toBeLessThanOrEqual(0.5);
@@ -543,6 +710,7 @@ test.describe('attachment impact frames', () => {
     await page.mouse.up();
     await page.clock.runFor(48);
     expect((await snapshot(page)).range.knockedCount).toBe(3);
+    expect((await snapshot(page)).lastShot).toBe('slag_three');
     await expect(ammo(page)).toHaveText('2 / 18');
     await capture(page, '06-revolver-scrap-bell');
     await page.clock.resume();
@@ -553,8 +721,8 @@ test.describe('attachment impact frames', () => {
     await equip(page, 3);
     await key(page, 'KeyT');
     await until(page, s => !s.range.knockedCount, 'reset after the fan volley');
-    await jump(page, 'spear-line');
-    await until(page, s => s.player.pitch < -0.15 && !s.range.knockedCount, 'aim from 3.5 m');
+    await jump(page, 'fan-line');
+    await until(page, s => s.player.pitch < -0.09 && !s.range.knockedCount, 'aim from 5.3 m');
     await page.mouse.down();
     await until(page, s => s.weapon.heavy, 'charge Slide Pole');
     await page.mouse.up();

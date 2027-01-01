@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GameSim, MovementSim, PLAYER_RADIUS, PRESETS, RANGE, STEEP_RAMP, TABLE, VISE, WALK_RAMP,
+import { GameSim, MovementSim, PLATFORM, PLAYER_RADIUS, PRESETS, RANGE, STEEP_RAMP, TABLE, VISE, WALK_RAMP,
   type SimEvent, type SimInput, type Vec3 } from '../../src/sim';
 
 function harness(start?: Vec3) {
@@ -14,22 +14,30 @@ function harness(start?: Vec3) {
 }
 
 describe('60 Hz capsule', () => {
-  it('rests without drift, accelerates in five ticks, reverses and brakes', () => {
+  it('rests without drift, accelerates in eight ticks, reverses and brakes', () => {
     const { step } = harness();
     expect(step({}, 500).position).toEqual(PRESETS['firing-line']);
-    expect(step({ moveZ: 1 }, 5).velocity.z).toBeCloseTo(-5.2);
-    expect(step({ moveZ: -1 }, 10).velocity.z).toBeCloseTo(5.2);
-    expect(step({}, 5).velocity.z).toBeCloseTo(0);
-    const { x, z } = step({ moveX: 1, moveZ: 1, sprint: true }, 5).velocity;
-    expect(Math.hypot(x, z)).toBeCloseTo(7.8);
-    expect(step({ moveZ: 1, sprint: true, ads: true }, 15).velocity.z).toBeCloseTo(-3.6);
+    expect(step({ moveZ: 1 }, 7).velocity.z).toBeCloseTo(-4.1 * 7 / 8);
+    expect(step({ moveZ: 1 }).velocity.z).toBeCloseTo(-4.1);
+    expect(step({ moveZ: -1 }, 16).velocity.z).toBeCloseTo(4.1);
+    expect(step({}, 8).velocity.z).toBeCloseTo(0);
+  });
+
+  it.each([
+    [0, 1, 6.1], [1, 1, 6.1], [-1, 1, 6.1],
+    [1, 0, 4.1], [0, -1, 4.1], [-1, -1, 4.1], [0, 0, 0],
+  ])('allows sprint only with forward input and normalizes (%i, %i)', (moveX, moveZ, speed) => {
+    const { step } = harness();
+    const { velocity, sprinting } = step({ moveX, moveZ, sprint: true }, 8);
+    expect(sprinting).toBe(moveZ > 0);
+    expect(Math.hypot(velocity.x, velocity.z)).toBeCloseTo(speed);
   });
 
   it('uses a YXZ look basis and independent air control', () => {
     const { step } = harness();
     step({ jumpHeld: true, lookYaw: Math.PI / 2 });
     const body = step({ jumpHeld: true, moveZ: 1 });
-    expect(body.velocity.x).toBeCloseTo(-5.2 / 5 * 0.35);
+    expect(body.velocity.x).toBeCloseTo(-4.1 / 8 * 0.22);
     expect(body.velocity.z).toBeCloseTo(0);
   });
 
@@ -37,8 +45,8 @@ describe('60 Hz capsule', () => {
     const { step, events } = harness();
     const heights = Array.from({ length: 70 }, () => step({ jumpHeld: true }).position.y);
     const peak = Math.max(...heights);
-    expect(peak).toBeCloseTo(1.25, 2);
-    expect((heights.indexOf(peak) + 1) / 60).toBeCloseTo(0.36, 1);
+    expect(peak).toBeCloseTo(0.95, 3);
+    expect(heights.indexOf(peak) + 1).toBe(19);
     expect(heights[40]).toBe(0);
     expect(events.map(e => e.type)).toEqual(['playerJump', 'playerLand']);
   });
@@ -46,7 +54,7 @@ describe('60 Hz capsule', () => {
   it('keeps a one-frame tap and cuts upward velocity when released early', () => {
     const { step, events } = harness();
     step({ jumpPressed: true, jumpReleased: true });
-    expect(step({}, 8).position.y).toBeCloseTo(0.25, 2);
+    expect(step({}, 8).position.y).toBeCloseTo(0.19, 2);
     expect(events).toHaveLength(1);
     const { step: early } = harness();
     const v = early({ jumpHeld: true }, 3).velocity.y;
@@ -77,12 +85,27 @@ describe('60 Hz capsule', () => {
       }
       expect(peak).toBe(1);
       expect(body.grounded).toBe(false);
-      expect(body.position.z).toBeLessThan(-6.5);
+      expect(body.previousPosition.z).toBeGreaterThan(PLATFORM.min.z - PLAYER_RADIUS);
+      expect(body.position.z).toBeLessThanOrEqual(PLATFORM.min.z - PLAYER_RADIUS);
       step({}, delay - 1);
       step({ jumpPressed: true });
       expect(events.some(e => e.type === 'playerJump')).toBe(delay <= 6);
     });
   }
+
+  it('sprints up the ramp and jumps from the platform without a seam landing', () => {
+    const { step, events } = harness(PRESETS['at-ramp']);
+    const sprint = { moveZ: 1, sprint: true };
+    const top = step(sprint, 44);
+    expect(top.position.z).toBeLessThan(PLATFORM.max.z);
+    expect(top.position.y).toBe(PLATFORM.max.y);
+    expect(top.grounded).toBe(true);
+    const apex = step({ ...sprint, jumpHeld: true }, 19);
+    expect(apex.position.y).toBeCloseTo(PLATFORM.max.y + 0.95, 3);
+    expect(apex.position.z).toBeLessThan(PLATFORM.min.z - PLAYER_RADIUS);
+    expect(step(sprint, 30).position.y).toBe(0);
+    expect(events.map(e => e.type)).toEqual(['playerJump', 'playerLand']);
+  });
 
   it('descends the ramp without false landings and rejects steep faces and sides', () => {
     const down = harness({ x: 5.5, y: 1, z: -5 });
@@ -115,7 +138,7 @@ describe('60 Hz capsule', () => {
       sim.step({ primaryPressed: i === 1 });
       expect(sim.getSnapshot().player.position.z).toBeCloseTo(Math.min(i, 6) * 0.1);
     }
-    for (let i = 0; i < 54; i++) sim.step({ moveZ: -1, sprint: true });
+    for (let i = 0; i < 72; i++) sim.step({ moveZ: -1 });
     sim.step({ primaryPressed: true });
     for (let i = 0; i < 6; i++) sim.step();
     expect(sim.getSnapshot().player.position.z).toBeCloseTo(6 - PLAYER_RADIUS);
@@ -135,7 +158,7 @@ describe('contact regressions', () => {
     const { step, events } = harness({ x: 0, y: 1.2, z: -8 });
     expect(step({}, 15).position.y).toBe(TABLE.max.y);
     expect(events.map(e => e.type)).toEqual(['playerLand']);
-    const falling = step({ moveX: 1, sprint: true }, 24);
+    const falling = step({ moveX: 1 }, 43);
     expect(falling.grounded).toBe(false);
     expect(falling.position.y).toBeGreaterThan(0.9);
     expect(step({}, 30).position.y).toBe(0);

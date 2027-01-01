@@ -31,14 +31,14 @@ export class RangeHud {
     this.root.innerHTML = `
       <div class="hud-controls">
         <kbd>WASD</kbd> Move <kbd>Shift</kbd> Run <kbd>Space</kbd> Jump<br>
-        <kbd>LMB</kbd> Fire <kbd>RMB</kbd> Aim / Guard <kbd>F</kbd> Alt<br>
+        <kbd>LMB</kbd>/<kbd>Enter</kbd> Fire <kbd>RMB</kbd> Aim / Guard <kbd>F</kbd> Alt<br>
         <kbd>R</kbd> Load <kbd>Q</kbd> Fit <kbd>T</kbd> Reset <kbd>P</kbd> Pause
       </div>
       <div class="hud-top">
         <div class="hud-pill" data-testid="cans-counter"><strong></strong><span hidden class="badge-tag fit"></span></div>
         <div class="hud-pill vise-near" data-testid="vise-prompt"><b>[E]</b> DOCK VISE</div>
       </div>
-      <div class="lock-hint">Click to engage　•　Mouse or arrows to look</div>
+      <div class="lock-hint">CLICK VIEWPORT TO LOCK AIM</div>
       <div class="reticle"><div class="reticle-dot"></div>
         ${['top','right','bottom','left'].map(d => `<i class="reticle-tick ${d}"></i>`).join('')}
       </div>
@@ -51,7 +51,7 @@ export class RangeHud {
           <div class="hud-label hint"></div>
         </div>
       </div>
-      <div class="hud-bottom-right" style="max-width:min(340px,51vw)">
+      <div class="hud-bottom-right">
         <div class="weapon-slots">${['Rifle','Six-Shooter','Spear'].map((name, i) =>
           `<div class="weapon-slot">[${i+1}] ${name}</div>`).join('')}</div>
         <div class="hud-card ammo-card" style="width:100%">
@@ -63,12 +63,17 @@ export class RangeHud {
         </div>
       </div>
       <div class="overlay-backdrop"><section role="dialog" aria-labelledby="menu-title"
-        style="max-height:94vh;overflow:auto" class="overlay-panel"></section></div>`;
+        class="overlay-panel"></section></div>`;
     parent.appendChild(this.root);
     this.node('.overlay-panel').addEventListener('click', event => {
       const button = (event.target as HTMLElement).closest('button');
       if (button?.dataset.action) action(button.dataset.action);
     });
+  }
+
+  resize(width: number, height: number) {
+    const ratio = Math.min(width / 1280, height / 720);
+    this.root.style.setProperty('--ui-scale', String(Math.max(0.9, Math.min(1.9, 1 + (ratio - 1) * 0.85))));
   }
 
   notify(events: SimEvent[]) {
@@ -140,10 +145,10 @@ export class RangeHud {
       <div class="swap-grid">${rows.join('')}</div>`;
   }
 
-  update(s: SimSnapshot, mode: Overlay, engaged: boolean, muted: boolean) {
+  update(s: SimSnapshot, mode: Overlay, locked: boolean, muted: boolean) {
     const { player: p, range, weapon: w } = s;
     this.menu(s, mode, muted);
-    this.node('.lock-hint').classList.toggle('hidden', engaged || !!mode);
+    this.node('.lock-hint').classList.toggle('hidden', locked || !!mode);
     const clear = range.knockedCount === range.cans.length;
     label(this.node('.hud-pill strong'), `CANS: ${range.knockedCount} / ${range.cans.length}`);
     this.node('.hud-pill').classList.toggle('cans-clear', clear);
@@ -153,7 +158,7 @@ export class RangeHud {
     this.node('.vise-near').style.display = s.nearVise && !mode ? '' : 'none';
     const reticle = this.node('.reticle');
     reticle.classList.toggle('hit', this.hitUntil > s.tick);
-    reticle.classList.toggle('ads', w.ads);
+    reticle.classList.toggle('ads', w.active === 'rifle' && w.ads);
     reticle.classList.toggle('spread-fan', w.plan.weapon !== 'spear' &&
       (w.plan.lanesDeg.length > 1 || (w.plan.weapon === 'rifle' && !!w.plan.guideDeg)));
     const tool = w.plans.rifle.alt;

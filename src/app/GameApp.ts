@@ -11,15 +11,18 @@ import { CAN_HEIGHT, EYE_HEIGHT, FIXED_HZ, GameSim, PARTS, PRESETS, TABLE,
   type Preset, type SimEvent, type SimInput } from '../sim';
 import { RangeHud, choices, slots, type Overlay } from '../ui/hud';
 
+const BASE_FOV = 82;
+const SPRINT_FOV_BONUS = 4;
+
 const sounds: Partial<Record<SimEvent['type'], RangeSoundId>> = {
   playerJump: 'jump', playerLand: 'land', reloadStart: 'reloadStart', reloadSeat: 'reloadSeat',
   dryClick: 'dryClick', weaponSwitch: 'weaponSwitch', canHit: 'canHit', cansReset: 'cansReset',
-  ratchetJam: 'ratchetJam', ratchetVent: 'ratchetVent', spearThrust: 'spearSwing',
+  ratchetJam: 'ratchetJam', ratchetVent: 'ratchetVent', spearSwing: 'spearSwing', spearGuard: 'spearGuard',
 };
 
 function sound(e: SimEvent) {
   switch (e.type) {
-    case 'shot': return e.audioCue ?? (e.weapon === 'revolver' ? 'revolverShot' : 'boltShot');
+    case 'shot': return e.audioCue ?? (e.weapon === 'revolver' ? 'gate_six' : 'boltShot');
     case 'anchorChange': return e.state === 'miss' ? 'dryClick' : e.state === 'ripping' ? 'reloadStart' : 'benchClamp';
     case 'ammoPickup': return 'reloadSeat';
     case 'altFire': return e.action === 'flameCone' ? 'flamePulse' : e.action === 'pull' ? 'altTowHook' : e.action === 'impale' ? 'altHarpoon' : 'spearSwing';
@@ -34,7 +37,7 @@ function bind(canvas: HTMLCanvasElement) {
   for (const key of ['KeyW','KeyA','KeyS','KeyD','KeyF','KeyR','KeyT','Space','Digit1','Digit2','Digit3',
     'ArrowUp','ArrowDown','ArrowLeft','ArrowRight']) input.bindAction(key, { keys: [key] });
   input.bindAction('sprint', { keys: ['ShiftLeft', 'ShiftRight'] });
-  input.bindAction('fire', { mouseButtons: [0] });
+  input.bindAction('fire', { keys: ['Enter'], mouseButtons: [0] });
   input.bindAction('aim', { mouseButtons: [2] });
   return input;
 }
@@ -63,7 +66,7 @@ export class GameApp {
   private readonly weapon = new ViewmodelRenderer();
   private readonly fx = new FxRenderer(this.world.scene);
   private readonly audio = new RangeAudio();
-  private readonly camera = new T.PerspectiveCamera(75, 1, 0.025, 80);
+  private readonly camera = new T.PerspectiveCamera(BASE_FOV, 1, 0.025, 80);
   private readonly fps = new FirstPersonCamera3D(this.camera);
   private readonly perf = new PerfOverlay();
   private readonly eye = new T.Vector3();
@@ -108,11 +111,12 @@ export class GameApp {
     canvas.addEventListener('contextmenu', e => e.preventDefault(), options);
     canvas.addEventListener('pointerdown', e => {
       this.count();
-      if (!this.engaged) {
-        // Suppress the compatibility mousedown so the focus gesture never reaches the trigger.
-        e.preventDefault();
-        this.engage();
-      }
+      if (this.overlay || this.locked) return;
+      // Engagement enables keyboard controls even if the host denies lock. Every
+      // unlocked click retries. Suppress compatibility mousedown for the trigger,
+      // but keep right-drag look available in a sandbox without pointer lock.
+      if (e.button !== 2) e.preventDefault();
+      this.engage();
     }, options);
     this.resize();
     this.jump('firing-line');
@@ -123,7 +127,8 @@ export class GameApp {
   }
 
   readonly debug = {
-    getSnapshot: () => ({ ...this.sim.getSnapshot(), engaged: this.engaged,
+    getSnapshot: () => ({ ...this.sim.getSnapshot(), engaged: this.engaged, locked: this.locked,
+      lastSound: this.audio.lastPlayed, lastShot: this.audio.lastShot,
       flameParticles: this.fx.flameParticles, overlay: this.overlay, muted: this.audio.isMuted, fov: this.camera.fov }),
     jumpToState: (preset: Preset) => this.jump(preset),
     setLook: (yaw: number, pitch: number) => { this.look = { yaw, pitch }; },
@@ -158,6 +163,7 @@ export class GameApp {
   private resize = () => {
     this.resizePending = true;
     const w = Math.max(1, this.canvas.clientWidth), h = Math.max(1, this.canvas.clientHeight);
+    this.hud.resize(w, h);
     this.renderer.setPixelRatio(window.devicePixelRatio);
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
@@ -197,7 +203,7 @@ export class GameApp {
     this.loop.setPaused(true);
     this.releasePointer();
     this.clearControls();
-    this.hud.update(this.sim.getSnapshot(), this.overlay, this.engaged, this.audio.isMuted);
+    this.hud.update(this.sim.getSnapshot(), this.overlay, this.locked, this.audio.isMuted);
   };
 
   private close() {
@@ -211,9 +217,12 @@ export class GameApp {
   }
 
   private action = (id: string) => {
+    if (id === 'shake' || id.startsWith('kit:')) this.audio.play('dryClick');
     if (id === 'close' || id === 'resume') this.close();
     else if (id === 'reset') this.sim.resetRange();
-    else if (id === 'mute') this.audio.toggleMute();
+    else if (id === 'mute') {
+      if (!this.audio.toggleMute()) this.audio.play('dryClick');
+    }
     else if (id === 'shake') this.sim.reducedShake = !this.sim.reducedShake;
     else if (id.startsWith('kit:')) {
       const selected = slots.find(w => w === id.slice(4));
@@ -229,7 +238,7 @@ export class GameApp {
         this.sim.equipFieldPart(part.weapon, part.socket, id);
       }
     }
-    this.hud.update(this.sim.getSnapshot(), this.overlay, this.engaged, this.audio.isMuted);
+    this.hud.update(this.sim.getSnapshot(), this.overlay, this.locked, this.audio.isMuted);
   };
 
   private key = (event: KeyboardEvent) => {
@@ -266,6 +275,7 @@ export class GameApp {
         this.sim.setPaused(false);
       }
       this.overlay = code === 'KeyE' ? 'vise' : 'field';
+      this.audio.play(this.overlay === 'vise' ? 'benchClamp' : 'dryClick');
       this.releasePointer();
       this.clearControls();
     }
@@ -325,7 +335,7 @@ export class GameApp {
     if (this.renderer.getPixelRatio() !== window.devicePixelRatio) this.resize();
     const s = this.sim.getSnapshot();
     const { player: p, weapon: w } = s;
-    this.hud.update(s, this.overlay, this.engaged, this.audio.isMuted);
+    this.hud.update(s, this.overlay, this.locked, this.audio.isMuted);
     // Keep input and the HUD live, but let the compositor retain a stationary view.
     // Allow damped poses and the last impact particles to finish before going idle.
     if (this.lastZoom !== w.zoom || this.lastGuard !== w.guarding || w.charging || w.lockTicks ||
@@ -345,7 +355,8 @@ export class GameApp {
     this.fps.yaw = p.yaw + w.recoil.yaw;
     this.fps.pitch = p.pitch + w.recoil.pitch;
     this.fps.update(dt, this.eye);
-    this.camera.fov = T.MathUtils.damp(this.camera.fov, 75 / w.zoom, 16, dt);
+    const widen = p.sprinting && !s.reducedShake && !w.ads ? SPRINT_FOV_BONUS : 0;
+    this.camera.fov = T.MathUtils.damp(this.camera.fov, (BASE_FOV + widen) / w.zoom, 16, dt);
     this.camera.updateProjectionMatrix();
     this.world.update(s.range, alpha, s.tick);
     this.weapon.update(s, this.camera.aspect, dt);
