@@ -1,0 +1,536 @@
+@import '@fontsource/inter/400.css';
+@import '@fontsource/inter/600.css';
+@import '@fontsource/jetbrains-mono/500.css';
+@import '@fontsource/jetbrains-mono/700.css';
+@import '@fontsource/space-grotesk/700.css';
+
+:root {
+  --oil: #162125;
+  --steel: #506064;
+  --dust: #b5a58b;
+  --oxide: #794d39;
+  --worn: #d7ceb4;
+  --pipe: #d5a340;
+  --flame: #e06a2b;
+  --rail: #c9413b;
+  --fit: #f2bd55;
+  --carry: #8dd4dc;
+  --ivory: #f1efe4;
+  --danger: #ff496e;
+  --rust: #ff9554;
+  --panel-bg: rgba(16, 24, 28, 0.84);
+  --panel-border: rgba(215, 206, 180, 0.28);
+  --font-display: 'Space Grotesk', system-ui, sans-serif;
+  --font-sans: 'Inter', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--oil);
+  color: var(--ivory);
+  font-family: var(--font-sans);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#app {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+canvas#game-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+}
+
+/* HUD Layer — never blocks pointer except interactive overlays */
+.hud-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  font-family: var(--font-mono);
+}
+
+/* Center Fixed Reticle (0.50, 0.50) */
+.reticle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 36px;
+  height: 36px;
+  transition: transform 60ms linear;
+}
+
+.reticle-dot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  margin: -2px 0 0 -2px;
+  background: var(--ivory);
+  box-shadow: 0 0 0 1px rgba(10, 14, 16, 0.9);
+}
+
+.reticle-tick {
+  position: absolute;
+  background: var(--ivory);
+  box-shadow: 0 0 0 1px rgba(10, 14, 16, 0.85);
+}
+
+.reticle-tick.top {
+  left: 50%;
+  top: 2px;
+  width: 2px;
+  height: 7px;
+  margin-left: -1px;
+}
+
+.reticle-tick.bottom {
+  left: 50%;
+  bottom: 2px;
+  width: 2px;
+  height: 7px;
+  margin-left: -1px;
+}
+
+.reticle-tick.left {
+  top: 50%;
+  left: 2px;
+  width: 7px;
+  height: 2px;
+  margin-top: -1px;
+}
+
+.reticle-tick.right {
+  top: 50%;
+  right: 2px;
+  width: 7px;
+  height: 2px;
+  margin-top: -1px;
+}
+
+.reticle.hit .reticle-dot,
+.reticle.hit .reticle-tick {
+  background: var(--fit);
+}
+
+.reticle.ads {
+  transform: translate(-50%, -50%) scale(0.75);
+}
+
+.reticle.spread-fan {
+  width: 78px;
+}
+
+/* Top Bar — Range Score & Vise Proximity / Compass */
+.hud-top {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.hud-pill {
+  background: var(--panel-bg);
+  border: 2px solid var(--panel-border);
+  padding: 6px 12px;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.hud-pill strong {
+  font-family: var(--font-display);
+  font-size: 15px;
+  color: var(--ivory);
+}
+
+.hud-pill.cans-clear {
+  border-color: var(--fit);
+  color: var(--fit);
+}
+
+.hud-pill.vise-near {
+  border-color: var(--carry);
+  color: var(--carry);
+}
+
+.hud-pill .badge-tag {
+  padding: 1px 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #10181c;
+  background: var(--carry);
+}
+
+.hud-pill .badge-tag.fit {
+  background: var(--fit);
+}
+
+/* Bottom Left — Movement & Status Readout */
+.hud-bottom-left {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.hud-card {
+  background: var(--panel-bg);
+  border: 2px solid var(--panel-border);
+  padding: 8px 12px;
+  min-width: 210px;
+}
+
+.hud-label {
+  font-size: 11px;
+  color: var(--worn);
+  opacity: 0.85;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.hud-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 2px;
+}
+
+.hud-value {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--ivory);
+}
+
+.hud-sub {
+  font-size: 12px;
+  color: var(--dust);
+}
+
+/* Bottom Right — Weapon & Ammo Readout */
+.hud-bottom-right {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.weapon-slots {
+  display: flex;
+  gap: 6px;
+}
+
+.weapon-slot {
+  background: var(--panel-bg);
+  border: 2px solid var(--panel-border);
+  padding: 4px 9px;
+  font-size: 12px;
+  color: var(--dust);
+  text-transform: uppercase;
+}
+
+.weapon-slot.active {
+  border-color: var(--pipe);
+  color: var(--ivory);
+  background: rgba(213, 163, 64, 0.22);
+}
+
+.ammo-card {
+  min-width: 235px;
+  text-align: right;
+}
+
+.ammo-count {
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.05;
+}
+
+.ammo-count .reserve {
+  font-size: 16px;
+  color: var(--dust);
+  margin-left: 4px;
+}
+
+.part-tags {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.part-chip {
+  font-size: 10px;
+  padding: 2px 5px;
+  border: 1px solid var(--panel-border);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--worn);
+  text-transform: uppercase;
+}
+
+.part-chip.core {
+  border-color: rgba(141, 212, 220, 0.6);
+  color: var(--carry);
+}
+
+.part-chip.fit {
+  border-color: rgba(242, 189, 85, 0.6);
+  color: var(--fit);
+}
+
+.status-bar-track {
+  width: 100%;
+  height: 5px;
+  background: rgba(255, 255, 255, 0.12);
+  margin-top: 6px;
+  overflow: hidden;
+}
+
+.status-bar-fill {
+  height: 100%;
+  width: 0%;
+  background: var(--fit);
+  transition: width 35ms linear;
+}
+
+.status-bar-fill.danger {
+  background: var(--danger);
+}
+
+.status-bar-fill.heat {
+  background: var(--flame);
+}
+
+/* Center Action Banner (reloading, jammed, swap notice) */
+.hud-feedback {
+  position: absolute;
+  left: 50%;
+  top: calc(50% + 34px);
+  transform: translateX(-50%);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 3px 8px;
+  background: rgba(16, 24, 28, 0.85);
+  border: 1px solid var(--panel-border);
+  color: var(--ivory);
+  opacity: 0;
+  transition: opacity 80ms ease;
+}
+
+.hud-feedback.visible {
+  opacity: 1;
+}
+
+.hud-feedback.warn {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+/* Top-Left Compact Controls Strip */
+.hud-controls {
+  position: absolute;
+  top: 12px;
+  left: 16px;
+  background: var(--panel-bg);
+  border: 2px solid var(--panel-border);
+  padding: 8px 10px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--worn);
+  max-width: 260px;
+}
+
+.hud-controls kbd {
+  display: inline-block;
+  padding: 0 4px;
+  border: 1px solid rgba(241, 239, 228, 0.35);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ivory);
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+/* Interactive Overlays (Field Swap / Vise Bench / Pause) */
+.overlay-backdrop {
+  position: absolute;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: rgba(10, 16, 19, 0.62);
+  pointer-events: auto;
+  z-index: 20;
+}
+
+.overlay-backdrop.open {
+  display: flex;
+}
+
+.overlay-panel {
+  background: #141e22;
+  border: 2px solid var(--worn);
+  padding: 20px 24px;
+  width: min(560px, calc(100vw - 32px));
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55);
+}
+
+.overlay-panel.vise {
+  border-color: var(--carry);
+}
+
+.overlay-panel.field {
+  border-color: var(--fit);
+}
+
+.overlay-title {
+  margin: 0 0 6px;
+  font-family: var(--font-display);
+  font-size: 20px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.overlay-subtitle {
+  margin: 0 0 16px;
+  font-size: 13px;
+  color: var(--dust);
+  font-family: var(--font-sans);
+}
+
+.swap-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.swap-group {
+  border: 1px solid var(--panel-border);
+  padding: 10px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.swap-group-title {
+  font-size: 11px;
+  text-transform: uppercase;
+  color: var(--worn);
+  margin-bottom: 8px;
+  display: flex;
+  justify-content: space-between;
+}
+
+.swap-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.btn {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 8px 12px;
+  border: 2px solid var(--panel-border);
+  background: #1e2c32;
+  color: var(--ivory);
+  cursor: pointer;
+  text-align: left;
+}
+
+.btn:hover:not(:disabled) {
+  border-color: var(--ivory);
+  background: #273940;
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn.active {
+  border-color: var(--fit);
+  background: rgba(242, 189, 85, 0.18);
+  color: var(--fit);
+}
+
+.btn.active.core {
+  border-color: var(--carry);
+  background: rgba(141, 212, 220, 0.18);
+  color: var(--carry);
+}
+
+.btn.primary {
+  background: var(--pipe);
+  border-color: var(--pipe);
+  color: #10181c;
+  font-weight: 700;
+  text-align: center;
+}
+
+.overlay-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* Click-to-play / Pause prompt banner (non-blocking bottom pill when unlocked, modal when paused) */
+.lock-hint {
+  position: absolute;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(16, 24, 28, 0.88);
+  border: 1px solid var(--pipe);
+  color: var(--pipe);
+  padding: 4px 10px;
+  font-size: 11px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.lock-hint.hidden {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .hud-controls {
+    display: none;
+  }
+}

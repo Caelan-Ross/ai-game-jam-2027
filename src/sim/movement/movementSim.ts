@@ -1,0 +1,236 @@
+import { BUFFER_TICKS, DEG, FIXED_DT, type SimEvent, type SimInput, type Vec3 } from '../types';
+
+export const PLAYER_RADIUS = 0.38;
+export const EYE_HEIGHT = 1.65;
+export const STANDING_HEIGHT = 1.8;
+export const GRAVITY = 2 * 1.25 / 0.36 ** 2;
+export const JUMP_SPEED = GRAVITY * 0.36;
+export const VISE_DISTANCE = 2.4;
+export const RANGE = { left: -10, right: 10, back: 6, front: -14, floor: 0 } as const;
+export interface Box { id: string; min: Vec3; max: Vec3 }
+export interface Ramp extends Box { degrees: number }
+
+function box(id: string, left: number, right: number, front: number, back: number, height: number): Box {
+  return { id, min: { x: left, y: 0, z: front }, max: { x: right, y: height, z: back } };
+}
+
+function ramp(id: string, x: number, degrees: number): Ramp {
+  // Both wedges rise toward -Z. max.z is the toe, min.z the crest.
+  return { ...box(id, x - 1, x + 1, -2 - 1 / Math.tan(degrees * DEG), -2, 1), degrees };
+}
+
+export const TABLE = box('table', -2.3, 2.3, -8.45, -7.55, 0.95);
+export const VISE = box('vise', -4.1, -2.7, -2.2, -1.4, 0.95);
+export const WALK_RAMP = ramp('ramp', 5.5, 25);
+export const STEEP_RAMP = ramp('steep', 8, 55);
+export const RAMPS = [WALK_RAMP, STEEP_RAMP];
+export const PLATFORM = box('platform', WALK_RAMP.min.x, WALK_RAMP.max.x, -6.5, WALK_RAMP.min.z, 1);
+export const WALLS = [
+  box('left', RANGE.left - 0.2, RANGE.left, RANGE.front, RANGE.back, 4),
+  box('right', RANGE.right, RANGE.right + 0.2, RANGE.front, RANGE.back, 4),
+  box('front', RANGE.left, RANGE.right, RANGE.front - 0.2, RANGE.front, 4),
+  box('back', RANGE.left, RANGE.right, RANGE.back, RANGE.back + 0.2, 4),
+];
+export const SOLIDS = [TABLE, VISE, PLATFORM, ...WALLS];
+export const clamp = (v: number, low: number, high: number) => Math.max(low, Math.min(high, v));
+
+export function nearVise(p: Vec3) {
+  return Math.hypot(p.x - (VISE.min.x + VISE.max.x) / 2, p.z - (VISE.min.z + VISE.max.z) / 2) <= VISE_DISTANCE;
+}
+
+export function rampHeight(r: Ramp, z: number) {
+  return clamp((r.max.z - z) / (r.max.z - r.min.z), 0, 1) * r.max.y;
+}
+
+function overlap(p: Vec3, b: Box) {
+  return Math.hypot(p.x - clamp(p.x, b.min.x, b.max.x), p.z - clamp(p.z, b.min.z, b.max.z)) < PLAYER_RADIUS - 1e-9;
+}
+
+// Project onto the rounded rectangle of forbidden capsule centers. Substeps
+// shorter than the radius keep the center outside the unexpanded rectangle.
+function pushOut(p: Vec3, b: Box) {
+  const dx = p.x - clamp(p.x, b.min.x, b.max.x);
+  const dz = p.z - clamp(p.z, b.min.z, b.max.z);
+  const distance = Math.hypot(dx, dz);
+  if (distance >= PLAYER_RADIUS) return;
+  if (distance === 0) {
+    // A descending capsule can straddle the crest as a steep wedge widens.
+    p.z = p.z - b.min.z < b.max.z - p.z ? b.min.z - PLAYER_RADIUS : b.max.z + PLAYER_RADIUS;
+    return;
+  }
+  p.x += dx * (PLAYER_RADIUS / distance - 1);
+  p.z += dz * (PLAYER_RADIUS / distance - 1);
+}
+
+// Only the part of a rejected wedge above the feet blocks horizontal motion.
+// On descent this slice widens, sliding the capsule downhill without lifting it.
+function rejectSteep(p: Vec3, r: Ramp) {
+  if (p.y >= r.max.y || !overlap(p, r)) return;
+  const z = r.max.z - (r.max.z - r.min.z) * Math.max(0, p.y) / r.max.y;
+  pushOut(p, { ...r, max: { ...r.max, z } });
+}
+
+export interface MoveContext {
+  ads?: boolean;
+  fullAdsSpeed?: boolean;
+  blockSprint?: boolean;
+}
+
+export class MovementSim {
+  position: Vec3;
+  previousPosition: Vec3;
+  velocity: Vec3 = { x: 0, y: 0, z: 0 };
+  grounded: boolean;
+  yaw = 0;
+  pitch = 0;
+  sprinting = false;
+  private coyote = 0;
+  private jumpBuffer = 0;
+  private shortJump = false;
+  private held = false;
+  private suppressHeld = false;
+  private impulse = { x: 0, z: 0, ticks: 0 };
+
+  constructor(position: Vec3 = { x: 0, y: 0, z: 0 }) {
+    this.position = { ...position };
+    this.previousPosition = { ...position };
+    this.grounded = position.y === this.support();
+  }
+
+  getSnapshot() {
+    return {
+      position: { ...this.position }, previousPosition: { ...this.previousPosition },
+      velocity: { ...this.velocity }, grounded: this.grounded, sprinting: this.sprinting,
+      yaw: this.yaw, pitch: this.pitch, coyoteTicks: this.coyote, jumpBufferTicks: this.jumpBuffer,
+      eye: { ...this.position, y: this.position.y + EYE_HEIGHT },
+    };
+  }
+
+  clearInput() {
+    this.suppressHeld ||= this.held;
+    this.held = false;
+    this.jumpBuffer = 0;
+    this.sprinting = false;
+  }
+
+  setImpulse(x: number, z: number, ticks: number) {
+    if (ticks > 0) this.impulse = { x: x / ticks, z: z / ticks, ticks };
+  }
+
+  private support() {
+    const p = this.position;
+    let height: number = RANGE.floor;
+    for (const b of SOLIDS) {
+      if (b === PLATFORM && p.z > WALK_RAMP.min.z) continue;
+      if (p.y >= b.max.y && overlap(p, b)) height = Math.max(height, b.max.y);
+    }
+    for (const r of RAMPS) {
+      if (r.degrees <= 45 && overlap(p, r)) height = Math.max(height, rampHeight(r, p.z));
+    }
+    return height;
+  }
+
+  displace(x: number, z: number) {
+    const count = Math.ceil(Math.hypot(x, z) / 0.15);
+    const p = this.position;
+    for (let i = 0; i < count; i++) {
+      const oldZ = p.z;
+      p.x += x / count;
+      p.z += z / count;
+      for (const b of SOLIDS) {
+        if (p.y >= b.max.y) continue;
+        // The platform's approach face is internal to the joined wedge.
+        if (b === PLATFORM && oldZ >= WALK_RAMP.min.z && overlap(p, WALK_RAMP)
+          && p.y >= rampHeight(WALK_RAMP, oldZ) - 1e-8) continue;
+        pushOut(p, b);
+      }
+      for (const r of RAMPS) {
+        if (p.y >= r.max.y || !overlap(p, r)) continue;
+        if (r.degrees > 45) {
+          rejectSteep(p, r);
+        } else if (p.y < rampHeight(r, oldZ) - 1e-8) {
+          pushOut(p, r); // side entry below the walkable surface
+        }
+      }
+      if (this.grounded) {
+        const height = this.support();
+        if (p.y - height > 0.15) {
+          this.grounded = false;
+          this.coyote = 6;
+        } else {
+          p.y = height;
+        }
+      }
+    }
+  }
+
+  private jump(tick: number, events: SimEvent[]) {
+    this.velocity.y = JUMP_SPEED * (this.shortJump ? 0.45 : 1);
+    this.coyote = this.jumpBuffer = 0;
+    this.grounded = false;
+    events.push({ type: 'playerJump', source: 'player', tick });
+  }
+
+  look(input: SimInput) {
+    this.yaw += input.lookYaw ?? 0;
+    this.pitch = clamp(this.pitch + (input.lookPitch ?? 0), -Math.PI * 0.49, Math.PI * 0.49);
+  }
+
+  step(input: SimInput, tick: number, events: SimEvent[], context: MoveContext = {}) {
+    this.previousPosition = { ...this.position };
+    this.look(input);
+    if (!input.jumpHeld || input.jumpPressed) this.suppressHeld = false;
+    const held = !!input.jumpHeld && !input.jumpReleased && !this.suppressHeld;
+    if (input.jumpPressed || (held && !this.held)) {
+      this.jumpBuffer = BUFFER_TICKS + 1;
+      this.shortJump = !held;
+    }
+    if ((this.held || input.jumpReleased) && !held && !this.shortJump) {
+      if (this.velocity.y > 0) this.velocity.y *= 0.45;
+      this.shortJump = true;
+    }
+    this.held = held;
+    const x = input.moveX ?? 0;
+    const z = input.moveZ ?? 0;
+    const ads = context.ads ?? input.ads;
+    this.sprinting = !!input.sprint && !ads && !context.blockSprint && !!(x || z);
+    const speed = this.sprinting ? 7.8 : ads && !context.fullAdsSpeed ? 3.6 : 5.2;
+    const scale = speed / Math.max(1, Math.hypot(x, z));
+    const sin = Math.sin(this.yaw);
+    const cos = Math.cos(this.yaw);
+    const v = this.velocity;
+    const dx = (x * cos - z * sin) * scale - v.x;
+    const dz = (-z * cos - x * sin) * scale - v.z;
+    const acceleration = speed / 5 * (this.grounded ? 1 : 0.35);
+    const fraction = Math.min(1, acceleration / Math.hypot(dx, dz));
+    v.x += dx * fraction;
+    v.z += dz * fraction;
+    if (this.jumpBuffer && (this.grounded || this.coyote > 0)) this.jump(tick, events);
+    if (this.coyote) this.coyote--;
+    this.displace(v.x * FIXED_DT, v.z * FIXED_DT);
+    if (!this.grounded) {
+      const ground = this.support();
+      const g = GRAVITY * (v.y < 0 ? 1.35 : 1);
+      this.position.y += (v.y - g * FIXED_DT / 2) * FIXED_DT;
+      v.y -= g * FIXED_DT;
+      if (v.y < 0) {
+        for (const r of RAMPS) if (r.degrees > 45) rejectSteep(this.position, r);
+      }
+      if (this.position.y <= ground && v.y <= 0) {
+        this.position.y = ground;
+        v.y = this.coyote = 0;
+        this.grounded = true;
+        events.push({ type: 'playerLand', source: 'player', tick });
+        if (this.jumpBuffer) this.jump(tick, events);
+      }
+    }
+    if (this.jumpBuffer) this.jumpBuffer--;
+    // Resolve fire from the moved eye before this tick's backward kick.
+    const eye = { ...this.position, y: this.position.y + EYE_HEIGHT };
+    if (this.impulse.ticks > 0) {
+      this.impulse.ticks--;
+      this.displace(this.impulse.x, this.impulse.z);
+    }
+    return eye;
+  }
+}
