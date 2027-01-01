@@ -1,0 +1,629 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Look &amp; sound · Scrap basin field studies</title>
+<style>
+:root {
+  color-scheme:dark;
+  --ink:#f1efe4;--dim:#bac6c9;--line:#3b4b50;--panel:#11191c;--steel:#172225;
+  --gold:#f2bd55;--ice:#8dd4dc;--mono:ui-monospace,"Liberation Mono",monospace;
+  --pipe:#d5a340;--flame:#e06a2b;--rail:#c9413b;--oil:#162125;
+}
+*{box-sizing:border-box}
+body{margin:0;background:#090f11;color:var(--ink);font:16px/1.45 Arial,sans-serif}
+main{max-width:1144px;margin:auto;padding:clamp(6px,1.6vw,18px)}
+section{margin-bottom:18px;padding:clamp(10px,1.7vw,20px);background:var(--panel);border-radius:6px}
+header,.row,.controls,.stats,.note{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+header{border-bottom:1px solid var(--line);padding-bottom:14px}
+header b{font:bold 22px var(--mono);color:var(--gold);border-left:6px solid;padding-left:9px}
+h1,h2,h3,figure,p,ol{margin:0}
+h1,h2{font-size:clamp(21px,3vw,29px);line-height:1.12;letter-spacing:-.035em;flex:1 1 230px}
+h3{font-size:18px;line-height:1.2}
+small,.stamp,.stats b,.order,output{font:bold 12px/1.4 var(--mono);letter-spacing:.045em;text-transform:uppercase}
+p,small{color:var(--dim)}
+.stamp,.order{color:var(--ice)}
+.row{justify-content:space-between;margin:16px 0 12px}
+.controls{flex:1;gap:6px}
+button{cursor:pointer;appearance:none;flex:1 1 170px;min-height:46px;border:1px solid #607378;border-radius:2px;
+  padding:9px 7px;font:bold 14px/1.25 Arial,sans-serif;color:var(--ink);background:#1b292d}
+button:hover{border-color:var(--gold)}
+button:focus-visible,input:focus-visible{outline:3px solid white;outline-offset:2px}
+button[aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:var(--panel)}
+svg{display:block;width:100%;height:auto}
+.library{width:0;height:0;position:absolute}
+.sheet{background-color:var(--steel);border:1px solid var(--line);
+  background-image:linear-gradient(#92b7bf0d 1px,transparent 1px),linear-gradient(90deg,#92b7bf0d 1px,transparent 1px);
+  background-size:24px 24px}
+.scene{background:#10191c}
+.note{font-size:14px;background:#19272b;border-left:3px solid var(--ice);padding:10px 12px;gap:5px 14px}
+.note b{color:var(--ice)}
+.note p{flex:1 1 270px}
+.chips,.strip,.peeks,.lineup,.budget,.mix,.beats{display:grid;gap:8px;margin-top:12px}
+.chips{grid-template-columns:repeat(6,minmax(0,1fr))}
+.chip{background:var(--steel);padding:7px;min-width:0}
+.chip i{display:block;height:21px;margin-bottom:5px;background:var(--paint);border:1px solid #ffffff24}
+.chip b,.chip code{display:block;font-size:14px}
+.chip code{font:12px var(--mono);color:var(--dim)}
+[data-mode="gray"] .scene,[data-mode="gray"] .chip i{filter:grayscale(1)}
+[data-mode="signals"] .scenery,[data-mode="signals"] .neutral{display:none}
+[data-mode="signals"] .scene{--body:#263438;--side:#263438;--edge:#263438;--deep:#263438;--tape:#263438}
+.budget{grid-template-columns:1fr 2fr;align-items:center}
+.stats{align-items:stretch;gap:1px;background:var(--line);border:1px solid var(--line)}
+.stats div{flex:1 1 145px;background:var(--steel);padding:11px}
+.stats b{color:var(--gold)}
+.stats strong{display:block;font-size:19px}
+.stats p,figcaption p,footer,.mix p,.beats p{font-size:14px}
+footer{color:var(--dim);margin-top:14px;padding-top:10px;border-top:1px solid var(--line)}
+.strip{grid-template-columns:repeat(4,1fr)}
+.strip figure,.lineup figure,.peeks figure{background:var(--steel)}
+figcaption{padding:10px}
+figcaption strong{display:block}
+.strip small{color:var(--gold)}
+.lineup{grid-template-columns:repeat(6,1fr)}
+.lineup figure{min-width:0}
+.peeks{grid-template-columns:repeat(3,minmax(0,1fr))}
+.peeks figcaption{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 10px}
+.peeks strong{color:var(--ice)}
+.peeks p{font-size:14px}
+.lineup svg,.peeks svg{background:#d8d4bf}
+[data-cut="black"] .lineup use,[data-cut="black"] .peeks .head{filter:brightness(0)}
+.lineup strong{font-size:15px}
+#silhouette{flex:0 1 370px}
+#silhouette button{flex:1 1 120px}
+.mix{grid-template-columns:4fr 5fr;gap:16px;align-items:start}
+ol{list-style:none;padding:0}
+li{margin-bottom:7px;background:var(--steel);padding:10px 12px;border-left:3px solid var(--level)}
+li div{display:flex;justify-content:space-between;align-items:center;gap:6px}
+li small{color:var(--level);white-space:nowrap}
+li i{display:block;height:6px;width:var(--width);background:repeating-linear-gradient(90deg,var(--level) 0 8px,transparent 8px 11px);margin:8px 0}
+.track{padding:12px;min-width:0}
+.beats{grid-template-columns:repeat(3,1fr);margin:12px 0}
+.beats button{min-width:0}
+.beats span{display:block;font:12px/1.5 var(--mono)}
+.time{display:flex;justify-content:space-between;font:12px var(--mono);color:var(--dim)}
+input{width:100%;margin:1px 0;accent-color:var(--gold);cursor:ew-resize;min-height:32px}
+output{color:var(--gold);display:block;margin:7px 0}
+#description{margin:4px 0 12px}
+#window{background:#0c1417}
+@media(max-width:880px){
+  .chips,.lineup{grid-template-columns:repeat(3,1fr)}
+  .strip{grid-template-columns:repeat(2,1fr)}
+  .mix{grid-template-columns:1fr}
+  .budget{grid-template-columns:1fr 1.6fr}
+  .stats div{flex-basis:115px}
+}
+@media(max-width:620px){
+  .budget{grid-template-columns:1fr}
+  .budget svg{max-width:340px;margin:auto}
+  #viewMode{flex-direction:column;align-items:stretch}
+  #viewMode button{flex:auto}
+  .row{gap:9px}
+  .chips,.lineup{grid-template-columns:repeat(2,1fr)}
+  figcaption{padding:8px}
+  .track{padding:8px}
+  .beats{gap:4px}
+  .beats button{padding:7px 3px;font-size:13px}
+  .beats span{font-size:11px}
+}
+</style>
+</head>
+<body>
+<!-- Reuse the same outlines at yard distance and on the inspection bench. -->
+<svg class="library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<defs>
+  <g id="bolt">
+    <path fill="var(--side,#344347)" d="M-5 0l3-5h5l3 5-3 5h-5z"/>
+    <path fill="var(--edge,#c4bba1)" d="M-5 0l3-5h5l2 3h-6l-2 4z"/>
+  </g>
+  <g id="ring">
+    <path fill="#162125" d="M-6 12H6V31H-6Z"/>
+    <path fill="var(--gold)" d="M-3 14H3V29H-3Z"/>
+    <circle r="16" stroke="#162125" stroke-width="11" fill="none"/>
+    <circle r="16" stroke="var(--gold)" stroke-width="6" fill="none"/>
+  </g>
+  <g id="jaws">
+    <path fill="#162125" d="M-29-18H-5V0H5V-18H29V10H21L14 22H-16L-22 11H-29Z"/>
+    <path fill="var(--ice)" d="M-25-14H-9V-5H-15V4H15V-5H9V-14H25V8H18L12 18H-13L-18 8H-25Z"/>
+    <path fill="#38575e" d="M-25 5H-15V8H18L12 18H-13L-18 8H-25Z"/>
+    <path fill="var(--ice)" d="M-11 12H10V16H-11Z"/>
+    <path stroke="#162125" stroke-width="4" d="M-21-9h5m32 0h5"/>
+  </g>
+  <g id="boots" fill="var(--deep,#162125)">
+    <path d="M49 105H104L114 145L112 170L126 181V192H89L84 153L76 126L65 153L58 192H22V181L36 169L33 146Z"/>
+    <path fill="var(--side,#344347)" d="M48 118L72 126L59 150L35 145ZM84 126L103 117L112 146L92 152ZM38 157L57 161L51 176H34ZM92 159L110 153L115 174L98 176Z"/>
+    <path fill="var(--body,#637172)" d="M37 140L61 144L58 155L34 150ZM91 144L112 137L115 150L95 154Z"/>
+    <path fill="var(--edge,#c4bba1)" d="M26 179H53L49 183H24ZM98 178H117L124 182H103Z"/>
+  </g>
+  <g id="pipeHead">
+    <!-- A bent snorkel balances the weight of the projecting left ocular. -->
+    <path fill="var(--deep,#162125)" d="M84 36L100 31L98 19L94 20L92 12L112 7L115 15L111 16L116 35L109 43L88 49Z"/>
+    <path fill="var(--body,#637172)" d="M93 36L104 33L101 18L108 16L112 34L107 40L94 43Z"/>
+    <path fill="var(--edge,#c4bba1)" d="M94 13L111 9L112 12L95 16ZM101 18L104 17L107 31L104 33Z"/>
+    <path fill="var(--deep,#162125)" d="M48 6L80 1L82 8L79 9L85 21L94 23L98 43L89 59L68 68L53 61L46 35L53 27L51 13L48 14Z"/>
+    <path fill="var(--body,#637172)" d="M54 12L76 8L81 24L57 29ZM53 39L87 34L90 51L70 63L57 56Z"/>
+    <path fill="var(--side,#344347)" d="M69 10L76 8L81 24L74 25ZM76 39L94 32L93 44L85 55L72 62Z"/>
+    <path fill="var(--edge,#c4bba1)" d="M49 7L79 2L79 5L50 10ZM54 13L57 12L59 25L56 26Z"/>
+    <path fill="var(--tape,#a99271)" d="M60 16L73 13L75 21L63 24Z"/>
+    <path fill="var(--pipe)" d="M43 29L64 23L67 25L70 22L94 19L96 27L45 37Z"/>
+    <path fill="var(--deep,#162125)" d="M39 29L53 27L65 35L66 49L56 58L42 59L33 50L32 37ZM66 35L72 29L82 29L88 35V43L81 48H72L66 43ZM59 52L74 49L75 52L61 56Z"/>
+    <path fill="var(--pipe)" d="M40 32L52 30L60 36L61 48L54 55L43 56L36 49L35 38ZM70 36L74 32H81L85 36V42L80 45H74L70 42Z"/>
+    <path fill="var(--deep,#162125)" d="M42 36L51 34L56 38L57 46L52 51L44 52L39 47V40ZM73 37L76 34H80L82 37V41L79 43H76L73 41Z"/>
+    <path fill="var(--edge,#c4bba1)" d="M42 41L45 37L52 36L47 42L42 45ZM75 37L80 36L76 40Z"/>
+    <path stroke="var(--deep,#162125)" stroke-width="1.8" d="M63 18L65 18M70 19L72 19M64 59L76 55"/>
+  </g>
+  <g id="flameHead">
+    <!-- The crown tapers without a brim. Both air lines loop clear of the jaw. -->
+    <path fill="var(--deep,#162125)" d="M52 37L56 22L65 12L76 8H86L96 13L104 24L108 42L102 57L86 64L67 60L54 49Z"/>
+    <path fill="var(--body,#637172)" d="M55 34L59 23L67 14L77 10H85L94 15L101 25L104 38L84 47Z"/>
+    <path fill="var(--side,#344347)" d="M85 10L94 15L101 25L105 40L97 51L88 46L87 26ZM56 37L79 43L89 57L67 56Z"/>
+    <path fill="var(--edge,#c4bba1)" d="M56 31L60 22L67 14L78 10H84L73 14L65 21L61 30Z"/>
+    <path fill="var(--deep,#162125)" d="M53 28L86 26L96 32L87 41L53 39Z"/>
+    <path fill="var(--flame)" d="M55 31L85 30L91 32L85 35L55 36Z"/>
+    <path fill="var(--edge,#c4bba1)" d="M56 32L78 31L72 33L56 34Z"/>
+    <path id="breathers" fill="none" stroke="var(--deep,#162125)" stroke-width="7"
+      d="M65 48C65 71 22 73 21 47M84 50C90 73 124 69 121 43"/>
+    <use href="#breathers" stroke-dasharray="2 2" opacity=".36" style="--deep:var(--tape,#b5a58b)"/>
+    <path fill="var(--deep,#162125)" d="M16 40H26V50H16ZM115 37H126V47H115ZM46 36L66 36L88 43L82 56L65 57L44 51Z"/>
+    <path fill="var(--body,#637172)" d="M37 38L65 38L80 45L65 52L42 49Z"/>
+    <path fill="var(--deep,#162125)" d="M35 35L46 32L52 36L57 48L53 53L40 57L32 53L28 41Z"/>
+    <path fill="var(--flame)" d="M32 41L38 37L45 36L49 39L53 48L50 51L40 54L35 51Z"/>
+    <path fill="var(--deep,#162125)" d="M35 42L44 39L49 48L40 51Z"/>
+    <path stroke="var(--side,#344347)" stroke-width="2" d="M37 44L45 41M39 48L47 45"/>
+    <path fill="var(--flame)" d="M79 44L86 40L94 43L97 51L91 57H84L78 51Z"/>
+    <path fill="var(--deep,#162125)" d="M83 46L88 44L93 47L92 52L86 54L82 50Z"/>
+  </g>
+  <g id="railHead">
+    <path fill="var(--deep,#162125)" d="M67 2L83 0V25H67Z"/>
+    <path fill="var(--rail)" d="M69 4L81 2V23H69Z"/>
+    <path fill="var(--deep,#162125)" d="M42 18H108L112 26V39H106V59H92L82 66H68L58 59H44V39H38V26Z"/>
+    <path fill="var(--body,#637172)" d="M44 20H106L109 27H41ZM41 28H109V34H41ZM47 41H58V56H47ZM92 41H103V56H92Z"/>
+    <path fill="var(--side,#344347)" d="M96 20H106L109 27H96ZM95 28H109V34H95ZM62 41H88L92 55L75 64L58 55Z"/>
+    <path fill="var(--edge,#c4bba1)" d="M44 20H96V23H43ZM47 41H51V55H47ZM62 41H88L75 46Z"/>
+    <path fill="var(--rail)" d="M69 18H81L78 26H72Z"/>
+    <path fill="var(--deep,#162125)" d="M50 31H100V39H50ZM62 46L65 47L64 55L61 54ZM69 49L72 50V59L68 57ZM78 50L81 49L82 57L78 59ZM85 47L88 46L89 54L86 55Z"/>
+    <path stroke="var(--body,#637172)" stroke-width="2" d="M54 35H96"/>
+    <path stroke="var(--edge,#c4bba1)" stroke-width="3" d="M44 31H47M103 31H106M54 26H57M93 26H96"/>
+  </g>
+  <g id="barricade">
+    <path fill="#162125" d="M0 65H150V81H0Z"/>
+    <path fill="#506064" d="M0 67H150V79H0Z"/>
+    <path fill="#b5a58b" d="M0 67H150V69H0Z"/>
+    <use href="#bolt" transform="translate(9 74) scale(.6)"/>
+    <use href="#bolt" transform="translate(141 74) scale(.6)"/>
+  </g>
+  <g id="coat">
+    <path fill="var(--deep,#162125)" d="M58 53L93 55L115 69L107 97L101 110L107 127H41L46 103L36 75Z"/>
+    <path fill="var(--side,#344347)" d="M63 60L103 68L99 99L75 110L48 102L43 74Z"/>
+    <path fill="var(--body,#637172)" d="M47 75L66 63L85 72L72 105L51 98Z"/>
+    <path fill="var(--tape,#a99271)" d="M48 109L99 105L101 112L48 118Z"/>
+    <path fill="var(--deep,#162125)" d="M48 108H61V123H48ZM85 105H98V120H85Z"/>
+  </g>
+  <g id="pipe">
+    <use href="#boots"/><use href="#coat"/>
+    <path fill="var(--deep,#162125)" d="M10 65V45L5 41H0V36H-3V22H3V18H11V24L25 36V63ZM18 65L48 59L54 91L42 104L39 125L26 129L16 113ZM100 63L123 73L135 103L125 128L111 124L113 106L99 90Z"/>
+    <path fill="var(--body,#637172)" d="M13 57V43L9 39V26L22 37V55ZM2 21H7V39H2Z"/>
+    <path fill="var(--edge,#c4bba1)" d="M9 31V26L22 37V51H19V39Z"/>
+    <path fill="var(--tape,#a99271)" d="M99 68L116 72L126 91L112 101L103 88ZM112 108L131 112L128 120L110 117Z"/>
+    <path fill="var(--pipe)" d="M12 61L23 50L48 54L55 76L39 91L13 83ZM48 70L72 65L69 87L53 95Z"/>
+    <path fill="var(--side,#344347)" d="M12 77L38 83L54 71L55 76L39 91L13 83ZM23 49L29 60L32 55L40 60L43 52Z"/>
+    <use href="#bolt" x="25" y="68"/><use href="#bolt" x="43" y="73"/>
+    <use href="#pipeHead"/>
+    <path stroke="var(--deep,#162125)" stroke-width="5" d="M85 80L122 146M16 96L40 102"/>
+  </g>
+  <g id="tank">
+    <path fill="var(--deep,#162125)" d="M24 19H31V11H22V5H47V11H39V19H44L51 29V99H17V30Z"/>
+    <path fill="var(--side,#344347)" d="M21 35L28 21H38L44 35V96H21Z"/>
+    <path fill="var(--body,#637172)" d="M21 35L28 21H33L27 36V95H21Z"/>
+    <path fill="var(--flame)" d="M22 5H47V10H22ZM17 43H51V50H17Z"/>
+  </g>
+  <g id="flame">
+    <use href="#boots"/><use href="#tank" transform="translate(-11 22) scale(.67 .8)"/><use href="#tank" transform="translate(98 22) scale(.86 .8)"/>
+    <use href="#coat"/>
+    <path stroke="var(--deep,#162125)" fill="none" stroke-width="7" d="M123 57C155 69 153 151 102 119M25 56C-5 72 4 128 38 125"/>
+    <path fill="var(--deep,#162125)" d="M30 61L51 69L45 100L35 118L22 105ZM91 69L115 59L129 84L119 111L98 124L85 104L103 90Z"/>
+    <path fill="var(--body,#637172)" d="M25 69L40 59L53 70L44 87L25 82ZM96 68L114 60L128 76L108 86Z"/>
+    <use href="#flameHead"/>
+    <path fill="var(--deep,#162125)" d="M18 92L100 99L104 119L68 119L63 134H47L50 116L18 115Z"/>
+    <path fill="var(--flame)" d="M9 84L31 93L28 115L5 122ZM38 95L57 98L54 116L36 114ZM98 94L120 100L111 114L92 110Z"/>
+    <path fill="var(--edge,#c4bba1)" d="M9 84L31 93L29 97L8 90ZM66 99H89V102H66Z"/>
+  </g>
+  <g id="rail">
+    <use href="#boots"/><use href="#coat"/>
+    <path fill="var(--rail)" d="M15 63L8 28L38 58ZM112 59L142 28L137 69Z"/>
+    <path fill="var(--deep,#162125)" d="M6 55L49 43L104 43L145 55L139 84L131 90L138 121L118 130L105 104L46 102L37 128L17 123L20 93L11 82Z"/>
+    <path fill="var(--body,#637172)" d="M8 56L51 46L76 60L106 47L143 56L135 79L113 82L98 105L53 105L35 82L14 79Z"/>
+    <path fill="var(--side,#344347)" d="M76 60L106 47L143 56L111 64L100 97L76 105ZM8 56L38 65L53 105L35 82L14 79Z"/>
+    <path fill="var(--edge,#c4bba1)" d="M8 56L51 46L76 60L49 51L14 60ZM36 65L40 66L55 96L52 96Z"/>
+    <path fill="var(--rail)" d="M53 69L76 77L100 68L96 77L76 85L56 77ZM19 92L41 98L39 106L17 102ZM111 99L133 92L135 102L116 109Z"/>
+    <path stroke="var(--deep,#162125)" fill="none" stroke-width="7" d="M42 134H24L18 166H40M105 134H124L130 166H111"/>
+    <path stroke="var(--body,#637172)" stroke-width="11" d="M24 131L20 150M124 131L128 150"/>
+    <use href="#bolt" x="22" y="68"/><use href="#bolt" x="63" y="92"/><use href="#bolt" x="89" y="92"/><use href="#bolt" x="128" y="68"/>
+    <use href="#railHead"/>
+  </g>
+  <g id="bench">
+    <path fill="var(--deep,#162125)" d="M5 18H145V26H5ZM16 123H136V137H127V185H114V155H36V185H23V137H16ZM40 102H57V112H83V102H102V121H40Z"/>
+    <path stroke="var(--deep,#162125)" stroke-width="4" d="M47 26V54M103 26V54M23 184H11M121 184H139"/>
+    <use href="#jaws" transform="translate(75 65) scale(1.65)"/>
+    <path fill="var(--body,#637172)" d="M13 120H139V131H13ZM22 137H32V177H22ZM44 104H56V110H44ZM85 104H100V110H85Z"/>
+    <path fill="var(--tape,#a99271)" d="M16 119H138V123H16Z"/>
+  </g>
+  <g id="fitting">
+    <use href="#ring" transform="translate(75 67) scale(1.45)"/>
+    <path fill="var(--deep,#162125)" d="M13 108H36V101H107L126 111H138V147H126L110 155H36V148H13Z"/>
+    <path fill="var(--body,#637172)" d="M24 110H106V144H24ZM114 111H128V142H114Z"/>
+    <path fill="var(--edge,#c4bba1)" d="M24 110H106V116H24ZM114 111H128V116H114Z"/>
+    <path fill="var(--deep,#162125)" d="M37 105H48V149H37ZM58 122H69V138H58ZM82 122H93V138H82Z"/>
+  </g>
+  <g id="core">
+    <use href="#jaws" transform="translate(75 71) scale(1.5)"/>
+    <path fill="var(--deep,#162125)" d="M11 115H29V101H106L120 113H140V134H120V152H32V139H11Z"/>
+    <path fill="var(--body,#637172)" d="M29 108H107L116 115V140H29Z"/>
+    <path fill="var(--side,#344347)" d="M48 117H120V139H48Z"/>
+    <path stroke="var(--tape,#a99271)" stroke-width="9" d="M63 128L88 108H116"/>
+    <use href="#bolt" x="42" y="125"/><use href="#bolt" x="99" y="130"/>
+  </g>
+</defs>
+</svg>
+<main>
+<section id="paint" data-mode="full">
+  <header><b>01</b><h1>Look &amp; sound · The scrap basin</h1><small>Field studies / 01 Jan 2027</small></header>
+  <div class="row">
+    <div class="controls" id="viewMode" role="group" aria-label="Yard color check">
+      <button type="button" data-value="full" aria-pressed="true">Full Color</button>
+      <button type="button" data-value="gray" aria-pressed="false">Grayscale / Value Check</button>
+      <button type="button" data-value="signals" aria-pressed="false">Reserved Gameplay Signals Only</button>
+    </div>
+  </div>
+  <figure>
+    <svg viewBox="0 0 1080 408" class="scene" role="img" aria-labelledby="yardTitle yardDesc">
+      <title id="yardTitle">Three crews across a sunlit rail junction</title>
+      <desc id="yardDesc">At left a gold ring and blue jaws sit on a tray below the vise sign. Rust falls below Pipe’s crooked goggle cap, an ember rises beside Flame’s snouted hood and a bolt flies sideways below Rail’s crested box helmet.</desc>
+      <defs>
+        <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#85a5a9"/><stop offset="1" stop-color="#f2d7ad"/></linearGradient>
+        <g id="stack">
+          <path fill="#475051" d="M0 0H35L41 189H-9Z"/>
+          <path fill="#797973" d="M0 0H15L13 189H-9Z"/>
+          <path fill="#303e42" d="M-5 0H40V9H-5ZM-5 24H39V31H-5ZM-6 55H40V60H-6Z"/>
+        </g>
+        <g id="derrick" fill="none" stroke="currentColor" stroke-width="6">
+          <path d="M0 160L40 13H55L96 160M12 116L73 77H24L63 41H32L84 116H12L94 156M26 19H69M-5 139H104"/>
+        </g>
+        <g id="sleeper"><path d="M-160 0H160L180 14H-180Z" fill="#614b3e"/><path d="M-160 0H160L169 6H-169Z" fill="#9a7759"/></g>
+        <g id="warning"><path d="M0 0L20 13L0 26M96 0L76 13L96 26" stroke="#162125" stroke-width="12" fill="none"/>
+          <path d="M0 0L20 13L0 26M96 0L76 13L96 26" stroke="#ff496e" stroke-width="6" fill="none"/></g>
+      </defs>
+      <g class="scenery">
+        <path fill="url(#sky)" d="M0 0H1080V245H0Z"/>
+        <circle cx="349" cy="83" r="44" fill="#fff0cf"/>
+        <path fill="#efdec0" d="M101 63L202 50L234 54L274 60L420 62L300 67ZM500 83L641 70L692 76L801 79L679 86ZM394 111L443 105H502L536 110Z"/>
+        <path fill="#9e9d8e" d="M0 120L182 81L251 134L334 99L377 121L454 92L511 132L608 107L689 136L822 84L904 112L1080 61V240H0Z"/>
+        <path fill="#b9af95" d="M246 165L334 99L311 132L321 134ZM375 121L454 92L433 113L442 119L387 147ZM689 136L822 84L779 122L811 129Z"/>
+        <path fill="#747e79" d="M0 152H251V133H278V170H335V154H395V184H424V137H436V151H447V122H464V168H508V146H564V170H624V148H650V168H782V116H894V164H1080V242H0Z"/>
+        <use href="#derrick" transform="translate(458 56) scale(.94)" color="#677373"/>
+        <use href="#derrick" transform="translate(398 105) scale(.6)" color="#737c76"/>
+        <path stroke="#545d5c" stroke-width="2" fill="none" d="M169 11Q333 103 468 75Q576 112 717 36M169 12Q329 119 468 81"/>
+        <path fill="#485655" d="M462 62H470V208H462ZM448 74H486V80H448Z"/>
+        <use href="#stack" transform="translate(748 15) scale(.93)"/><use href="#stack" transform="translate(697 51) scale(.75)"/>
+        <path fill="#526064" d="M672 137L791 88L931 141V230H672Z"/>
+        <path fill="#303c40" d="M666 136L784 85L931 126L1002 146H826L784 99L667 148ZM776 146H961V232H776Z"/>
+        <path fill="#baab90" d="M676 160H760V176H676ZM786 162H907V182H786Z"/>
+        <path fill="#4b5656" d="M687 152H692V189H687ZM715 152H720V189H715ZM740 152H745V189H740ZM820 151H826V192H820ZM855 151H861V192H855Z"/>
+        <path fill="#58635e" d="M0 165L254 118L357 166V223H0ZM373 199H623V228H373Z"/>
+        <path fill="#b5a58b" d="M0 215H1080V408H0Z"/>
+        <path fill="#a28c70" d="M0 215L525 221L72 306L350 311L158 408H0ZM641 214L1080 232V408H873L1001 357Z"/>
+        <path fill="#ceba96" d="M74 408L375 264L493 242L188 388ZM597 242L710 249L968 390L840 368Z"/>
+        <path fill="#88765f" d="M511 215H562L826 408H240Z"/>
+        <use href="#sleeper" transform="translate(536 229) scale(.23)"/><use href="#sleeper" transform="translate(536 240) scale(.32)"/>
+        <use href="#sleeper" transform="translate(536 257) scale(.48)"/><use href="#sleeper" transform="translate(536 281) scale(.67)"/>
+        <use href="#sleeper" transform="translate(536 314) scale(.94)"/><use href="#sleeper" transform="translate(536 359) scale(1.29)"/>
+        <path fill="#344045" d="M518 215L334 408H368L522 215ZM552 215L708 408H741L555 215Z"/>
+        <path fill="#d7ceb4" d="M518 215L334 408H347L520 215ZM552 215L708 408H720L554 215Z"/>
+        <path fill="#253338" d="M0 0H272L300 17V27H0ZM0 73H271V92H0Z"/>
+        <path fill="#495657" d="M0 0H246L272 10H0ZM0 74H271V81H0Z"/>
+        <path fill="#344347" d="M0 21H70V313H0ZM92 25L177 84H155L66 25ZM176 79L244 22H267L201 78Z"/>
+        <path fill="#162125" d="M0 92H232V282H0Z"/>
+        <path fill="#344347" d="M0 101H197V272H0ZM212 88H232V275H212Z"/>
+        <path fill="#526064" d="M4 100H195V107H4ZM17 108H26V252H17ZM37 108H41V252H37ZM171 108H182V252H171Z"/>
+        <path fill="#794d39" d="M0 234H181V261H0ZM202 170H237V194H202Z"/>
+        <path fill="#5c5143" d="M198 223L405 203V238L198 267Z"/>
+        <path fill="#93785b" d="M205 225L394 209V219L205 240Z"/>
+        <path fill="#172428" d="M995 0H1080V408H994L888 308L899 220L950 192Z"/>
+        <path fill="#344347" d="M1048 0V113L1009 162H944L920 191V283H866V171L912 111H978L991 94V0Z"/>
+        <path fill="#65716d" d="M991 0H1008V103L985 128H922L880 178V276H866V171L912 111H978L991 94Z"/>
+        <path fill="#794d39" d="M857 197H929V221H857ZM982 65H1058V84H982Z"/>
+        <path fill="#d7ceb4" d="M857 197H918V202H857ZM982 65H1029V69H982Z"/>
+        <path fill="#526064" d="M1080 127H1051L966 198V318L999 356H1080Z"/>
+        <path fill="#344347" d="M1080 163L991 216V286L1080 294Z"/>
+        <path fill="#253338" d="M839 357L1080 311V408H875L808 394Z"/>
+        <path fill="#486063" d="M808 394L839 357L1080 311L1037 347Z"/>
+        <path fill="#4e4943" d="M305 304H414L545 329L489 343ZM551 276H638L725 301L653 303ZM718 331H849L1003 377L898 379Z"/>
+        <path fill="#85735d" d="M435 295L441 288L453 291ZM654 333L668 327L682 340ZM675 364L685 359L695 365ZM748 382L769 371L786 382Z"/>
+        <path fill="#344347" d="M0 287L258 269L345 367L315 408H0Z"/>
+        <path fill="#677372" d="M0 287L258 269L345 367L0 393Z"/>
+        <path fill="#162125" d="M0 388L345 363V377L0 405Z"/>
+        <path fill="#d7ceb4" d="M0 388L345 363L333 369L0 393Z"/>
+        <path d="M210 381L214 394M218 380L222 393M226 379L230 392M234 378L238 391M207 394L241 379" stroke="#b5a58b" stroke-width="3"/>
+        <path d="M249 366L275 405" stroke="#794d39" stroke-width="13"/><path d="M249 366L275 405" stroke="#b5a58b" stroke-width="7" stroke-dasharray="3 2"/>
+      </g>
+      <use href="#bench" transform="translate(17 72) scale(1.06)"/>
+      <use href="#fitting" transform="translate(9 202) scale(1.05)"/>
+      <use href="#core" transform="translate(160 177) scale(1.15)"/>
+      <use href="#pipe" transform="translate(269 95) scale(1.1)"/>
+      <use href="#flame" transform="translate(515 100) scale(.92)"/>
+      <use href="#rail" transform="translate(687 90) scale(1.27)"/>
+      <g stroke="#162125" stroke-width="3">
+        <path fill="#ff9554" d="M352 200L398 188L387 196L413 199L395 207L401 214ZM374 223L390 227L379 234ZM402 240L419 244L409 251ZM382 258L396 264L386 269Z"/>
+        <path fill="#131b20" d="M608 181L637 164L656 174L659 194L637 204L615 196Z"/>
+        <path fill="#ffca65" d="M624 191L648 145L653 189ZM650 138L661 114L667 136ZM643 105L647 82L657 102Z"/>
+        <path fill="#c2edff" d="M800 189L825 170L821 198L842 191L813 215L816 188Z"/>
+        <path fill="#c2edff" d="M853 184L906 166L865 185ZM914 158L927 154L937 163L934 175L921 179L911 171Z"/>
+        <path fill="#f1efe4" d="M235 136H181V123L155 143L181 163V150H235Z"/>
+      </g>
+      <use href="#warning" transform="translate(757 336) scale(1.2)"/>
+    </svg>
+    <figcaption class="note" aria-live="polite"><b id="testName">Paint test</b><p id="testDetail">Find the two swap types on the tray. Follow the ivory arrow to the matching jaw shape above the bench.</p></figcaption>
+  </figure>
+  <div class="chips" id="swatches" aria-label="Paint and signal swatches"></div>
+  <div class="budget">
+    <div class="sheet">
+      <svg viewBox="0 0 320 128" role="img" aria-label="Twelve-sided pipe with one chamfer, chipped paint, fresh weld and four old tally marks">
+        <path fill="#506064" d="M42 24H226L256 40V97L226 111H42L28 90V47Z"/>
+        <path fill="#d7ceb4" d="M42 24H226L243 34H36Z"/>
+        <path fill="#8a9286" d="M36 34H245V54H28V47Z"/>
+        <path fill="#344347" d="M28 82H245V100L226 111H42Z"/>
+        <path fill="#794d39" d="M71 24H92V111H71ZM74 44H60L73 51ZM89 77L104 80L88 86Z"/>
+        <path d="M108 52L120 80M125 52L137 80M142 52L154 80M159 52L171 80M107 80L170 52" stroke="#d7ceb4" stroke-width="4"/>
+        <path d="M186 24L171 77L179 111" fill="none" stroke="#162125" stroke-width="16"/>
+        <path d="M186 24L171 77L179 111" fill="none" stroke="#b5a58b" stroke-width="13" stroke-dasharray="5 2"/>
+        <path fill="#b5a58b" d="M218 15H246L270 29L284 53V81L270 105L246 119H218L194 105L180 81V53L194 29Z"/>
+        <path fill="#344347" d="M220 21H244L265 33L278 55V79L265 101L244 113H220L199 101L186 79V55L199 33Z"/>
+        <path fill="#162125" d="M223 31H241L259 42L268 58V76L259 92L241 103H223L206 92L196 76V58L206 42Z"/>
+        <path fill="#738081" d="M186 79L196 76L206 92L223 103H241L259 92L265 101L244 113H220L199 101Z"/>
+      </svg>
+    </div>
+    <div class="stats">
+      <div><b>Near barrel</b><strong>12 sides</strong><p>One bevel strip</p></div>
+      <div><b>Paint tiles</b><strong>256²–512²</strong><p>512 texels/m on guns</p></div>
+      <div><b>43 parts</b><strong>20k tris</strong><p>18 draws per active kit</p></div>
+      <div><b>Full frame</b><strong>275k tris</strong><p>158 draws, all passes</p></div>
+    </div>
+  </div>
+  <footer>Slice 1 targets · 60 FPS at 16.67 ms · 128 particles · 352 MiB planned ZIP / 512 MiB ceiling</footer>
+</section>
+<section>
+  <header><b>02</b><h2>Follow the sun, then remove the paint</h2><small>235° bearing / one basin</small></header>
+  <div class="strip">
+    <figure>
+      <svg viewBox="0 0 260 164" role="img" aria-label="High sun casts short shadows across the spike line">
+        <path fill="#a9c3c5" d="M0 0H260V164H0Z"/>
+        <circle fill="#fff1d7" cx="89" cy="31" r="17"/>
+        <path fill="#c7c1ac" d="M0 68L56 39L90 60L129 51L168 79L202 68L260 86V164H0Z"/>
+        <use href="#stack" transform="translate(192 23) scale(.44)"/><use href="#stack" transform="translate(220 40) scale(.32)"/>
+        <path fill="#65716d" d="M0 98V81H39V92H86V73H105V96H158V83H211V77H260V111H0Z"/>
+        <path fill="#b5a58b" d="M0 100H260V164H0Z"/>
+        <path fill="#344347" d="M47 164L130 100H135L68 164ZM178 164L145 100H150L199 164Z"/>
+        <path stroke="#604d41" stroke-width="6" d="M103 115H165M83 127H174M54 145H193"/>
+        <path fill="#162125" d="M22 18H33V122H22ZM4 34H59V40H4ZM23 122L32 117L76 126L62 131ZM209 90H219V135H209ZM195 82H226V94H195ZM209 135H219L258 145L242 147Z"/>
+        <path stroke="#344347" stroke-width="2" fill="none" d="M5 34Q87 102 170 38M59 34Q121 89 170 38M170 30V105"/>
+      </svg>
+      <figcaption><small>01 · 54° / 5:1</small><strong>Spike Line</strong><p>Hard light counts the ties.</p></figcaption>
+    </figure>
+    <figure>
+      <svg viewBox="0 0 260 164" role="img" aria-label="Warm open sky and a hanging vise against a cool shed">
+        <path fill="#b2c7c5" d="M0 0H260V164H0Z"/>
+        <circle fill="#ffe7c0" cx="89" cy="44" r="17"/>
+        <path fill="#d6c6a8" d="M0 67L50 50L97 80L148 52L182 79L237 51L260 60V164H0Z"/>
+        <path fill="#827968" d="M0 65L28 47L79 81V125H0ZM179 81L213 51L260 78V131H185Z"/>
+        <path fill="#506064" d="M51 62L133 29L206 61V135H51Z"/>
+        <path fill="#344347" d="M42 63L132 25L217 60L211 67L132 35L48 70ZM60 67H201V130H60Z"/>
+        <path fill="#c5ae87" d="M0 121H260V164H0Z"/>
+        <path fill="#88775f" d="M0 121H66L102 164H0ZM92 144L163 141L231 161L151 164Z"/>
+        <use href="#bench" transform="translate(84 41) scale(.6)"/>
+        <path fill="#594c3f" d="M0 101H34V137H0ZM218 112H260V148H218Z"/>
+      </svg>
+      <figcaption><small>02 · 44° / 3:1</small><strong>Town Hub</strong><p>Open shade frames the vise.</p></figcaption>
+    </figure>
+    <figure>
+      <svg viewBox="0 0 260 164" role="img" aria-label="Market gantry casts slats across the route to the oil derrick">
+        <path fill="#bbae9b" d="M0 0H260V164H0Z"/>
+        <circle fill="#ffd19c" cx="89" cy="60" r="17"/>
+        <path fill="#c6a989" d="M0 80L64 71L93 83L136 60L190 89L241 64L260 75V164H0Z"/>
+        <use href="#derrick" color="#73675a" transform="translate(121 55) scale(.4)"/>
+        <use href="#derrick" color="#344347" transform="translate(166 5) scale(.75)"/>
+        <path fill="#a98161" d="M0 117H260V164H0Z"/>
+        <path fill="#344347" d="M0 35H124V46H0ZM0 16H121V20H0ZM12 16H22V137H12ZM98 16H109V121H98ZM40 16H45V40H40ZM68 16H72V40H68Z"/>
+        <path fill="#706051" d="M0 71H81V125H0ZM98 121H109L223 157H193ZM13 135H24L114 164H80ZM167 119H178L260 138V145Z"/>
+        <path fill="#cead85" d="M0 62H73L100 81H0Z"/>
+        <path fill="#162125" d="M0 81H91V89H0ZM0 108H69V139H0ZM236 107H260V128H236Z"/>
+      </svg>
+      <figcaption><small>03 · 31° / 5:1</small><strong>Pipe / Flame</strong><p>Slats give way to burn lanes.</p></figcaption>
+    </figure>
+    <figure>
+      <svg viewBox="0 0 260 164" role="img" aria-label="Low sun rims the armored cars with long shadows across rails">
+        <path fill="#968998" d="M0 0H260V164H0Z"/>
+        <circle fill="#ffbb85" cx="89" cy="79" r="18"/>
+        <path fill="#b99484" d="M0 72L32 65L75 91L95 96L152 63L192 68L260 43V164H0Z"/>
+        <use href="#stack" transform="translate(213 16) scale(.5)"/>
+        <path fill="#846353" d="M0 103H260V164H0Z"/>
+        <path fill="#344347" d="M0 61H59L74 70V112H0ZM113 51L134 41H260V117H113ZM0 115L67 112L222 164H71ZM117 117H260V152Z"/>
+        <path fill="#162125" d="M0 75H59V102H0ZM133 57H260V107H133ZM112 51L134 40H260V49H126Z"/>
+        <path fill="#d1a27a" d="M110 50L134 39H253V42H134L115 54V108H110ZM0 59H59L74 70L55 64H0Z"/>
+        <path stroke="#506064" stroke-width="4" d="M145 58V106L198 58V106L145 58M211 58V106L259 58"/>
+        <path stroke="#ffbb85" stroke-width="2" d="M97 102L260 153M86 102L22 164"/>
+        <g fill="#162125"><circle cx="151" cy="113" r="11"/><circle cx="228" cy="113" r="11"/><circle cx="48" cy="109" r="9"/></g>
+      </svg>
+      <figcaption><small>04 · 18° / 6:1</small><strong>Rail Siding</strong><p>Long car shadows cut the yard.</p></figcaption>
+    </figure>
+  </div>
+  <div class="row">
+    <h3>Head first · Chest-high cover</h3>
+    <div class="controls" id="silhouette" role="group" aria-label="Silhouette finish">
+      <button type="button" data-value="black" aria-pressed="true">Black cutouts</button>
+      <button type="button" data-value="paint" aria-pressed="false">Painted forms</button>
+    </div>
+  </div>
+  <div id="lineup" data-cut="black">
+  <p class="note">Hide the shoulders and weapons. These enlarged profiles must also read at 20 m in play.</p>
+  <div class="peeks">
+    <figure>
+      <svg viewBox="0 -9 150 90" role="img" aria-label="Pipe head above cover with a crooked stovepipe cap, oversized left goggle and right elbow snorkel">
+        <use class="head" href="#pipeHead"/><use href="#barricade"/>
+      </svg>
+      <figcaption><strong>Pipe</strong><p>Crooked cap, one huge lens</p></figcaption>
+    </figure>
+    <figure>
+      <svg viewBox="0 -9 150 90" role="img" aria-label="Flame head above cover with a brimless bell, projecting respirator and twin breathing hoses">
+        <use class="head" href="#flameHead"/><use href="#barricade"/>
+      </svg>
+      <figcaption><strong>Flame</strong><p>Bell hood, snout and hoses</p></figcaption>
+    </figure>
+    <figure>
+      <svg viewBox="0 -9 150 90" role="img" aria-label="Rail head above cover with a flat iron box helmet, vertical crest and square jaw guards">
+        <use class="head" href="#railHead"/><use href="#barricade"/>
+      </svg>
+      <figcaption><strong>Rail</strong><p>Iron box, upright crest</p></figcaption>
+    </figure>
+  </div>
+  <div class="lineup">
+    <figure><svg viewBox="-5 -6 160 207" role="img" aria-label="Pipe trooper with goggle cap and one raised pipe elbow"><use href="#pipe"/></svg><figcaption><strong>Pipe</strong><p>One high elbow</p></figcaption></figure>
+    <figure><svg viewBox="-5 -6 160 207" role="img" aria-label="Flame trooper with respirator bell, capped tanks and a loop of hose"><use href="#flame"/></svg><figcaption><strong>Flame</strong><p>Twin tanks, hose loop</p></figcaption></figure>
+    <figure><svg viewBox="-5 -6 160 207" role="img" aria-label="Rail trooper with crested box helmet, broad chest and knee pistons"><use href="#rail"/></svg><figcaption><strong>Rail</strong><p>Plate, fins, pistons</p></figcaption></figure>
+    <figure><svg viewBox="-5 0 160 207" role="img" aria-label="Square vise suspended above the workbench"><use href="#bench"/></svg><figcaption><strong>Dock</strong><p>Hanging vise</p></figcaption></figure>
+    <figure><svg viewBox="-5 0 160 207" role="img" aria-label="Ground fitting with a large open pull ring"><use href="#fitting"/></svg><figcaption><strong>Fit · 7</strong><p>Round pin, anywhere</p></figcaption></figure>
+    <figure><svg viewBox="-5 0 160 207" role="img" aria-label="Ground core marked by opposed square jaws"><use href="#core"/></svg><figcaption><strong>Carry · 5</strong><p>Bolted jaws, to bench</p></figcaption></figure>
+  </div>
+  </div>
+  <footer>At 20 m, call the crew from the head alone. Find the vise at 12 m and match the jaw profile to the pickup at 2 m.</footer>
+</section>
+<section>
+  <header><b>03</b><h2>What cuts through the noise?</h2><small>24 voices / silent diagram</small></header>
+  <div class="mix">
+    <div>
+      <ol aria-label="Bus priority from highest to lowest">
+        <li style="--level:#f2bd55;--width:100%"><div><strong>01 · Weapon / status</strong><small>0 dB</small></div><i></i><p>10 voices · Pin seat, tooth, hiss, rivet ping</p></li>
+        <li style="--level:#8dd4dc;--width:71%"><div><strong>02 · Enemy telegraphs</strong><small>−3 dB</small></div><i></i><p>6 voices · Cable, valve, piston lock</p></li>
+        <li style="--level:#b5c0b7;--width:40%"><div><strong>03 · Faction radio</strong><small>−8 dB</small></div><i></i><p>2 voices · One line and a squelch return</p></li>
+        <li style="--level:#a1aeb3;--width:20%"><div><strong>04 · Ambience / music</strong><small>−14 dB</small></div><i></i><p>6 voices · Wind, engines, rail hammer at 96 BPM</p></li>
+      </ol>
+      <p>On a shot or warning, lower radio by 4 dB and the bed by 9 dB. Recover over 220 ms. Keep the warning audible.</p>
+    </div>
+    <div class="track sheet">
+      <h3>Scrub a silence beat</h3>
+      <div class="beats" id="beats" role="group" aria-label="Select a local mix timeline">
+        <button type="button" data-value="opening" aria-pressed="true">Spike line<span>625 ms</span></button>
+        <button type="button" data-value="act" aria-pressed="false">Act 1<span>3 seconds</span></button>
+        <button type="button" data-value="volley" aria-pressed="false">Pre-volley<span>300 ms</span></button>
+      </div>
+      <p id="description"></p>
+      <svg id="window" viewBox="0 0 480 118" role="img" aria-labelledby="waveTitle waveDetail">
+        <title id="waveTitle">Background mix envelope</title><desc id="waveDetail"></desc>
+        <path stroke="#32444a" d="M0 29H480M0 59H480M0 89H480M120 0V118M240 0V118M360 0V118"/>
+        <rect id="gap" height="118" fill="#f2bd551a" stroke="#f2bd55" stroke-dasharray="5 5"/>
+        <path id="envelope" stroke="#8dd4dc" fill="none" stroke-width="2"/>
+        <path id="head" stroke="#f1efe4" stroke-width="2" d="M0 0V118"/>
+      </svg>
+      <input type="range" min="0" max="3000" step="5" value="2200" id="scrub" aria-label="Background mix time in milliseconds">
+      <div class="time"><span>0 s</span><span>Gold = silence in bed</span><span id="duration"></span></div>
+      <output id="position" for="scrub" aria-live="polite"></output>
+      <p id="heard"></p>
+    </div>
+  </div>
+  <footer>Each example uses its own time scale. The trace shows the background only. Player actions and live danger cues always get through.</footer>
+</section>
+</main>
+<script>
+const byId = id => document.getElementById(id)
+const colors = [
+  ['Oil','#162125'],['Steel','#506064'],['Dust','#B5A58B'],['Old oxide','#794D39'],['Worn edge','#D7CEB4'],
+  ['Pipe','#D5A340'],['Flame','#E06A2B'],['Rail','#C9413B'],['Fit · ring','#F2BD55'],['Carry · jaws','#8DD4DC'],
+  ['Route','#F1EFE4'],['Danger','#FF496E'],['Rust ↓','#FF9554'],['Soot collar','#131B20'],['Scorch ↑','#FFCA65'],
+  ['Flare fold','#FFFFD5'],['Shear →','#C2EDFF']
+]
+for (const [index,[label,hex]] of colors.entries()) {
+  const chip = document.createElement('div')
+  chip.className = index < 5 ? 'chip neutral' : 'chip'
+  chip.style.setProperty('--paint',hex)
+  chip.innerHTML = '<i></i><b>'+label+'</b><code>'+hex+'</code>'
+  byId('swatches').append(chip)
+}
+function choice(id,select) {
+  const buttons = [...byId(id).querySelectorAll('button')]
+  for (const button of buttons) button.addEventListener('click',()=>{
+    for (const item of buttons) item.setAttribute('aria-pressed',String(item===button))
+    select(button.dataset.value)
+  })
+}
+const tests = {
+  full:['Paint test','Find the two swap types on the tray. Follow the ivory arrow to the matching jaw shape above the bench.'],
+  gray:['Value test','Read falling chips, a rising triangle and a sideways hex. Look for the open ring, square jaw slot and closing danger marks.'],
+  signals:['Reserved marks','Only crew paint, swap hardware, route, danger and status cues retain color. Dark shapes locate their anchors.']
+}
+choice('viewMode',mode=>{
+  byId('paint').dataset.mode = mode
+  byId('swatches').querySelectorAll('code').forEach((code,index)=>{
+    const hex = colors[index][1]
+    const [r,g,b] = hex.slice(1).match(/../g).map(pair=>parseInt(pair,16))
+    const gray = Math.round(.2126*r + .7152*g + .0722*b)
+    code.textContent = mode==='gray' ? gray+' / 255' : hex
+  })
+  byId('testName').textContent = tests[mode][0]
+  byId('testDetail').textContent = tests[mode][1]
+})
+choice('silhouette',cut=>{byId('lineup').dataset.cut = cut})
+const beats = {
+  opening:{
+    end:3125,from:1875,to:2500,
+    description:'Three strikes at 96 BPM. Omit the fourth and cut the machinery for one beat.',
+    phases:['Rail hammer and machine rhythm.','Player contact alone. The fourth hammer blow is missing.','The next unscheduled sound breaks the pattern.']
+  },
+  act:{
+    end:6000,from:1500,to:4500,
+    description:'Clear the score and chatter at the polarizing moment. Let the player hear the immediate consequence.',
+    phases:['The working yard and radio chatter.','Only near foley, necessary speech and player actions.','Wind returns first. Hold percussion back.']
+  },
+  volley:{
+    end:1500,from:750,to:1050,
+    description:'Cut the bed and chatter for the last 300 ms of the Rail wind-up. End the gap immediately if interrupted.',
+    phases:['Engines and an approaching piston stroke.','The piston locks. Weapon and status tells stay live.','The volley releases and the bed returns.']
+  }
+}
+const slider = byId('scrub')
+let beat
+function scrub() {
+  const time = Number(slider.value)
+  const phase = time<beat.from ? 0 : time<beat.to ? 1 : 2
+  byId('head').setAttribute('transform','translate('+(time/beat.end*478+1)+' 0)')
+  const label = time+' ms · '+['Before cut','Bed silent','Recovery'][phase]
+  byId('position').textContent = label
+  byId('heard').textContent = beat.phases[phase]
+  slider.setAttribute('aria-valuetext',label+'. '+beat.phases[phase])
+}
+function showBeat(key) {
+  beat = beats[key]
+  byId('description').textContent = beat.description
+  byId('duration').textContent = (beat.end/1000)+' s'
+  byId('waveDetail').textContent = 'Background cut from '+beat.from+' to '+beat.to+' ms. '+beat.phases[1]
+  byId('gap').setAttribute('x',480*beat.from/beat.end)
+  byId('gap').setAttribute('width',480*(beat.to-beat.from)/beat.end)
+  let path = 'M0 59H480'
+  for(let x=2;x<480;x+=4) {
+    const time = x/480*beat.end
+    if(time>=beat.from && time<beat.to) continue
+    const strike = Math.exp(-(time%625)/105)
+    const amplitude = key==='opening' && time<beat.from ? 6+44*strike :
+      (20+13*Math.sin(x*.17)**2+9*Math.sin(x*1.2)**2)*(key==='act' && time>=beat.to ? .4 : 1)
+    path+='M'+x+' '+(59-amplitude)+'v'+(2*amplitude)
+  }
+  byId('envelope').setAttribute('d',path)
+  slider.max=beat.end
+  slider.value=(beat.from+beat.to)/2
+  scrub()
+}
+slider.addEventListener('input',scrub)
+choice('beats',showBeat)
+showBeat('opening')
+</script>
+</body>
+</html>

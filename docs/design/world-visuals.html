@@ -1,0 +1,703 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>World &amp; enemy families · Basin field drawings</title>
+<style>
+:root {
+  color-scheme:dark;
+  --bg:#090f11;--panel:#11191c;--steel:#172225;--line:#3b4b50;--dim:#bac6c9;
+  --ink:#f1efe4;--gold:#f2bd55;--ice:#8dd4dc;--hot:#ff9470;--good:#a7dfaa;
+  --mono:ui-monospace,"Liberation Mono",monospace;
+}
+* {box-sizing:border-box}
+body {margin:0;background:var(--bg);color:var(--ink);font:16px/1.42 Arial,sans-serif}
+main {max-width:1144px;margin:auto;padding:clamp(6px,1.6vw,18px)}
+section {margin-bottom:18px;background:var(--panel);border-radius:6px;padding:clamp(10px,1.7vw,20px)}
+header,.row,.key,.subhead,.status {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header {border-bottom:1px solid var(--line);padding-bottom:14px;margin-bottom:14px}
+header b {font:bold 22px var(--mono);color:var(--gold);border-left:6px solid;padding-left:9px}
+h1,h2,h3,p,figure,dl,dd {margin:0}
+h1,h2 {font-size:clamp(20px,3vw,29px);letter-spacing:-.035em;line-height:1.12;flex:1 1 210px}
+h3 {font-size:19px;line-height:1.2}
+p,small,footer,dd {color:var(--dim)}
+p,dd {font-size:15px}
+small,.label,dt,.tag,footer,.code,.key {font:bold 12px/1.4 var(--mono);letter-spacing:.04em;text-transform:uppercase}
+.label,dt {color:var(--ice)}
+strong {color:var(--ink)}
+button {font:bold 15px/1.25 Arial,sans-serif;appearance:none;color:var(--ink);background:#1b292d;border:1px solid #607378;
+  min-height:46px;min-width:0;cursor:pointer;border-radius:2px;padding:10px;overflow-wrap:anywhere}
+button:hover {border-color:var(--gold);background:#26383d}
+button:focus-visible {outline:3px solid white;outline-offset:2px;z-index:1}
+button[aria-pressed=true],button[aria-selected=true] {background:var(--gold);color:#11191c;border-color:var(--gold)}
+.controls,.explorer,.cards,.strip,.lesson {display:grid;gap:9px}
+.routes {grid-template-columns:repeat(4,minmax(0,1fr));margin:12px 0}
+.routes button {display:flex;gap:10px;text-align:left;align-items:center}
+.routes b {font:700 21px var(--mono);border-right:1px solid currentColor;padding-right:9px}
+.routes span {flex:auto}
+.explorer {grid-template-columns:1.62fr 1fr;gap:12px}
+.sheet {background-color:var(--steel);border:1px solid var(--line);
+  background-image:linear-gradient(#91a8ae0d 1px,transparent 1px),linear-gradient(90deg,#91a8ae0d 1px,transparent 1px);
+  background-size:24px 24px}
+svg {display:block;width:100%;height:auto}
+svg text {font:bold 19px Arial,sans-serif;fill:var(--ink)}
+svg .code {font:bold 17px var(--mono);letter-spacing:0;fill:currentColor}
+svg .edges {stroke:#0b1315;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.basin {display:flex;flex-direction:column;justify-content:center}
+.basin svg {max-width:690px;margin:auto}
+.mapLabel {paint-order:stroke;stroke:#101719;stroke-width:7;stroke-linejoin:round;text-anchor:middle}
+.key {gap:6px 16px;color:var(--dim);padding:10px 12px;border-top:1px solid var(--line)}
+.key span,.status span {display:inline-flex;align-items:center;gap:6px}
+.key svg,.status svg {width:24px;height:22px}
+#ledger {background:var(--steel);border:1px solid var(--line);display:flex;flex-direction:column}
+#ledger h3,.note,.lesson {padding:12px 14px}
+#ledger h3 {font-size:18px;background:#1e3035}
+#ledger h3 span {display:block;margin-bottom:3px}
+.stop {display:grid;grid-template-columns:32px 1fr;gap:10px;align-items:center;padding:10px 14px;border-top:1px solid var(--line);flex:1}
+.stop b {color:var(--ice);border:1px solid;display:grid;place-items:center;font:700 18px var(--mono);height:32px}
+.stop p {font-size:14px;margin-top:2px}
+.status {gap:3px 8px;justify-content:space-between}
+.status span {font:700 12px var(--mono);color:var(--good);text-transform:uppercase}
+.stop.shut b,.stop.shut span {color:var(--dim)}
+.stop.rival b,.stop.rival span {color:var(--hot)}
+.note {border-left:3px solid var(--ice);background:#19292d;margin-top:12px}
+.tabs,.cards,.lesson {grid-template-columns:repeat(3,minmax(0,1fr))}
+.tabs button {display:flex;gap:10px;align-items:center;justify-content:center}
+.tabs svg {width:36px;height:30px;flex:none}
+.subhead {margin:14px 0 9px;justify-content:space-between}
+.views {margin-top:12px;justify-content:space-between}
+.views p {flex:1 1 280px}
+.views .controls {grid-template-columns:repeat(3,1fr);gap:5px}
+.views button {font-size:14px;padding:6px}
+.cutout .drawing svg {background:#c7cfcc}
+.cutout .drawing .edges {filter:brightness(0)}
+.headCue {padding:9px 12px;background:#1c2d31;color:var(--ink);font-size:14px}
+.headCue strong {color:var(--ice)}
+.cards article,.strip article {min-width:0;background:var(--steel);border:1px solid var(--line);display:flex;flex-direction:column}
+.cards .row {padding:12px;justify-content:space-between;gap:6px}
+.tag {color:var(--ice);padding:2px 7px;border:1px solid}
+.heavy {color:var(--gold)}
+.drawing {border-inline:0;position:relative}
+.drawing svg {max-width:345px;margin:auto}
+dl {display:grid;grid-template-columns:auto 1fr;gap:6px 10px;padding:12px}
+dt {padding-top:2px}
+dt:first-child {color:var(--gold)}
+.lesson {gap:14px;background:#19292d;margin-top:10px;border-left:3px solid var(--gold)}
+.lesson .label {display:block;color:var(--gold);margin-bottom:4px}
+.strip {grid-template-columns:repeat(5,minmax(0,1fr))}
+.strip h3 {font-size:17px}
+.strip article>div {padding:10px}
+.strip p {margin-top:6px;font-size:14px}
+.strip .sheet {border:0;border-bottom:1px solid var(--line)}
+.strip svg {max-width:280px;margin:auto}
+footer {padding:0 4px 12px}
+@media(max-width:920px) {
+  .explorer {grid-template-columns:1fr}
+  #ledger {display:grid;grid-template-columns:1fr 1fr}
+  #ledger h3,#ledger .town {grid-column:1/-1}
+  .strip {grid-template-columns:repeat(3,minmax(0,1fr))}
+  dl {display:block}
+  dd+dt {margin-top:7px}
+}
+@media(max-width:720px) {
+  .routes,.strip {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .cards,.lesson {grid-template-columns:1fr}
+  .cards article {display:grid;grid-template-columns:1fr 1fr;align-items:center}
+  .cards .row {grid-column:1/-1}
+  .cards .drawing {grid-row:2 / span 2}
+  .cards .headCue {align-self:end}
+  .cards dl {align-self:start}
+  .subhead {gap:4px}
+  .tabs button {flex-direction:column;gap:3px;padding:8px 4px}
+  .strip article:last-child {grid-column:1/-1}
+}
+@media(max-width:540px) {
+  .mapLabel text {font-size:21px}
+  svg .code {font-size:19px}
+  .routes button {gap:6px;padding:8px;font-size:14px}
+  .routes b {font-size:17px;padding-right:6px}
+  .routes,.tabs {gap:5px}
+  .cards article {display:flex;align-items:stretch}
+  .cards .headCue,.cards dl {align-self:stretch}
+  #ledger {display:flex}
+  dl {display:grid}
+  dd+dt {margin-top:0}
+  .tabs button {font-size:14px}
+  .tabs span {display:block}
+  .strip {grid-template-columns:1fr}
+  .strip article {display:grid;grid-template-columns:36% 64%;align-items:center}
+  .strip .sheet {padding:0;border:0}
+  .key {font-size:11px;gap:6px 9px}
+}
+@media(max-width:380px) {
+  .routes button {display:block}
+  .routes b {border:0;display:block;margin-bottom:3px}
+  .stop {padding:9px}
+  .strip article {display:flex;align-items:stretch}
+  .strip svg {max-width:204px}
+}
+</style>
+</head>
+<body>
+<!-- Reused linework stays in this document. Each instance inherits its crew paint. -->
+<svg aria-hidden="true" width="0" height="0" style="position:absolute;width:0;height:0" xmlns="http://www.w3.org/2000/svg">
+<defs>
+  <pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(32)">
+    <path d="M0 0V8" stroke="#849b98" stroke-opacity=".24" stroke-width="3"/>
+  </pattern>
+  <pattern id="ties" width="48" height="12" patternUnits="userSpaceOnUse">
+    <path d="M0 4H48" stroke="#586465" stroke-width="6"/>
+  </pattern>
+  <g id="vise" fill="currentColor">
+    <path d="M1 2h8v5h6V2h8v10h-8v5h5v4H4v-4h5v-5H1z"/>
+    <path d="M2 14h20" stroke="currentColor" stroke-width="2"/>
+  </g>
+  <g id="bin" fill="none" stroke="currentColor" stroke-width="2.5">
+    <path d="M2 7h20l-2 13H4zM2 7l5-5h10l5 5M8 12h8"/>
+  </g>
+  <g id="barred" fill="none" stroke="currentColor" stroke-width="3">
+    <path d="M3 3h18v16H3zM3 8h18M3 13h18"/>
+  </g>
+  <g id="target" stroke="#8dd4dc" fill="none" stroke-width="2">
+    <circle r="10" stroke="#0d1c21" stroke-width="5"/><circle r="10"/>
+    <path d="M-15 0h8m14 0h8M0-15v8M0 7v8"/><circle r="2.5" fill="#e1fdff" stroke="none"/>
+  </g>
+  <g id="danger" fill="none" stroke="currentColor" stroke-width="3"><path d="M2 3l9 8-9 8m11-16 9 8-9 8"/></g>
+  <g id="elbows" class="edges" fill="#b78432">
+    <path d="M2 55V9L10 1h29v14H16v40zM26 55V27l6-6h22v13H40v21zM47 55v-9l6-6h15v15z"/>
+    <path d="M3 10l8-8h27v5H12l-4 5v40H3zM27 28l6-6h20v4H35l-4 4v22h-4z" fill="#efc970" stroke="none"/>
+    <path d="M1 20h16v6H1zM31 0h6v17h-6zM25 38h16v5H25zM46 20h6v16h-6z" fill="#6b6f61"/>
+    <path d="M0 55h69" stroke-width="5"/>
+  </g>
+  <g id="derrick" class="edges">
+    <path d="M14 56L29 4h12l15 52H45L35 19 24 56z" fill="#546166"/>
+    <path d="M24 16h22M20 32h30M17 46h36M24 17l26 15-33 14m29-29L20 32l33 14" stroke="#879391" fill="none" stroke-width="3"/>
+    <path d="M2 27l4-5h11l4 5v25l-4 4H6l-4-4zM49 33l4-4h11l4 4v19l-4 4H53l-4-4z" fill="#d76026"/>
+    <path d="M6 28v21m48-15v15" stroke="#ffad64" stroke-width="4"/>
+    <path d="M1 35h21v6H1zM48 40h21v6H48zM24 2h22v6H24z" fill="#41494a"/>
+  </g>
+  <g id="plow" class="edges">
+    <path d="M7 46V2h11l5 9v35M47 46V11l5-9h11v44" fill="#c9413b"/>
+    <path d="M0 34l35-14 35 14v18l-35 5-35-5z" fill="#45555b"/>
+    <path d="M0 34l35-14v37L0 52z" fill="#809095"/>
+    <path d="M0 35l35-14 35 14M35 21v34" fill="none" stroke="#b7c3c2" stroke-width="3"/>
+    <path d="M9 36l17-6m18 0 17 6M9 45l17-3m18 0 17 3" fill="none" stroke-width="4"/>
+  </g>
+  <g id="wheel" stroke="#e8e6d9" stroke-width="5" fill="none">
+    <circle cx="35" cy="29" r="24"/><path d="M35 5v48M14 17l42 24M14 41l42-24"/>
+    <circle cx="35" cy="29" r="6" fill="#5c696a"/>
+  </g>
+  <g id="signal" class="edges">
+    <path d="M25 55V4h8v51m5 0V19h8v36M17 55h38" fill="#839091" stroke="#abb6b3"/>
+    <path d="M4 1h30v11H4zM37 17h29v11H37z" fill="#c9413b"/>
+    <path d="M10 3v7m49 9v7" stroke="#f0e7ce" stroke-width="5"/>
+    <path d="M16 52h38v5H16z" fill="#536568"/>
+  </g>
+</defs>
+</svg>
+<main>
+<section aria-labelledby="mapTitle">
+  <header><b>01</b><h1 id="mapTitle">One basin, four routes</h1><small>World &amp; enemy families · 01 Jan 2027</small></header>
+  <p>Pick a home crew, then a partner on the north rim. Watch the shutters, patrols and workbenches change on the same roads.</p>
+  <div class="controls routes" role="group" aria-label="Act 1 and Act 2 choices">
+    <button aria-pressed="true"><b>A</b><span>Back Pipe<br>+ Favor Flame</span></button>
+    <button aria-pressed="false"><b>B</b><span>Back Pipe<br>+ Favor Rail</span></button>
+    <button aria-pressed="false"><b>C</b><span>Join Flame<br>+ Favor Flame</span></button>
+    <button aria-pressed="false"><b>D</b><span>Join Flame<br>+ Favor Rail</span></button>
+  </div>
+  <div class="explorer">
+    <figure class="sheet basin">
+      <svg viewBox="0 0 560 436" role="img" aria-labelledby="mapName mapDesc">
+        <title id="mapName">Basin route map, north up</title><desc id="mapDesc"></desc>
+        <g fill="none" stroke="#455a5e" stroke-width="1.6">
+          <path d="M8 170l52-32 30-60 69-43 37 2 26-28M8 142l40-18 31-56 72-45h39l15-14M8 117l28-9 32-51 72-46"/>
+          <path d="M352 10l23 21 87 11 47 47 10 36 34 24M378 9l19 13 71 8 54 53 10 33 21 15M421 10l54 8 60 56 18 31"/>
+          <path d="M7 306l34 9 33 36 72 9 40 55M7 321l26 6 35 37 71 9 37 50M7 340l21 2 32 33 67 9 34 40"/>
+          <path d="M379 422l46-65 63-2 26-42 40-13M396 424l38-55 62-2 26-43 32-10M416 424l27-42 59-3 30-45 22-4"/>
+        </g>
+        <g fill="#253437" stroke="#506266" stroke-width="2">
+          <path d="M157 64l53-46h128l54 36 12 58-50 26-84-21-98 21z"/>
+          <path d="M16 190l73-55 58 18 21 79-21 75-62 27-69-50z"/>
+          <path d="M544 190l-73-55-58 18-21 79 21 75 62 27 69-50z"/>
+          <path d="M218 205l62-40 62 40v96l-62 33-62-33z"/>
+          <path d="M239 323h82l27 103H212z"/>
+        </g>
+        <g fill="url(#hatch)">
+          <path d="M20 192l70-52 10 34-63 65H20zM20 264l68 54-3 12-65-49z"/>
+          <path d="M540 192l-70-52-10 34 63 65h17zM540 264l-68 54 3 12 65-49z"/>
+          <path d="M165 65l50-43h17l-28 63zM387 56l-48-34h-15l38 56z"/>
+        </g>
+        <path d="M256 321h48v104h-48z" fill="url(#ties)"/>
+        <path d="M268 318v107m24 0V318" stroke="#819296" stroke-width="4"/>
+        <g fill="none" stroke-linejoin="round">
+          <defs><path id="road" d="M280 403V268l-66 60h-65l-39-52V163l50-75h240l50 75v113l-39 52h-65l-66-60V185l-20-19 20-22V88"/></defs>
+          <use href="#road" stroke="#10191c" stroke-width="15"/>
+          <use href="#road" stroke="#9da9a6" stroke-width="5"/>
+        </g>
+        <g id="paths"></g>
+        <use href="#plow" x="245" y="8"/>
+        <use href="#elbows" x="40" y="181"/>
+        <use href="#derrick" x="450" y="181"/>
+        <use href="#wheel" x="245" y="190"/>
+        <use href="#signal" x="245" y="341"/>
+        <g class="mapLabel">
+          <text x="280" y="83">Rail Siding</text><text x="83" y="259">Pipe District</text>
+          <text x="477" y="259">Flame Derrick</text><text x="280" y="263">Neutral Town</text>
+          <text x="280" y="420">Spike Line</text>
+        </g>
+        <g transform="translate(253 275)" color="#8dd4dc">
+          <rect width="54" height="28" rx="3" fill="#0e191d" stroke="currentColor" stroke-width="2"/>
+          <text x="7" y="20" class="code">T</text><use href="#vise" x="23" y="3"/>
+        </g>
+        <g transform="translate(27 23)" color="#8dd4dc">
+          <text x="0" y="0" class="code">N</text><path d="M5 5l-9 25 9-7 9 7z" fill="currentColor"/>
+        </g>
+        <g id="stations"></g>
+      </svg>
+      <figcaption class="key">
+        <span><svg viewBox="0 0 24 22"><path d="M0 11h24" stroke="#9da9a6" stroke-width="4"/></svg>Public road</span>
+        <span style="color:var(--good)"><svg viewBox="0 0 24 22"><path d="M0 11h24" stroke="currentColor" stroke-width="6"/></svg>Open</span>
+        <span style="color:var(--hot)"><svg viewBox="0 0 24 22"><use href="#danger"/></svg>Hostile lane</span>
+        <span><svg viewBox="0 0 24 22"><use href="#barred"/></svg>Shut</span>
+        <span style="color:var(--ice)"><svg viewBox="0 0 24 22"><use href="#vise"/></svg>Vise</span>
+        <span style="color:var(--good)"><svg viewBox="0 0 24 22"><use href="#bin"/></svg>Bin</span>
+      </figcaption>
+    </figure>
+    <div id="ledger" aria-live="polite" aria-atomic="true"></div>
+  </div>
+  <p class="note"><strong>Two Flame posts, separate orders.</strong> The lower patrol follows the first choice. The upper counter honors the second. The crew that withdraws from the rim closes shop and leaves peacefully. Every public road still leads back to T.</p>
+</section>
+<section aria-labelledby="rosterTitle">
+  <header><b>02</b><h2 id="rosterTitle">Read the kit before the shot</h2><small>2 body rigs / 9 roles</small></header>
+  <div class="controls tabs" role="tablist" aria-label="Enemy families">
+    <button role="tab" id="pipeTab" aria-controls="family" aria-selected="true"><svg aria-hidden="true" viewBox="0 0 70 58"><use href="#elbows"/></svg><span>Pipe Crew <span>(TBD)</span></span></button>
+    <button role="tab" id="flameTab" aria-controls="family" aria-selected="false" tabindex="-1"><svg aria-hidden="true" viewBox="0 0 70 58"><use href="#derrick"/></svg><span>Flame Crew <span>(TBD)</span></span></button>
+    <button role="tab" id="railTab" aria-controls="family" aria-selected="false" tabindex="-1"><svg aria-hidden="true" viewBox="0 0 70 58"><use href="#plow"/></svg><span>Rail Crew <span>(TBD)</span></span></button>
+  </div>
+  <div class="row views">
+    <p><strong>Head first.</strong> Read the crew and role above cover, even with the paint stripped away.</p>
+    <div class="controls" role="group" aria-label="Roster view">
+      <button aria-pressed="true">Full kit</button>
+      <button aria-pressed="false">Head peek</button>
+      <button aria-pressed="false">Silhouette</button>
+    </div>
+  </div>
+  <div role="tabpanel" id="family" aria-labelledby="pipeTab" tabindex="0"></div>
+  <p class="note"><strong>Light</strong> · Hook, shove 2 m or pin 36 ticks with a heavy thrust. <strong>Heavy</strong> · Holds ground and resists stagger. Flank the guard, strike with a heavy Breaker Wedge or pair exposed weak hits for Agile shear.</p>
+</section>
+<section aria-labelledby="yardsTitle">
+  <header><b>03</b><h2 id="yardsTitle">Landmarks &amp; firing lanes</h2><small>South cut to north rim</small></header>
+  <div class="strip" id="strip"></div>
+</section>
+<footer>01 Jan 2027 · Proposed graybox · All place, crew and role names TBD · Distances in metres</footer>
+</main>
+<script>
+const routes = [
+  ['P','U','Cross from west to east','Take the high walk above hostile Flame sweepers.'],
+  ['P','R','Climb the west side','Stay on the terraces to reach the Rail gate.'],
+  ['F','U','Climb the east side','Use both Flame walks and avoid the hook patrol.'],
+  ['F','R','Cross from east to west','Reach the Rail gate above hostile Pipe stairs.']
+];
+const posts = {
+  P: ['Pipe crosswalk','Friendly reel patrol','Hook pair at west stairs','Tow Hook · Scrap Brake',176,218,'M110 214H194L240 243'],
+  F: ['Flame lower walk','Friendly sweepers','Fire lane on east floor','Split Chute · Flame Lance',384,218,'M450 214H366L320 243'],
+  R: ['Rail plow gate','Rail guard','Rail guard leaves','Spade Stock · Barrier Clamp',183,126,'M110 169L225 88'],
+  U: ['Flame upper walk','Flame guard','Flame guard leaves','Flash Drum · Stove Fork',377,126,'M450 169L335 88']
+};
+const routeButtons = [...document.querySelectorAll('.routes button')];
+function selectRoute(index) {
+  const [home,rim,heading,detail] = routes[index];
+  routeButtons.forEach((button,i)=>button.setAttribute('aria-pressed', i===index));
+  let paths='', stations='', rows='';
+  for(const [id, [label,staff,absent,stock,x,y,path]] of Object.entries(posts)) {
+    const active = id===home || id===rim;
+    const rival = !active && (id==='P' || id==='F');
+    const color = active ? '#a7dfaa' : rival ? '#ff9470' : '#bac6c9';
+    const state = active ? 'Open' : rival ? 'Hostile' : 'Withdrawn';
+    paths += `<path d="${path}" fill="none" stroke="${active ? color : '#647175'}" stroke-width="${active?8:4}" stroke-dasharray="${active?'none':'6 6'}"/>`;
+    if(rival) {
+      paths += `<g transform="${id==='P'?'':'translate(560 0) scale(-1 1)'}" color="${color}">
+        <path d="M49 275l49 28h58" stroke="currentColor" stroke-dasharray="9 5" stroke-width="6" fill="none"/>
+        <use href="#danger" x="153" y="292"/></g>`;
+    }
+    stations += `<g color="${color}" transform="translate(${x-39} ${y-17})">
+      <rect width="78" height="34" rx="4" fill="#0e191d" stroke="currentColor" stroke-width="2"/>
+      <text class="code" x="7" y="23">${id}</text>
+      ${active ? '<use href="#vise" x="23" y="5" color="#8dd4dc"/><use href="#bin" x="50" y="5"/>' :
+        '<use href="#barred" x="36" y="6"/>'}</g>`;
+    rows += `<div class="stop ${active?'':rival?'rival':'shut'}"><b>${id}</b><div>
+      <div class="status"><strong>${label}</strong><span>${state}</span></div>
+      <p>${active ? staff + ' · Vise + bin<br>' + stock : absent + ' · Vise and bin shut'}</p></div></div>`;
+  }
+  document.getElementById('paths').innerHTML = paths;
+  document.getElementById('stations').innerHTML = stations;
+  document.getElementById('mapDesc').textContent =
+    `From the Spike Line, go north to town. Open shortcuts, vises and bins at ${home} and ${rim}. ${detail} Town vise always open.`;
+  document.getElementById('ledger').innerHTML = `<h3><span class="label">Route ${'ABCD'[index]} · T + ${home} + ${rim}</span>${heading}</h3>
+    ${rows}<div class="stop town"><b>T</b><div><div class="status"><strong>Neutral Town</strong><span>Always open</span></div>
+    <p>Powered vise · Recovery tray · Respec</p></div></div><p style="padding:10px 14px;border-top:1px solid var(--line)">${detail}</p>`;
+}
+routeButtons.forEach((button,i)=>button.addEventListener('click',()=>selectRoute(i)));
+selectRoute(0);
+
+const families = [
+  {
+    color:'#D5A340', read:'Pipe · Asymmetric welded caps and lopsided goggles',
+    fighters:[
+      ['Reel hand','Tow Hook','Pulley axle','Cable goes taut. Break the pull behind a boiler skin.',201,112],
+      ['Bell runner','Fan Wheel · Scrap Bell','Thumb wheel hub','Watch the spinning thumb. Back out past 12 m.',160,94],
+      ['Pipe captain','Slide Pole · Crook Barb','Shoulder stop pin','Nested sleeves lock straight. Cross the line of the thrust.',88,78]
+    ],
+    lesson:['Retreat past the rooted 3.8 m thrust. Fire while the pole retracts.',
+      'The pole folds. A short advance brings the 2.2 m barb into reach before the next extension.',
+      'Sidestep at the elbow. Bruiser can break guard with a heavy Wedge or cash rust on the exposed pin.']
+  },
+  {
+    color:'#E06A2B', read:'Flame · Brimless furnace bells and projecting respirators',
+    fighters:[
+      ['Sweeper','Flame Lance','Outer hip valve','Pilot flares. Cross behind the 6 m sweep.',68,126],
+      ['Fan gunner','Split Chute · Sawblade Wide Sight','Sight pivot','Teeth settle level. Hide behind a column before the five-lane fan.',183,82],
+      ['Flame captain','Split Chute · Choke Cone · Flame Lance','Outer tank cap','Hose rises for a low sweep. Read the copper bell next.',32,45]
+    ],
+    lesson:['Stay outside the 6 m sweep and aim for the tank cap as the hose falls.',
+      'The copper bell rises. One trunk travels 12 m, then fans across the retreat line.',
+      'Stop the trunk with a column. Tech can pre-light with Pilot Jet, clamp a Ratchet and vent on tooth 10 or 11.']
+  },
+  {
+    color:'#C9413B', read:'Rail · Flat-topped iron helms and locomotive visors',
+    fighters:[
+      ['Brakeman','Ticket Punch · Slag Three','Near knee crank','Punch tab rises for a stopping shot. Move when the three caps come out.',85,155],
+      ['Surveyor','Survey Barrel · Spade Stock','Breech ladder hinge','Foot drops. Break the line or hook the shooter off the step.',181,81],
+      ['Rail captain','Pile Driver · Spade Stock · Barrier Clamp','Cheek piston','Heel plants for a hammer volley. Watch the red lever.',145,85]
+    ],
+    lesson:['Cross under the planted rifle as each 40-tick hammer shot kicks it high.',
+      'The jaw bites a car side. The kick disappears and the planted shot still pierces.',
+      'Flank beyond the 45° pivot. Use two exposed Bolt hits for Agile shear or close during the 120-tick rip.']
+  }
+];
+
+// Crew-specific equipment sits behind the common torso or on its hand rail.
+const packs = [
+  [
+    '<path d="M54 90V54l10-10h14v13H69v33z"/><path d="M52 61h19v8H52zM73 42h6v17h-6z" fill="#95896a"/>',
+    '<path d="M66 84V66L43 51l8-13 29 17 5 31z"/><path d="M40 54l11-19 7 5-11 18z" fill="#95896a"/>',
+    '<path d="M39 91V51L54 36h22v18H61v37zM158 73V39h19l11 10v11h-14v13z"/><path d="M36 60h27v8H36zM69 33h8v24h-8zM155 57h21v8h-21z" fill="#95896a"/>'
+  ],
+  [
+    [36,60,17,39],[32,54,19,55],[19,50,26,46]
+  ],
+  [
+    '<path d="M64 85V42l17 8v36z"/>',
+    '<path d="M63 88V41l16 9v35z"/>',
+    '<path d="M44 85V44l19 11 9 30zM168 73V45l13 10 3 26z"/>'
+  ]
+];
+function backpack(crew,i) {
+  if(crew!==1) return packs[crew][i];
+  const [left,right,w,top] = packs[crew][i];
+  return [left,right].map(x=>`<g transform="translate(${x} ${top})">
+    <path d="M0 10L5 0H${w-5}L${w} 10V${120-top}l-5 7H5l-5-7Z" fill="#222b2f"/>
+    <path d="M4 11L7 3h5v${110-top}H4Z" fill="#495354" stroke="none"/>
+    <path d="M-2 17h${w+4}v8h-${w+4}zM-2 ${101-top}h${w+4}v8h-${w+4}zM5 -5h${w-10}v7H5z"/>
+  </g>`).join('') + '<path d="M45 105Q5 173 68 126L122 119" fill="none" stroke="#080f12" stroke-width="9"/><path d="M45 105Q5 173 68 126L122 119" fill="none" stroke="#9e592f" stroke-width="3"/>';
+}
+const rifle = `<path d="M108 88l14 1 13-6h42l10 5h39v12h-51l-6 8h-19l-7-6h-14l-17 5z" fill="#58686a"/>
+  <path d="M133 87h44l8 5h-53z" fill="#bcc0ad" stroke="none"/>
+  <path d="M148 103h19l-4 22h-15z" fill="#4c595c"/><path d="M137 96h22v5h-22z"/> `;
+const pistol = `<path d="M122 97l12-13h48v17h-28l-12 18h-17l9-19z" fill="#526066"/>
+  <path d="M138 85h34v10h-34z"/><path d="M147 91h20v12h-20z" fill="#b39057"/>`;
+const chute = '<path d="M184 88l35-11 11 7v20l-11 6-35-10z"/><path d="M185 92l32-7v17l-32-5z" fill="#5f4032"/><path d="M218 78h6v31h-6z" fill="#d5ada0"/>';
+const lance = '<path d="M172 103h50l12 6-12 7h-50z" fill="#3a4649"/><path d="M213 102h9v15h-9zM230 105l15-4v17l-15-5z"/><path d="M69 126Q171 158 179 110" stroke="#0a1113" stroke-width="8" fill="none"/><path d="M69 126Q171 158 179 110" stroke="#be6a38" stroke-width="3" fill="none"/><circle cx="68" cy="126" r="8"/>';
+const spade = '<path d="M165 100l15 3 13 93h-16z" fill="#647173"/><path d="M172 130l13-6 2 12-14 6zM171 193h30l5 11h-38z"/>';
+const weapons = [
+  [
+    rifle + '<path d="M191 99h28v17h-28z"/><circle cx="201" cy="112" r="12"/><path d="M208 112h24l8 10 13-2 5-14-11 7-8-10h-31z" fill="#bfb491"/>',
+    pistol + '<path d="M174 88l33-11v32l-33-10z"/><path d="M204 75h8v36h-8z" fill="#bdb49b"/><circle cx="160" cy="94" r="12"/><circle cx="160" cy="94" r="6" fill="#463a22"/>',
+    '<path d="M35 101l100-4 97-11 3 9-105 13-95 6z" fill="#909c96"/><path d="M72 96l41-2 3 17-42 2zM153 92l33-4 2 14-33 4zM201 87l11-1 2 14-10 1z"/><path d="M229 86l30-8 9 15-13 20-1-15-25-2z"/>'
+  ],
+  [
+    rifle + lance,
+    rifle + chute + '<path d="M164 85l-5-10 9 1-1-10 10 4 4-11 7 11 9-6-1 11 10-2-6 12z" fill="#b0b6a7"/><circle cx="183" cy="82" r="7"/>',
+    rifle + chute + lance + '<path d="M227 86h9l22-8v31l-22-8h-9z"/><path d="M251 79h8v29h-8z" fill="#fcc286"/>'
+  ],
+  [
+    pistol + '<path d="M172 82h39v18h-39z" fill="#849196"/><path d="M180 88h23v6h-23zM195 75h8v8h-8z"/><path d="M143 89h6v13h-6zM153 89h6v13h-6zM163 89h6v13h-6z" fill="#e8ba6b"/>',
+    spade + rifle + '<path d="M181 86h87v6h-87zM181 97h87v5h-87z" fill="#99a9ab"/><path d="M177 64h8v23h-8zM256 82h8v23h-8z"/><path d="M177 70h5m-5 6h5" stroke="#f8d3ba"/>',
+    spade + rifle + '<path d="M123 84l8-19 18 11 23 4v18h-49z"/><path d="M128 80h39v11h-39z" fill="#afbab4"/><path d="M133 79h10v14h-10zM155 79h6v14h-6z"/><path d="M200 100h42v12h-29v16h28v10h-42z" fill="#808d90"/><path d="M203 107l-12-28 7-3 14 29zM224 109h15v7h-15zM224 124h15v6h-15z"/>'
+  ]
+];
+// Full figures and barricade views share the same nine head drawings and neck position.
+const helmets = [
+  [
+    {
+      cue:'Tilted tin cap · One brass zoom goggle · Crooked ear vent',
+      svg:`
+        <path d="M98 40L88 36 86 24 75 27 78 35 81 34 84 46 102 53Z" fill="#97783e"/>
+        <path d="M74 24L86 21 88 27 76 30Z"/>
+        <path d="M94 33L135 27 144 40 139 61 126 68 105 64 95 54Z" fill="#625746"/>
+        <path d="M96 46L133 42 138 59 126 66 106 61Z" fill="#84725b"/>
+        <path d="M95 38L139 33 145 41 98 50Z" fill="#182427"/>
+        <path d="M91 38L95 24 106 16 125 12 135 17 141 26 150 28 151 33 92 42Z"/>
+        <path d="M94 34L99 25 108 19 125 15 112 23 108 32Z" fill="#ffda83" stroke="none"/>
+        <path d="M93 37L143 28M118 15L123 31" fill="none" stroke="#614321"/>
+        <path d="M117 19L123 17M119 24L125 22" stroke="#f2dfaf"/>
+        <path d="M122 54L137 52 135 60 126 63Z" fill="#383d38"/>
+        <path d="M107 41L123 39 123 44 109 47Z" fill="#ebcf97"/>
+        <circle cx="138" cy="44" r="15" fill="#a96e2b"/>
+        <circle cx="144" cy="43" r="14" fill="#ffcc58"/>
+        <circle cx="144" cy="43" r="9.5" fill="#28434a"/>
+        <path d="M137 43L142 36 149 37 141 44Z" fill="#c1ded7" stroke="none"/>`
+    },
+    {
+      cue:'Notched welding hood · Jagged clip · Mismatched goggles',
+      svg:`
+        <path d="M94 30L143 28 149 48 138 65 118 68 99 60 93 51Z" fill="#474842"/>
+        <path d="M109 48L142 46 138 61 125 66 115 61Z" fill="#8e7650"/>
+        <path d="M121 57L135 55M124 61L132 60" stroke="#282c25"/>
+        <path d="M100 25L91 10 103 13 106 5 114 13 124 7 125 26Z" fill="#c7b383"/>
+        <path d="M80 20L93 14 113 14 117 21 124 15 149 19 156 37 144 36 139 30 134 36 105 34 100 42 87 39Z"/>
+        <path d="M81 21L94 15 102 34 99 41 87 39Z" fill="#806332"/>
+        <path d="M96 18L111 18 115 26 125 19 146 22 141 25 103 24Z" fill="#ffe09a" stroke="none"/>
+        <path d="M103 27L135 28 134 34 106 33Z" fill="#354043"/>
+        <circle cx="94" cy="33" r="4" fill="#c9bfa1"/>
+        <path d="M98 42L149 38 150 47 99 52Z" fill="#101c1f"/>
+        <circle cx="115" cy="46" r="11"/><circle cx="115" cy="46" r="7" fill="#385155"/>
+        <path d="M132 38H148L146 50 131 51Z" fill="#d2bb84"/>
+        <path d="M135 41H145L143 47H134Z" fill="#263739" stroke="none"/>
+        <path d="M111 45L115 42M136 44H140" stroke="#c3dad3"/>`
+    },
+    {
+      cue:'Crossed pipes · Offset brow dial · Twin mask valves',
+      svg:`
+        <path d="M103 23L140 4 144 10 110 29Z" fill="#b58c46"/>
+        <path d="M95 10L99 4 140 22 135 28Z" fill="#d7b163"/>
+        <path d="M91 11L97 2 104 5 98 15ZM135 5L142 2 148 11 141 15Z"/>
+        <path d="M91 30L102 21 141 21 150 32 146 61 133 72 106 68 93 57Z"/>
+        <path d="M92 31L104 23 111 32 110 65 95 56Z" fill="#765e35"/>
+        <path d="M103 24H139L144 30 111 31Z" fill="#ffe49c" stroke="none"/>
+        <path d="M105 34H148V47H105Z" fill="#1c2626"/>
+        <path d="M114 39H144" stroke="#d8e1cf" stroke-width="3"/>
+        <path d="M115 48L139 49 134 67 123 69Z" fill="#5f5b4b"/>
+        <path d="M121 52L125 63M127 52L130 63" fill="none"/>
+        <circle cx="107" cy="58" r="10" fill="#8e8b76"/><circle cx="144" cy="57" r="9" fill="#8e8b76"/>
+        <path d="M101 58H113M107 52V64M139 57H149M144 52V62" stroke-width="3"/>
+        <circle cx="100" cy="28" r="12" fill="#78633a"/><circle cx="100" cy="28" r="9" fill="#f2e5bc"/>
+        <path d="M100 30L105 23" stroke="#9e452c" stroke-width="3"/>
+        <path d="M117 27H118M138 27H139M97 43H98" stroke-width="3" stroke="#f0d79b"/>`
+    }
+  ],
+  [
+    {
+      cue:'Tapered dome · Forward canister · Looped cheek hoses',
+      svg:`
+        <path d="M123 47C114 79 86 40 73 68M105 51C97 72 77 18 68 65" fill="none" stroke-width="8"/>
+        <path d="M123 47C114 79 86 40 73 68M105 51C97 72 77 18 68 65" fill="none" stroke="#a04e2d" stroke-width="3"/>
+        <path d="M94 43L99 24 109 15 123 13 135 19 141 35 138 53 122 65 102 56Z" fill="#252d30"/>
+        <path d="M97 40L102 26 110 18 121 16 111 28 108 38Z" fill="#566164" stroke="none"/>
+        <path d="M116 15L125 13 132 18 135 25 126 23Z"/>
+        <path d="M106 33L137 27 143 37 129 46 111 44Z" fill="#10181a"/>
+        <path d="M111 35L125 33 123 41 113 40ZM130 32L138 31 139 36 131 40Z" fill="#ffc167" stroke="none"/>
+        <circle cx="105" cy="53" r="7"/><circle cx="105" cy="53" r="3" fill="#465356"/>
+        <path d="M115 50L132 41 154 45 155 62 131 68 118 61Z" fill="#4c5552"/>
+        <path d="M130 43L141 42 143 66 133 68Z"/>
+        <path d="M145 42L157 43 162 50 160 61 151 66 145 64Z"/>
+        <path d="M151 47L157 49 156 59 151 61Z" fill="#252f31"/>`
+    },
+    {
+      cue:'Squat diving bell · Wide amber slit · Angled jaw filters',
+      svg:`
+        <path d="M88 49L90 35 100 23 114 18 135 20 149 30 154 47 146 58 124 67 100 59Z" fill="#343c3d"/>
+        <path d="M93 36L103 24 116 20 130 22 108 31 105 38Z" fill="#7a807b" stroke="none"/>
+        <path d="M86 41L94 29 109 26 143 27 154 33 157 47 143 54 104 55 88 51Z" fill="#a34928"/>
+        <path d="M92 39L102 30 143 30 152 36 153 47 144 51 103 52 92 48Z"/>
+        <path d="M100 38L107 34H144L150 38V45L143 48H105L100 45Z" fill="#1a2020"/>
+        <path d="M105 39L144 38V43L106 44Z" fill="#ffcb67" stroke="none"/>
+        <path d="M112 52L137 51 132 64 118 66Z" fill="#854328"/>
+        <path d="M117 56H132M119 60H130"/>
+        <path d="M98 45L114 54 101 70 83 60ZM144 46L135 56 147 70 163 57Z" fill="#4e5350"/>
+        <path d="M87 53L106 64 102 71 82 60ZM140 63L157 50 163 57 147 70Z"/>
+        <path d="M95 51L108 59M144 57L153 50" stroke="#bcb9a9"/>`
+    },
+    {
+      cue:'Flanged furnace bell · Two brow stacks · Copper snout grille',
+      svg:`
+        <path d="M88 32V10H101V29ZM140 28V8H153V34Z" fill="#545756"/>
+        <path d="M85 7H103V14H85ZM138 5H155V12H138Z"/>
+        <path d="M77 52L88 38 95 22 110 15H132L146 22 153 40 164 52 159 60 124 71 88 61Z" fill="#363d3d"/>
+        <path d="M83 50L93 36 100 23 115 17 105 36 104 53Z" fill="#666c68" stroke="none"/>
+        <path d="M79 46L101 51 120 48 153 44 165 53 160 60 122 65 90 62 76 54Z" fill="#a95029"/>
+        <path d="M89 35L103 25 143 25 153 34 129 33 103 37Z"/>
+        <path d="M103 37L133 32 150 35 146 47 123 52 104 48Z" fill="#131a1b"/>
+        <path d="M110 40L129 39 126 45 112 44ZM136 38L146 39 144 43 135 45Z" fill="#ffbd6c" stroke="none"/>
+        <path d="M111 52L137 45 157 51 153 67 124 73 111 65Z"/>
+        <path d="M119 54L137 49 152 53 149 64 125 69 118 63Z" fill="#241f1c"/>
+        <path d="M124 54L127 66M131 52L134 65M138 51L141 64M145 53L147 62" stroke="#f29b54" stroke-width="3"/>`
+    }
+  ],
+  [
+    {
+      cue:'Flat iron box · Central crest fin · Riveted slit',
+      svg:`
+        <path d="M104 24L128 4 132 27Z"/>
+        <path d="M125 10L116 22H125Z" fill="#fa8366" stroke="none"/>
+        <path d="M91 23H147V59L135 66H104L91 58Z" fill="#78858a"/>
+        <path d="M91 23H105V63L91 57Z" fill="#424f55"/>
+        <path d="M92 24H146V29H105Z" fill="#b8c2c1" stroke="none"/>
+        <path d="M89 31H150V38H89Z" fill="#526168"/>
+        <path d="M105 39H147V48H105Z" fill="#172124"/>
+        <path d="M113 43H142" stroke="#d4e4de" stroke-width="2.5"/>
+        <path d="M108 51H143V60H108Z" fill="#586569"/>
+        <path d="M119 53V58M125 53V58M131 53V58"/>
+        <path d="M97 35H98M109 35H110M142 35H143M97 51H98M140 55H141" stroke="#ced0c4" stroke-width="3"/>`
+    },
+    {
+      cue:'Tall beveled wedge · Hinged shutter over one eye',
+      svg:`
+        <path d="M102 24L109 8H130L138 18 142 45 130 67 107 62 99 44Z" fill="#55646a"/>
+        <path d="M109 8H130L137 18 112 22 102 25Z" fill="#9eacac"/>
+        <path d="M113 22L137 18 142 43 130 65 117 58Z" fill="#74868b"/>
+        <path d="M119 22L127 20 131 39 122 41Z" fill="#b5c1bf" stroke="none"/>
+        <path d="M102 35L140 30 144 40 118 47 102 43Z" fill="#172125"/>
+        <path d="M132 36L140 35 139 39 132 40Z" fill="#e8e2c3" stroke="none"/>
+        <path d="M99 29L126 26 131 48 105 52Z"/>
+        <path d="M108 35L123 32 125 42 110 45Z" fill="#25353a"/>
+        <path d="M112 39L121 37" stroke="#f2a68e"/>
+        <circle cx="102" cy="38" r="6" fill="#929d9b"/><circle cx="102" cy="38" r="2" fill="#171f20"/>
+        <path d="M111 52L139 46 129 66 119 62Z" fill="#3e4c51"/>
+        <path d="M122 54L133 51M124 58L130 56" stroke="#b5bdba"/>`
+    },
+    {
+      cue:'Twin fins · Cowcatcher grille · Square jaw plates',
+      svg:`
+        <path d="M88 27V4L103 10 105 27ZM138 27L140 10 155 4V27Z"/>
+        <path d="M91 9L100 13 92 20ZM151 9L152 21 143 13Z" fill="#ff907a" stroke="none"/>
+        <path d="M82 21H154L160 31V56L143 68 108 69 82 56Z" fill="#687882"/>
+        <path d="M82 21H101V58L83 55Z" fill="#39494e"/>
+        <path d="M83 23H153L158 29H102Z" fill="#abb9b9" stroke="none"/>
+        <path d="M79 29H161V36H79Z"/>
+        <path d="M97 36H156V47H97Z" fill="#10191d"/>
+        <path d="M103 41H123M133 41H151" stroke="#f0d9ae" stroke-width="3"/>
+        <path d="M82 46H104V66H82ZM143 46H163V66H143Z" fill="#849293"/>
+        <path d="M102 46L129 42 149 47 154 65 130 74 96 65Z" fill="#222d31"/>
+        <path d="M101 49L129 45 148 49M99 64L130 71 151 64M106 49L103 64M114 48L112 66M122 47L121 68M129 45L130 71M136 47L138 68M143 48L146 65" stroke="#a6afb1" stroke-width="3" fill="none"/>
+        <path d="M87 51H88M96 51H97M87 61H88M155 51H156M156 61H157M90 33H91M150 33H151" stroke="#172427" stroke-width="3"/>`
+    }
+  ]
+];
+
+function portrait(c,i,[name,part,point,,x,y]) {
+  const {cue,svg}=helmets[c][i];
+  if(view!==0) return `<svg role="img" aria-label="${name} above cover. ${cue}." viewBox="58 -6 126 98" style="color:${families[c].color}">
+    <g class="edges" fill="currentColor">${svg}</g>
+    <path d="M58 65H184V92H58Z" fill="#354548"/>
+    <path d="M58 65H184V72H58Z" fill="#718183"/>
+    <path d="M58 65H184M58 72H184" stroke="#11191c" stroke-width="1.5"/>
+    <path d="M58 74H184V81H58Z" fill="url(#hatch)"/>
+    <g fill="#919e9f" stroke="#112125"><circle cx="68" cy="83" r="3"/><circle cx="174" cy="83" r="3"/></g>
+  </svg>`;
+  const heavy=i===2, wide=heavy?1.38:1;
+  const legs = [0,1].map(side=>`<g transform="${side?'translate(218 0) scale(-1 1)':''}">
+    <path d="M81 113l29 10-11 38-24-2z" fill="#414b49"/>
+    <path d="M82 121l16 5-8 23-14 2z" fill="#686e61" stroke="none"/>
+    <path d="M74 153h22l-8 43H64z" fill="#434f53"/>
+    <path d="M76 167h12l-5 21H69z" fill="#7c8b8a" stroke="none"/>
+    <path d="M63 188h26l8 14-4 4H51v-10z" fill="#354043"/>
+    <path d="M54 201h41v6H54z" fill="#11191a"/>
+    <path d="M72 147l20-4 8 10-6 11-22-1z" fill="${c===2?'#65777a':'currentColor'}"/>
+    ${c===2?'<path d="M75 161l-8 28m18-28-8 27" stroke="#c2ceca" stroke-width="5"/><circle cx="85" cy="155" r="8"/><path d="M64 181h20v8H64z"/>':''}
+  </g>`).join('');
+  return `<svg role="img" aria-label="${name}. ${cue}. Carrying ${part}. Weak point at ${point.toLowerCase()}." viewBox="0 0 286 222" style="color:${families[c].color}">
+    <path d="M12 31h14m-14 40h9m-9 40h14m-14 40h9m-9 40h14" stroke="#6d8182" stroke-width="2"/>
+    <path d="M16 207h256" stroke="#425558" stroke-dasharray="4 5"/>
+    <ellipse cx="118" cy="205" rx="99" ry="8" fill="#0f191b"/>
+    <g class="edges" fill="currentColor">
+      <g transform="translate(109 0) scale(${wide} 1) translate(-109 0)">${legs}</g>
+      ${backpack(c,i)}
+      <g transform="translate(109 0) scale(${wide} 1) translate(-109 0)">
+        <path d="M75 73l23-17 41 4 20 27-27 41H84z" fill="#434f52"/>
+        <path d="M86 67l28 7 23-10 7 39-31 16-29-12z" fill="${c===2?'#77868a':'#8c8166'}"/>
+        <path d="M86 67l28 7-1 45-29-12z" fill="#465455"/>
+        <path d="M79 111l53 5 4 17-56-4z" fill="#332f2b"/>
+        <path d="M87 112h11v16H87zM108 116h14v10h-14z" fill="#b7ad91"/>
+        <path d="M59 85l6-20 19-6 16 11 1 19-17 8z"/>
+        <path d="M65 67l19-7 15 11-23-1-15 13z" fill="#fff" opacity=".25" stroke="none"/>
+        <path d="M61 86l17-5 22 8-17 8z" fill="#1a272b" opacity=".6"/>
+        <circle cx="88" cy="78" r="4" fill="#c4bca8"/>
+        ${heavy?'<path d="M68 88l-9 46 31 14 19-9-8-44z" fill="#5b686b"/><path d="M64 113l32 10-4 10-31-10z"/><path d="M67 93l9 2-7 33-9-4z" fill="#98a6a2"/>':''}
+      </g>
+      ${svg}
+      <path d="M134 79l28-3 24 26-12 16-29-17z" fill="#4a5656"/>
+      ${weapons[c][i]}
+      <path d="M74 96l19-7 10 14 27-5 9 14-44 14-20-13z" fill="#677376"/>
+      <path d="M76 99l15-6 7 12 24-4 3 6-30 9z" fill="#98a19b" stroke="none"/>
+      <path d="M102 104l5 16 7-2-5-16z"/>
+      <path d="M124 96l14-1 8 8-5 11-14 1z" fill="#3a4546"/>
+      <path d="M132 99l3 12m4-10 2 8" stroke="#838c81"/>
+      ${i===1 || (i===0 && c===0)?'<path d="M167 100l12-1 8 8-5 9-14-2z" fill="#525f5c"/>':''}
+    </g>
+    <use href="#target" x="${x}" y="${y}"/>
+  </svg>`;
+}
+const tabs=[...document.querySelectorAll('.tabs button')];
+const views=[...document.querySelectorAll('.views button')];
+let view=0;
+views.forEach((button,i)=>button.addEventListener('click',()=>{
+  view=i;
+  views.forEach((option,j)=>option.setAttribute('aria-pressed',i===j));
+  selectFamily(tabs.findIndex(tab=>tab.getAttribute('aria-selected')==='true'));
+}));
+function selectFamily(index) {
+  tabs.forEach((tab,i)=>{
+    tab.tabIndex = index===i?0:-1;
+    tab.setAttribute('aria-selected',i===index);
+  });
+  const family = document.getElementById('family');
+  family.setAttribute('aria-labelledby',tabs[index].id);
+  family.classList.toggle('cutout',view===2);
+  const {read,fighters,lesson} = families[index];
+  family.innerHTML = `<div class="subhead"><strong>${read}</strong>
+    ${view===0?'<span class="label" style="display:flex;gap:6px;align-items:center"><svg aria-hidden="true" viewBox="-16 -16 32 32" style="width:22px"><use href="#target"/></svg>Exposed weak point</span>':'<span class="label">Head only · Above cover</span>'}</div>
+    <div class="cards">${fighters.map((fighter,i)=>{
+      const [name,part,point,tell]=fighter;
+      return `<article><div class="row"><h3>${name}</h3><span class="tag ${i===2?'heavy':''}">${i===2?'Heavy':'Light'}</span></div>
+        <div class="sheet drawing">${portrait(index,i,fighter)}</div>
+        <p class="headCue"><strong>Head</strong> · ${helmets[index][i].cue}</p>
+        <dl><dt>Strip</dt><dd>${part}</dd><dt>Weak</dt><dd>${point}</dd><dt>Tell</dt><dd>${tell}</dd></dl></article>`;
+    }).join('')}</div>
+    <div class="lesson">${lesson.map((text,i)=>`<p><span class="label">${['Captain · Teach','Phase 2 · Break','Counter'][i]}</span>${text}</p>`).join('')}</div>`;
+}
+tabs.forEach((tab,i)=>{
+  tab.addEventListener('click',()=>selectFamily(i));
+  tab.addEventListener('keydown',event=>{
+    const next = {ArrowRight:(i+1)%3,ArrowLeft:(i+2)%3,Home:0,End:2}[event.key];
+    if(next===undefined) return;
+    event.preventDefault();
+    tabs[next].focus();
+    selectFamily(next);
+  });
+});
+selectFamily(0);
+
+const zones = [
+  ['Spike Line','signal','Tow Hook · 12 m','Sight the fork. Pull the light off the step, then brake back onto the ties.',
+    '<path d="M104 77h89v9h-89zm7 9h7v27h-7zm67 0h7v27h-7z" fill="#728083"/><path d="M126 51h10v9h-10zM123 60h16v17h-16z" fill="#c9413b"/><path d="M128 67L53 99m4-10-7 12 15 1" stroke="#8dd4dc" stroke-width="3" fill="none"/>'],
+  ['Neutral Town','wheel','Split Chute · 8 m','Dock below the white wheel. Sweep five cans in Test and leave with live ammo intact.',
+    '<path d="M69 84h125v6H69z" fill="#849496"/>' + [76,101,126,151,176].map(x=>`<path d="M${x} 70h10v14h-10z" fill="#f2bd55"/><path d="M33 104L${x+5} 78" stroke="#8dd4dc" stroke-width="1.8"/>`).join('')],
+  ['Pipe District','elbows','Barrier Clamp · 0.20 m','Climb toward the elbows. Bite the boiler lip or run the magnet arc under the balcony.',
+    '<path d="M79 76h102v36H79z" fill="#546569"/><path d="M76 72h108v8H76z" fill="#d5a340"/><path d="M47 66h65v6H65v8h20v9H54z" fill="#8dd4dc"/><path d="M21 109q44-30 109-6" fill="none" stroke="#f2bd55" stroke-width="5" stroke-dasharray="4 9"/>'],
+  ['Flame Derrick','derrick','Flame Lance · 6 m','Read the paired tanks. Sweep the offset doors or pin the first light through the gap.',
+    '<path d="M111 110V42h68v68h-16V55h-37v55z" fill="#687375"/><path d="M53 94l103-29-17 16 24 10-17 9 10 10z" fill="#e06a2b"/><path d="M57 94l75-9-16 9 18 7z" fill="#f2bd55"/>'],
+  ['Rail Siding','plow','Survey Barrel · 100 m','Aim between the fins. Settle at the far plate or step up to the 65 m Counterweight notch.',
+    '<path d="M21 111L162 54m-83 57 91-57" stroke="#778889" stroke-width="5"/><path d="M40 104L161 42" stroke="#8dd4dc" stroke-width="2" stroke-dasharray="7 3"/><use href="#target" x="161" y="42"/>']
+];
+document.getElementById('strip').innerHTML = zones.map(([name,icon,part,tip,drawing])=>
+  `<article><div class="sheet"><svg viewBox="0 0 200 120" role="img" aria-label="${name}. ${tip}">
+    <path d="M0 74l36-19 53 18 23-12 37 9 51-29v79H0z" fill="#28383a"/>
+    <path d="M0 110l85-27 115 13v24H0z" fill="#344448"/>
+    <use href="#${icon}" x="${icon==='plow'?104:16}" y="9"/>
+    <g class="edges">${drawing}</g></svg></div><div><h3>${name}</h3><p class="label">${part}</p><p>${tip}</p></div></article>`
+).join('');
+</script>
+</body>
+</html>
