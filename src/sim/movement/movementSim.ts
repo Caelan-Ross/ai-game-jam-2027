@@ -39,7 +39,15 @@ export const WALLS = [
   box('front', RANGE.left, RANGE.right, RANGE.front - 0.2, RANGE.front, 4),
   box('back', RANGE.left, RANGE.right, RANGE.back, RANGE.back + 0.2, 4),
 ];
-export const SOLIDS = [TABLE, VISE, BITE_RAIL, PLATFORM, ...WALLS];
+// The closed shed and the retaining bins occupy the perimeter only. Share
+// these footprints with movement, projectile clipping and the rendered yard.
+export const SHED = box('repair-shed', -10, -4.62, -14, -9.8, 3.6);
+export const SCRAP_BINS = [
+  box('west-scrap', -10, -7.14, -9.8, -6.3, 1.34),
+  box('east-scrap', 4.75, 10, -14, -10.32, 1.61),
+  box('south-scrap', 6.65, 10, 3.93, 6, 1.23),
+];
+export const SOLIDS = [TABLE, VISE, BITE_RAIL, PLATFORM, SHED, ...SCRAP_BINS, ...WALLS];
 export const clamp = (v: number, low: number, high: number) => Math.max(low, Math.min(high, v));
 
 export function nearVise(p: Vec3) {

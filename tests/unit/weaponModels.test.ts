@@ -2,6 +2,8 @@ import * as T from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { GameSim, PARTS, STARTERS, resolveWeapon, type WeaponId } from '../../src/sim';
 import { ViewmodelRenderer } from '../../src/render/viewmodelRenderer';
+import { preloadRangeMaterials, surface } from '../../src/render/lowPolyFactory';
+import { atlasRect, atlasSize } from '../../src/render/materials/textures';
 import {
   buildPartModel, countTriangles, createRevolverFrame, createRifleFrame, createSpearFrame,
   ensureDefaultPartModelsRegistered, getPartModelFactory, listRegisteredPartModels, registerPartModel,
@@ -62,7 +64,7 @@ describe('procedural weapon library', () => {
     expect(meshes(root).length).toBeLessThanOrEqual(2);
     expect(new Set(meshes(root).map(m => m.material)).size).toBe(1);
     for (const mesh of meshes(root)) {
-      expect(mesh.material).toMatchObject({ flatShading: true, roughness: 0.75, vertexColors: true });
+      expect(mesh.material).toMatchObject({ flatShading: false, roughness: 1, metalness: 1, vertexColors: true });
       for (const attribute of Object.values(mesh.geometry.attributes)) {
         expect(attribute.array.every(Number.isFinite)).toBe(true);
       }
@@ -226,30 +228,42 @@ describe('runtime assembly', () => {
     kit.dispose();
   });
 
-  it.each([['sawblade_sight', 'KILL THIS WAY'], ['widows_mirror', 'NEXT OF KIN']])(
-    'keeps the %s stencil on the baked material and releases maps once', (id, text) => {
-      const noop = () => {};
-      const ctx = { canvas: { width: 1024, height: 512 }, fillRect: noop, fillText: vi.fn(),
-        getImageData: () => ({ data: new Uint8ClampedArray(4) }), putImageData: noop, save: noop,
-        restore: noop, translate: noop, beginPath: noop, rect: noop, clip: noop, lineTo: noop,
-        fill: noop, drawImage: vi.fn() };
-      vi.stubGlobal('document', { createElement: () => ({ getContext: () => ctx }) });
+  it.each([['sawblade_sight', surface.saw], ['widows_mirror', surface.kin]] as const)(
+    'maps the %s stencil without a canvas upload and releases shared maps once', async (id, slot) => {
+      const createElement = vi.fn();
+      vi.stubGlobal('document', { createElement });
+      vi.stubGlobal('Image', class { async decode() {} });
+      await preloadRangeMaterials();
       const model = buildPartModel(id);
-      expect(ctx.fillText).toHaveBeenCalledWith(text, expect.any(Number), expect.any(Number));
-      expect(ctx.drawImage).toHaveBeenCalled();
+      const { x, y, width, height } = atlasRect(slot);
+      const corners = new Set<number>();
+      for (const mesh of meshes(model.root)) {
+        const uv = mesh.geometry.attributes.uv;
+        for (let i=0; i<uv.count; i++) {
+          const u = Math.round(uv.getX(i)*atlasSize) - x;
+          const v = Math.round((1-uv.getY(i))*atlasSize) - y;
+          if ((u === 0 || u === width) && (v === 0 || v === height)) corners.add(2*u/width + v/height);
+        }
+      }
+      expect(corners.size).toBe(4);
+      expect(createElement).not.toHaveBeenCalled();
       const material = meshes(model.root)[0].material as T.MeshStandardMaterial;
-      expect(material.roughnessMap).toBe(material.bumpMap);
+      expect(material.bumpMap).toBeNull();
+      expect(material.roughnessMap).toBe(material.aoMap);
+      expect(material.roughnessMap).toBe(material.metalnessMap);
+      expect(material.normalMap).not.toBe(material.roughnessMap);
       const neighbour = buildPartModel('bolt');
       expect((meshes(neighbour.root)[0].material as T.MeshStandardMaterial).map).toBe(material.map);
       const map = vi.spyOn(material.map!, 'dispose');
       const mask = vi.spyOn(material.roughnessMap!, 'dispose');
+      const normal = vi.spyOn(material.normalMap!, 'dispose');
       const paint = vi.spyOn(material, 'dispose');
       model.dispose();
       model.dispose();
       expect(map).not.toHaveBeenCalled();
       expect(mask).not.toHaveBeenCalled();
       neighbour.dispose();
-      for (const release of [map, mask, paint]) expect(release).toHaveBeenCalledTimes(1);
+      for (const release of [map, mask, normal, paint]) expect(release).toHaveBeenCalledTimes(1);
     });
 
   it.each([['bolt', 'elbow'], ['pile_driver', 'cheek-piston']])(

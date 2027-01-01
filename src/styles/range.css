@@ -57,6 +57,28 @@ canvas#game-canvas {
   outline: none;
 }
 
+.startup-error {
+  position: fixed;
+  inset: 24px;
+  margin: auto;
+  max-width: 480px;
+  height: fit-content;
+  max-height: calc(100% - 48px);
+  padding: 22px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  z-index: 9999;
+  border: 2px solid var(--panel-border);
+  border-top: 4px solid var(--fit);
+  background: #141e22;
+  line-height: 1.5;
+}
+
+.startup-error strong { font: 700 22px var(--font-display); }
+.startup-error details { margin-top: 16px; font: 12px/1.5 var(--font-mono); }
+.startup-error summary { cursor: pointer; color: var(--worn); }
+.startup-error pre { white-space: pre-wrap; user-select: text; }
+
 /* HUD Layer — never blocks pointer except interactive overlays */
 .hud-layer {
   --ui-scale: 1;
@@ -65,6 +87,12 @@ canvas#game-canvas {
   inset: 0;
   pointer-events: none;
   font-family: var(--font-mono);
+}
+
+/* The debug inspection pose puts the receiver at the focus point. Keep
+   peripheral loadout information visible without painting over the model. */
+.hud-layer.inspecting :is(.reticle, .optic-mark, .hud-feedback, .tool-state) {
+  visibility: hidden;
 }
 
 /* Center Fixed Reticle (0.50, 0.50) */
@@ -134,6 +162,19 @@ canvas#game-canvas {
 
 .reticle.ads {
   opacity: 0;
+}
+
+/* An open etched center leaves the precise point of impact visible. */
+.optic-mark {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 6px;
+  height: 6px;
+  border: 1px solid #ffdfa0;
+  box-shadow: 0 0 0 1px #191512cc;
+  border-radius: 50%;
 }
 
 .reticle.spread-fan {

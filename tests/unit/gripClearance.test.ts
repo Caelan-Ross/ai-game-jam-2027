@@ -1,0 +1,204 @@
+import * as T from 'three';
+import { describe, expect, it } from 'vitest';
+import { atlasRect, atlasSize, surface } from '../../src/render/materials/textures';
+import { buildPartModel, createRevolverFrame, createSpearFrame, disposeHardware, ScrapKit, WeaponAssembly } from '../../src/render/weapons';
+import { palmBrake } from '../../src/render/weapons/parts/palmBrake';
+import { SPEAR_CROSS_SECTION } from '../../src/render/weapons/parts/spearParts';
+
+// Test the brake's actual seat on the curved wrist. The shared handle itself
+// is deliberately in contact with the fingers, so scope this to the yoke.
+function faces(root: T.Object3D) {
+  const faces: { bounds: T.Box3; triangle: T.Triangle }[] = [];
+  root.traverse(node => {
+    if (!(node instanceof T.Mesh)) return;
+    const { position } = node.geometry.attributes;
+    const point = (i: number) => new T.Vector3().fromBufferAttribute(position,i).applyMatrix4(node.matrixWorld);
+    for (let i = 0; i < position.count; i+=3) {
+      const triangle = new T.Triangle(point(i),point(i+1),point(i+2));
+      const bounds = new T.Box3().setFromPoints([triangle.a,triangle.b,triangle.c]);
+      faces.push({ triangle, bounds });
+    }
+  });
+  return faces;
+}
+
+function firstIntersection(brake: T.Object3D, hand: T.Object3D) {
+  const glove = faces(hand);
+  const ray = new T.Ray(), hit = new T.Vector3();
+  function crosses(from: T.Vector3, to: T.Vector3, face: T.Triangle) {
+    ray.origin.copy(from);
+    ray.direction.subVectors(to,from).normalize();
+    return ray.intersectTriangle(face.a,face.b,face.c,false,hit) && hit.distanceToSquared(from) <= from.distanceToSquared(to);
+  }
+  const pierces = ({ a,b,c }: T.Triangle, other: T.Triangle) =>
+    crosses(a,b,other) || crosses(b,c,other) || crosses(c,a,other);
+  for (const a of faces(brake)) for (const b of glove) {
+    if (!a.bounds.intersectsBox(b.bounds)) continue;
+    if (pierces(a.triangle,b.triangle) || pierces(b.triangle,a.triangle)) return hit;
+  }
+  return null;
+}
+
+// Test the sliced mesh rather than its overall bounding box. In particular
+// a long flat rail can cross the grip without a single vertex in the hand.
+function gripRadius(root: T.Object3D, near: number, far: number) {
+  let radius = 0;
+  const include = (x: number, y: number) => { radius = Math.max(radius, Math.hypot(x, y)); };
+  root.updateMatrixWorld();
+  root.traverse(node => {
+    if (!(node instanceof T.Mesh)) return;
+    const { position } = node.geometry.attributes;
+    const a = new T.Vector3(), b = new T.Vector3();
+    for (let i = 0; i < position.count; i++) {
+      a.fromBufferAttribute(position,i).applyMatrix4(node.matrixWorld);
+      b.fromBufferAttribute(position,i%3 === 2 ? i-2 : i+1).applyMatrix4(node.matrixWorld);
+      if (a.z >= near && a.z <= far) include(a.x,a.y);
+      if (a.z === b.z) continue;
+      for (const plane of [near,far]) {
+        const t = (plane-a.z)/(b.z-a.z);
+        if (t > 0 && t < 1) include(a.x+t*(b.x-a.x),a.y+t*(b.y-a.y));
+      }
+    }
+  });
+  return radius;
+}
+
+describe.each(['2x','3x','10x'] as const)('%s hand and tool clearance', tier => {
+  it('seats the one-handed thumb pad against all four spear shafts', () => {
+    const kit = new WeaponAssembly(createSpearFrame(tier));
+    const hand = kit.frame.root.getObjectByName('hand-right')!;
+    kit.frame.setDualWield(true);
+    for (const id of ['track_haft','piston_haft','slide_pole','dock_haft']) {
+      kit.fit([id,'rusted_spike']);
+      kit.frame.root.updateMatrixWorld(true);
+      const shaft = kit.parts.get(1)!.root;
+      // Opposing rays measure the gap at two points under the thumb pad.
+      // The pad may compress into the wrap up to half its local thickness.
+      for (const [x, offset] of [[0.21,0.061],[0.32,0.054]]) {
+        const start = new T.Vector3(0,0,hand.position.z - offset);
+        const outward = new T.Vector3(x,1,0).normalize();
+        const [skin] = new T.Raycaster(start,outward).intersectObject(hand);
+        const end = start.clone().addScaledVector(outward,0.13);
+        const [surfaceHit] = new T.Raycaster(end,outward.negate()).intersectObject(shaft);
+        const compression = 0.13 - skin.distance - surfaceHit.distance;
+        expect(compression, id).toBeGreaterThanOrEqual(0);
+        expect(compression, id).toBeLessThan(0.015);
+      }
+    }
+    kit.dispose();
+  });
+
+  it('keeps the Palm Brake yoke and its linkage outside the sculpted glove', () => {
+    const frame = createRevolverFrame(tier);
+    const yoke = new ScrapKit(tier);
+    palmBrake(yoke);
+    frame.sockets.get(3)!.add(yoke.finish());
+    frame.root.updateMatrixWorld();
+    const glove = frame.root.getObjectByName('hand-right')!;
+    expect(firstIntersection(yoke.root,glove)).toBeNull();
+    disposeHardware(frame.root);
+  });
+
+  it('keeps the Stove Fork tines straight and the raised weld clear of both prongs', () => {
+    const part = buildPartModel('stove_fork',tier);
+    const ray = new T.Raycaster(), axis = new T.Vector3(0,0,1);
+    const scale = SPEAR_CROSS_SECTION;
+    for (const s of [-1,1]) for (const z of [-0.215,-0.231,-0.258,-0.285,-0.319,-0.339]) {
+      const from = new T.Vector3(s*0.148*scale,0.08*scale,z).applyAxisAngle(axis,0.762);
+      ray.set(from,new T.Vector3(0,-1,0).applyAxisAngle(axis,0.762));
+      const radius = 0.08*scale - ray.intersectObject(part.root)[0].distance;
+      if (tier === '2x') expect(radius).toBeCloseTo(0.037*scale,4);
+      else expect(radius).toBeGreaterThan(0.042*scale);
+    }
+    part.dispose();
+  });
+
+  it('routes the knuckle bow outside the thumb and curled finger pads', () => {
+    const part = buildPartModel('knuckle_bow',tier);
+    // Grip socket space, in metres. Check faces, including long spans whose
+    // endpoints lie outside both volumes.
+    const thumb = new T.Box3(new T.Vector3(-0.117,-0.055,-0.02), new T.Vector3(-0.062,0.003,0.044));
+    const fingers = new T.Box3(new T.Vector3(-0.105,-0.174,-0.067), new T.Vector3(-0.067,-0.083,0.027));
+    const face = new T.Triangle();
+    let intersections = 0;
+    part.root.updateMatrixWorld();
+    part.root.traverse(node => {
+      if (!(node instanceof T.Mesh)) return;
+      const { position } = node.geometry.attributes;
+      for (let i = 0; i < position.count; i += 3) {
+        face.a.fromBufferAttribute(position,i).applyMatrix4(node.matrixWorld);
+        face.b.fromBufferAttribute(position,i+1).applyMatrix4(node.matrixWorld);
+        face.c.fromBufferAttribute(position,i+2).applyMatrix4(node.matrixWorld);
+        if (thumb.intersectsTriangle(face) || fingers.intersectsTriangle(face)) intersections++;
+      }
+    });
+    expect(intersections).toBe(0);
+    part.dispose();
+  });
+
+  it('seats the Dock Haft ferrule and covers the wood around the rear binding', () => {
+    const part = buildPartModel('dock_haft',tier);
+    const ray = new T.Raycaster();
+    const cloth = atlasRect(surface.cloth);
+    part.root.updateMatrixWorld();
+    for (let i = 0; i < 24; i++) {
+      const angle = (i+0.5)*Math.PI/12;
+      const axis = new T.Vector3(Math.cos(angle),Math.sin(angle),0);
+      const start = axis.clone().multiplyScalar(0.039*SPEAR_CROSS_SECTION);
+      ray.set(start.setZ(-0.91), new T.Vector3(0,0,1));
+      expect(ray.intersectObject(part.root)[0]?.point.z).toBeCloseTo(-0.882,4);
+      ray.set(axis.clone().multiplyScalar(0.2).setZ(0.193), axis.negate());
+      const hit = ray.intersectObject(part.root)[0];
+      expect(0.2-hit.distance).toBeGreaterThan(0.056*SPEAR_CROSS_SECTION);
+      expect(Math.abs(hit.uv!.x*atlasSize-cloth.x-cloth.width/2)).toBeLessThanOrEqual(cloth.width/2);
+      expect(Math.abs((1-hit.uv!.y)*atlasSize-cloth.y-cloth.height/2)).toBeLessThanOrEqual(cloth.height/2);
+    }
+    part.dispose();
+  });
+
+  it.each(['track_haft','piston_haft','slide_pole','dock_haft'])('%s leaves an unobstructed support grip', id => {
+    const part = buildPartModel(id,tier);
+    // The gloved palm encloses a 75 mm radius. This also keeps the pressure
+    // hose out of the thumb and the steel rail under the canvas bindings.
+    const radius = gripRadius(part.root,-0.57,-0.4);
+    expect(radius).toBeGreaterThan(0.055);
+    expect(radius).toBeLessThan(0.075);
+    if (part.tipCarrier) expect(gripRadius(part.tipCarrier,-1.06,0)).toBeLessThan(0.061);
+    part.dispose();
+  });
+
+  it('separates the fork points vertically in the carried and inspection poses', () => {
+    const part = buildPartModel('stove_fork',tier);
+    const tips = new T.Box3();
+    part.root.traverse(node => {
+      if (!(node instanceof T.Mesh)) return;
+      const { position } = node.geometry.attributes;
+      for (let i = 0; i < position.count; i++) {
+        if (position.getZ(i) < -0.5) tips.expandByPoint(new T.Vector3().fromBufferAttribute(position,i));
+      }
+    });
+    expect(tips.max.y - tips.min.y).toBeGreaterThan(0.25);
+    expect(tips.getCenter(new T.Vector3()).distanceTo(part.muzzleTip!.position)).toBeLessThan(0.001);
+    part.dispose();
+  });
+
+  it('keeps the yellow ripcord spring below the grip heel', () => {
+    const part = buildPartModel('ripcord_grip',tier);
+    const slot = atlasRect(surface.yellow);
+    let top = -Infinity;
+    part.root.traverse(node => {
+      if (!(node instanceof T.Mesh)) return;
+      const { uv, position } = node.geometry.attributes;
+      for (let i = 0; i < uv.count; i++) {
+        const u = uv.getX(i)*atlasSize, v = (1-uv.getY(i))*atlasSize;
+        if (Math.abs(u-slot.x-slot.width/2) <= slot.width/2+1 &&
+            Math.abs(v-slot.y-slot.height/2) <= slot.height/2+1) {
+          top = Math.max(top, position.getY(i));
+        }
+      }
+    });
+    expect(top).toBeGreaterThan(-0.3);
+    expect(top).toBeLessThan(-0.19);
+    part.dispose();
+  });
+});

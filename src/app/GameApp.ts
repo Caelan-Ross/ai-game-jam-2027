@@ -7,6 +7,11 @@ import { RangeAudio, type RangeSoundId } from '../audio/rangeAudio';
 import { RangeScene } from '../render/rangeScene';
 import { ViewmodelRenderer } from '../render/viewmodelRenderer';
 import { FxRenderer } from '../render/fxRenderer';
+import type { DetailTier } from '../render/weapons';
+import { initialDetail, isDetailTier } from '../render/detailTier';
+import { RangeComposer } from '../render/post/rangeComposer';
+import { bakeSky } from '../render/post/environment';
+import { RenderMetrics } from '../render/renderMetrics';
 import { CAN_HEIGHT, EYE_HEIGHT, FIXED_HZ, GameSim, PARTS, PRESETS, TABLE,
   type Preset, type SimEvent, type SimInput } from '../sim';
 import { RangeHud, choices, slots, type Overlay } from '../ui/hud';
@@ -44,8 +49,7 @@ function bind(canvas: HTMLCanvasElement) {
 
 function createWebGLRenderer(canvas: HTMLCanvasElement): T.WebGLRenderer {
   const attempts: T.WebGLRendererParameters[] = [
-    { canvas, antialias: true, powerPreference: 'high-performance' },
-    { canvas, antialias: true },
+    { canvas, antialias: false, powerPreference: 'high-performance' },
     { canvas, antialias: false },
     { canvas, antialias: false, failIfMajorPerformanceCaveat: false },
   ];
@@ -61,10 +65,14 @@ function createWebGLRenderer(canvas: HTMLCanvasElement): T.WebGLRenderer {
 }
 
 export class GameApp {
+  private tier = initialDetail(location.search);
   private readonly sim = new GameSim({ reducedShake: matchMedia('(prefers-reduced-motion: reduce)').matches });
-  private readonly world = new RangeScene();
-  private readonly weapon = new ViewmodelRenderer();
+  private readonly world = new RangeScene(this.tier);
+  private readonly weapon = new ViewmodelRenderer(this.tier);
   private readonly fx = new FxRenderer(this.world.scene);
+  private readonly metrics = new RenderMetrics();
+  private readonly composer: RangeComposer;
+  private readonly sky: T.WebGLRenderTarget;
   private readonly audio = new RangeAudio();
   private readonly camera = new T.PerspectiveCamera(BASE_FOV, 1, 0.025, 80);
   private readonly fps = new FirstPersonCamera3D(this.camera);
@@ -81,18 +89,23 @@ export class GameApp {
   private lastZoom = 1;
   private resizePending = false;
   private lastGuard = false;
+  private lastAds = false;
   private locked = false;
   private look?: { yaw: number; pitch: number };
   private effects: { events: SimEvent[]; eye: T.Vector3 }[] = [];
 
-  constructor(private readonly canvas: HTMLCanvasElement) {
+  constructor(private readonly canvas: HTMLCanvasElement, environment: T.DataTexture) {
     this.renderer = createWebGLRenderer(canvas);
     this.renderer.autoClear = false;
+    this.renderer.info.autoReset = false;
     this.renderer.shadowMap.enabled = true;
     // Three r188 folds the former PCFSoftShadowMap into filtered PCF.
     this.renderer.shadowMap.type = T.PCFShadowMap;
-    this.renderer.toneMapping = T.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMapping = T.NoToneMapping;
+    this.renderer.toneMappingExposure = 1.02;
+    this.sky = bakeSky(this.renderer, environment);
+    this.world.scene.environment = this.weapon.scene.environment = this.sky.texture;
+    this.composer = new RangeComposer(this.renderer, this.world.scene, this.camera, this.weapon.scene, this.weapon.camera);
     this.hud = new RangeHud(canvas.parentElement!, this.action);
     this.input = bind(canvas);
     this.loop = new FixedTimestepLoop({ fixedHz: FIXED_HZ, onFixedUpdate: this.tick, onRender: this.render });
@@ -128,9 +141,49 @@ export class GameApp {
 
   readonly debug = {
     getSnapshot: () => ({ ...this.sim.getSnapshot(), engaged: this.engaged, locked: this.locked,
+      detailTier: this.tier,
       lastSound: this.audio.lastPlayed, lastShot: this.audio.lastShot,
       flameParticles: this.fx.flameParticles, overlay: this.overlay, muted: this.audio.isMuted, fov: this.camera.fov }),
     jumpToState: (preset: Preset) => this.jump(preset),
+    setDetailTier: (tier: DetailTier) => {
+      if (!isDetailTier(tier)) throw new RangeError('Unknown detail tier');
+      if (tier === this.tier) return;
+      this.weapon.setDetailTier(tier);
+      this.world.setDetailTier(tier);
+      this.tier = tier;
+      this.metrics.reset();
+      this.composer.setSize();
+      this.resizePending = true;
+      this.render(1, 0);
+    },
+    setInspection: (amount: boolean | number) => {
+      if (!Number.isFinite(+amount)) throw new RangeError('Invalid inspection pose');
+      this.weapon.inspect = T.MathUtils.clamp(+amount, 0, 1);
+      this.hud.setInspecting(this.weapon.inspect > 0);
+      this.resizePending = true;
+    },
+    setDualWield: (enabled: boolean) => {
+      this.weapon.setDualWield(enabled);
+      this.resizePending = true;
+    },
+    getRenderMetrics: () => ({
+      ...this.metrics.snapshot(this.tier, this.renderer, this.world.scene, this.weapon.scene),
+      ...this.composer.renderSize,
+    }),
+    // Project the actual simulated targets through the world lens. Use the
+    // same screen coordinates for the second, independently projected rig.
+    getSightClearance: () => {
+      const ray = new T.Raycaster();
+      return this.sim.getSnapshot().range.cans.map(({ id, position }) => {
+        const point = new T.Vector3(position.x, position.y + CAN_HEIGHT * 0.5, position.z).project(this.camera);
+        ray.setFromCamera(new T.Vector2(point.x, point.y), this.weapon.camera);
+        const intersections: T.Intersection[] = [];
+        this.weapon.assembly.frame.root.traverseVisible(node => {
+          if (node instanceof T.Mesh) ray.intersectObject(node, false, intersections);
+        });
+        return { id, x: point.x, y: point.y, clear: !intersections.length };
+      });
+    },
     setLook: (yaw: number, pitch: number) => { this.look = { yaw, pitch }; },
     setAutoReset: (enabled: boolean) => this.sim.setAutoReset(enabled),
     setEngaged: (engaged: boolean) => {
@@ -166,6 +219,7 @@ export class GameApp {
     this.hud.resize(w, h);
     this.renderer.setPixelRatio(window.devicePixelRatio);
     this.renderer.setSize(w, h, false);
+    this.composer.setSize();
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   };
@@ -336,16 +390,20 @@ export class GameApp {
     const s = this.sim.getSnapshot();
     const { player: p, weapon: w } = s;
     this.hud.update(s, this.overlay, this.locked, this.audio.isMuted);
-    // Keep input and the HUD live, but let the compositor retain a stationary view.
-    // Allow damped poses and the last impact particles to finish before going idle.
-    if (this.lastZoom !== w.zoom || this.lastGuard !== w.guarding || w.charging || w.lockTicks ||
-      w.ads || w.ripTicks || w.fit || w.drawTicks || w.reloadTicks || w.cycleTicks || w.jamTicks || w.heat ||
+    // Pause the GPU with the game. Reduced motion also freezes ambient dust
+    // and lets the compositor retain the frame once all actions have settled.
+    if (this.lastZoom !== w.zoom || this.lastGuard !== w.guarding || this.lastAds !== w.ads ||
+      Math.abs(this.camera.fov - BASE_FOV/w.zoom) > 0.02 || w.charging || w.lockTicks ||
+      w.ripTicks || w.fit || w.drawTicks || w.reloadTicks || w.cycleTicks || w.jamTicks || w.heat ||
       p.velocity.x || p.velocity.z || !p.grounded || s.range.cans.some(c => !c.standing && !c.settled || c.markedUntil >= s.tick || c.scorchUntil >= s.tick || c.rustUntil >= s.tick)) {
       this.redrawUntil = s.tick + 30;
     }
     this.lastZoom = w.zoom;
     this.lastGuard = w.guarding;
-    if (!this.resizePending && (s.paused || (s.tick > this.redrawUntil && !this.effects.length))) {
+    this.lastAds = w.ads;
+    const stationary = !this.resizePending && s.tick > this.redrawUntil && !this.effects.length;
+    if ((!this.resizePending && s.paused) || (s.reducedShake && stationary && !this.composer.needsRefinement)) {
+      this.metrics.pause();
       this.perf.end();
       return;
     }
@@ -359,14 +417,16 @@ export class GameApp {
     this.camera.fov = T.MathUtils.damp(this.camera.fov, (BASE_FOV + widen) / w.zoom, 16, dt);
     this.camera.updateProjectionMatrix();
     this.world.update(s.range, alpha, s.tick);
+    this.weapon.lightFrom(this.camera);
     this.weapon.update(s, this.camera.aspect, dt);
     this.fx.update(dt);
     for (const { events, eye } of this.effects) {
       this.fx.emit(events, eye, this.camera, this.weapon.muzzle, s.reducedShake);
     }
     this.effects.length = 0;
-    this.renderer.render(this.world.scene, this.camera);
-    this.weapon.draw(this.renderer);
+    this.renderer.info.reset();
+    this.composer.render(dt, stationary, s.reducedShake);
+    if (dt > 0) this.metrics.record(Number(document.timeline.currentTime ?? performance.now()));
     this.perf.end();
   };
 
@@ -376,6 +436,8 @@ export class GameApp {
     this.releasePointer();
     this.input.dispose();
     this.hud.dispose();
+    this.composer.dispose();
+    this.sky.dispose();
     this.world.dispose();
     this.weapon.dispose();
     this.renderer.dispose();

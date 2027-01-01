@@ -1,7 +1,69 @@
 import * as T from 'three';
 import { expect, it } from 'vitest';
 import { RangeScene } from '../../src/render/rangeScene';
-import { TABLE, VISE } from '../../src/sim';
+import { GameSim, MovementSim, PLAYER_RADIUS, SCRAP_BINS, SHED, solidDistance, TABLE, VISE } from '../../src/sim';
+import { makePickups, racks } from '../../src/render/yard/targets';
+import { disposeObjectTree } from '../../src/render/lowPolyFactory';
+
+it('meets the shed and scrap bins at the same wall on foot, in a shot and on screen', () => {
+  const range = new RangeScene('10x');
+  const props = range.scene.getObjectByName('salvage')!;
+  props.updateWorldMatrix(true, true);
+  for (const b of [SHED, ...SCRAP_BINS]) {
+    // Approach the outside panel at shin height, clear of scattered loose scrap.
+    const side = b.min.x < 0 ? -1 : 1;
+    const wall = side < 0 ? b.max.x : b.min.x;
+    const start = new T.Vector3(wall - 1.7*side, 0, (b.min.z + b.max.z)/2);
+    const body = new MovementSim(start);
+    for (let t = 1; t <= 42; t++) body.step({ moveX: side }, t, []);
+    expect(body.position.x + PLAYER_RADIUS*side, b.id).toBeCloseTo(wall, 5);
+    start.y = 0.3;
+    const direction = new T.Vector3(side,0,0);
+    const physical = solidDistance(start, direction);
+    expect(physical, b.id).toBeCloseTo(1.7);
+    const [panel] = new T.Raycaster(start,direction).intersectObject(props);
+    expect(panel, b.id).toBeDefined();
+    // Allow the folded sheet and projecting trim to sit in front of the box.
+    expect(Math.abs(panel.distance - physical), b.id).toBeLessThan(0.13);
+  }
+  range.dispose();
+});
+
+it('spends individual instanced cartridges, including partial trays and reset', () => {
+  const scene = new T.Scene();
+  const update = makePickups(scene);
+  const trays = scene.getObjectByName('pickup-carriers') as T.InstancedMesh;
+  const rounds = scene.getObjectByName('loose-cartridges') as T.InstancedMesh;
+  const amounts = racks.map(() => 6);
+  expect(update(amounts)).toBe(true);
+  expect(update([...amounts])).toBe(false);
+  expect(rounds.count).toBe(6*racks.length);
+  amounts[0] = 0;
+  amounts[1] = 2;
+  expect(update(amounts)).toBe(true);
+  expect(trays.count).toBe(racks.length-1);
+  expect(rounds.count).toBe(6*racks.length - 10);
+  expect(update(amounts.fill(0))).toBe(true);
+  expect(rounds.visible || trays.visible).toBe(false);
+  expect(update(amounts.fill(6))).toBe(true);
+  expect(rounds.visible && trays.visible).toBe(true);
+  expect(trays.count).toBe(racks.length);
+  disposeObjectTree(scene);
+});
+
+it('reuses the static sun shadow across all interpolation phases and invalidates it on a hit', () => {
+  const world = new RangeScene('3x');
+  const { range } = new GameSim().getSnapshot();
+  const key = world.scene.children.find(n => n instanceof T.DirectionalLight) as T.DirectionalLight;
+  world.update(range,0,1);
+  key.shadow.needsUpdate = false;
+  for (let i = 0; i <= 100; i++) world.update(range,i/100,i+2);
+  expect(key.shadow.needsUpdate).toBe(false);
+  range.cans[2].standing = false;
+  world.update(range,0.5,103);
+  expect(key.shadow.needsUpdate).toBe(true);
+  world.dispose();
+});
 
 // Separating axes of two upward-facing triangles. Touching along a seam is fine.
 function separated(a: T.Vector3[], b: T.Vector3[]) {

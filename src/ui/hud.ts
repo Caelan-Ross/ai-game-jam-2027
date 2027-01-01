@@ -42,6 +42,7 @@ export class RangeHud {
       <div class="reticle"><div class="reticle-dot"></div>
         ${['top','right','bottom','left'].map(d => `<i class="reticle-tick ${d}"></i>`).join('')}
       </div>
+      <div class="optic-mark" aria-hidden="true" hidden></div>
       <div class="hud-feedback"></div>
       <div class="tool-state" data-testid="tool-state"></div>
       <div class="hud-bottom-left">
@@ -74,6 +75,10 @@ export class RangeHud {
   resize(width: number, height: number) {
     const ratio = Math.min(width / 1280, height / 720);
     this.root.style.setProperty('--ui-scale', String(Math.max(0.9, Math.min(1.9, 1 + (ratio - 1) * 0.85))));
+  }
+
+  setInspecting(active: boolean) {
+    this.root.classList.toggle('inspecting', active);
   }
 
   notify(events: SimEvent[]) {
@@ -159,6 +164,7 @@ export class RangeHud {
     const reticle = this.node('.reticle');
     reticle.classList.toggle('hit', this.hitUntil > s.tick);
     reticle.classList.toggle('ads', w.active === 'rifle' && w.ads);
+    this.node('.optic-mark').hidden = !(w.active === 'rifle' && w.ads && w.plan.partIds[4] === 'tube_sight');
     reticle.classList.toggle('spread-fan', w.plan.weapon !== 'spear' &&
       (w.plan.lanesDeg.length > 1 || (w.plan.weapon === 'rifle' && !!w.plan.guideDeg)));
     const tool = w.plans.rifle.alt;

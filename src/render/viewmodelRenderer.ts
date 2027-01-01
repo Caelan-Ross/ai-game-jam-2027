@@ -1,8 +1,9 @@
 import * as T from 'three';
 import { FIELD_SWAP_TICKS, type SimSnapshot, type WeaponId } from '../sim';
 import { PALETTE as P } from './lowPolyFactory';
+import { SKY_ROTATION, SUN } from './post/environment';
 import { spearExtension } from './weapons/parts/spearParts';
-import { WeaponAssembly, createRifleFrame, createRevolverFrame, createSpearFrame } from './weapons';
+import { WeaponAssembly, createRifleFrame, createRevolverFrame, createSpearFrame, type DetailTier } from './weapons';
 
 const { damp, lerp, smoothstep } = T.MathUtils;
 const kicks = {
@@ -13,14 +14,23 @@ const kicks = {
   slag_three: { back: 0.099, pitch: 0.32, decay: 14 },
 };
 
-export class ViewmodelRenderer {
-  private scene = new T.Scene();
-  readonly camera = new T.PerspectiveCamera(60, 1, 0.012, 6);
-  private kits: Record<WeaponId, WeaponAssembly> = {
-    rifle: new WeaponAssembly(createRifleFrame()),
-    revolver: new WeaponAssembly(createRevolverFrame()),
-    spear: new WeaponAssembly(createSpearFrame()),
+function makeKits(tier: DetailTier) {
+  return {
+    rifle: new WeaponAssembly(createRifleFrame(tier)),
+    revolver: new WeaponAssembly(createRevolverFrame(tier)),
+    spear: new WeaponAssembly(createSpearFrame(tier)),
   };
+}
+
+export class ViewmodelRenderer {
+  readonly scene = new T.Scene();
+  readonly camera = new T.PerspectiveCamera(60, 1, 0.012, 6);
+  private readonly key = new T.DirectionalLight(P.sunKey, 3.18);
+  private readonly inverseLook = new T.Quaternion();
+  private kits: Record<WeaponId, WeaponAssembly>;
+  private dual = false;
+  inspect = 0;
+  private readonly inspectionRotation = new T.Euler(0, 0, 0, 'YXZ');
   private guard = 0;
   private aim = 0;
   private walk = 0;
@@ -35,18 +45,47 @@ export class ViewmodelRenderer {
   private orientation = new T.Quaternion();
   readonly muzzle = new T.Vector3();
 
-  constructor() {
-    const key = new T.DirectionalLight(P.sunKey, 2.68);
-    key.position.set(-3, 4, 2);
-    const rim = new T.DirectionalLight(0xdde7ff, 1.26);
-    rim.position.set(2, 1, -3);
-    this.scene.add(key, rim, new T.HemisphereLight(0xfff8ec, 0xa29288, 1.32));
+  constructor(tier: DetailTier = '1x') {
+    const { key } = this;
+    key.target.position.set(0, -0.14, -1.15);
+    key.position.copy(SUN).multiplyScalar(4).add(key.target.position);
+    key.castShadow = true;
+    key.shadow.mapSize.set(1024, 1024);
+    Object.assign(key.shadow.camera, { near: 0.4, far: 7, left: -1.55, right: 1.55, bottom: -1.55, top: 1.55 });
+    key.shadow.camera.updateProjectionMatrix();
+    key.shadow.bias = -0.00018;
+    key.shadow.normalBias = 0.002;
+    key.shadow.radius = 1.1;
+    const rim = new T.DirectionalLight(0xffe4c1, 1.7);
+    rim.position.set(-2, 2.1, -3);
+    this.scene.environmentIntensity = 0.84;
+    this.scene.add(key, key.target, rim, new T.HemisphereLight(0xe5edff, 0xb88455, 0.24));
+    this.kits = makeKits(tier);
     for (const k of Object.values(this.kits)) this.scene.add(k.frame.root);
   }
 
   get assembly() { return this.kits[this.active]; }
 
+  setDetailTier(tier: DetailTier) {
+    const next = makeKits(tier);
+    for (const k of Object.values(this.kits)) k.dispose();
+    this.kits = next;
+    for (const k of Object.values(next)) {
+      k.frame.setDualWield(this.dual);
+      this.scene.add(k.frame.root);
+    }
+  }
+
+  // The camera is stationary in weapon space. Move the sun and reflections
+  // into that same basis as the player looks around the range.
+  lightFrom(camera: T.Camera) {
+    this.inverseLook.copy(camera.quaternion).invert();
+    this.key.position.copy(SUN).applyQuaternion(this.inverseLook).multiplyScalar(4).add(this.key.target.position);
+    this.scene.environmentRotation.setFromQuaternion(this.inverseLook.multiply(SKY_ROTATION));
+  }
+
   setDualWield(enabled: boolean) {
+    this.dual = enabled;
     for (const kit of Object.values(this.kits)) kit.frame.setDualWield(enabled);
   }
 
@@ -78,6 +117,9 @@ export class ViewmodelRenderer {
     const reload = w.plan.weapon !== 'spear' ? Math.sin(Math.PI * w.reloadTicks / w.plan.reloadTicks) : 0;
     const dip = draw * draw * 0.56 + fit * 0.41 + reload * 0.127 + this.landing + this.sprint * 0.064;
     const root = kit.frame.root;
+    root.traverseVisible(node => {
+      if (node instanceof T.Mesh) node.castShadow = node.receiveShadow = true;
+    });
     const sidearm = w.active === 'revolver';
     const spear = w.active === 'spear';
     const scale = sidearm ? 0.68 : 1;
@@ -100,8 +142,11 @@ export class ViewmodelRenderer {
       root.position.z += brace*0.201 - extension*(0.38 + (armReach - 2.8)*0.2);
       root.position.x += brace*0.07 - this.guard*0.174;
       root.position.y += this.guard*0.159 - brace*0.046;
-      root.rotation.x = 0.071 + this.guard*0.29 - brace*0.065;
-      root.rotation.y += this.guard*0.67 - extension*0.34;
+      // Uncover the forged point against the dirt at rest. Restore the guard
+      // and thrust axes as soon as either animation takes the arm.
+      const carry = (1 - extension) * (1 - this.guard) * (1 - brace);
+      root.rotation.x = 0.071 + this.guard*0.29 - brace*0.065 - 0.104*carry;
+      root.rotation.y += this.guard*0.67 - extension*0.34 + 0.228*carry;
       root.rotation.z += this.guard*0.19 - brace*0.215;
       // Guide the actual point (or fork midpoint) onto the same axis as the contact sweep.
       if (extension) {
@@ -143,6 +188,20 @@ export class ViewmodelRenderer {
       root.rotateZ(rattle * 0.041 + (sidearm ? -0.084 * impulse : 0));
     }
     this.shots = s.range.totalShots;
+    if (this.inspect) {
+      if (sidearm) {
+        this.eye.set(-0.024, 0.061, -0.677);
+        this.inspectionRotation.set(-0.12, 1.124, -0.073);
+      } else if (spear) {
+        this.eye.set(0.128, -0.055, -1.31);
+        this.inspectionRotation.set(-0.114, 1.22, -0.08);
+      } else {
+        this.eye.set(0.12, -0.123, -1.05);
+        this.inspectionRotation.set(-0.11, 0.99, -0.12);
+      }
+      root.position.lerp(this.eye, this.inspect);
+      root.quaternion.slerp(this.orientation.setFromEuler(this.inspectionRotation), this.inspect);
+    }
     this.camera.aspect = aspect;
     this.camera.fov = lerp(60, kit.sight?.adsFov ?? 42, this.aim ** 2);
     this.camera.updateProjectionMatrix();
@@ -150,12 +209,8 @@ export class ViewmodelRenderer {
     this.muzzle.setFromMatrixPosition(kit.muzzleTip.matrixWorld).project(this.camera);
   }
 
-  draw(renderer: T.WebGLRenderer) {
-    renderer.clearDepth();
-    renderer.render(this.scene, this.camera);
-  }
-
   dispose() {
+    this.key.dispose();
     for (const kit of Object.values(this.kits)) kit.dispose();
     this.scene.clear();
   }

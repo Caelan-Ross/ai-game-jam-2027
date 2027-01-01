@@ -10,17 +10,32 @@ registerAttachment({
   origin: 'Pipe', tier: 'C', summary: 'Push back 1 m over 0.2 s',
   stats: { alertRadius: 12, brakeDistance: 1, brakeTicks: 12 },
 }, kit => {
-  kit.ring(0x80604a, 0, 0, -60, 40, 26, 120);
+  kit.ring(0x80604a, 0, 0, -60, 40, 26, 120, kit.facets);
   return { muzzleTip: kit.anchor('muzzleTip', 0, 0, -120) };
 });
 ```
 
 - Use one-based socket numbers. The registry derives field or bench access and rejects duplicates. The `SocketStats` type lists the available behaviors. A new kind of behavior needs a corresponding simulation implementation.
+- Read `kit.tier` for the current visual detail level. `kit.facets` gives the barrel subdivision count. Add details with `kit.enhanced` for 2× and up, `kit.detailed` for 3× and up, and `kit.machined` for 10×. Keep each anchor at the same coordinates across tiers. The catalog’s `tier` field still selects the gameplay grade.
 - The drawing kit takes millimetres. Forward is negative Z. Rifle barrels supply a `frontCollar` for the muzzle. Revolver barrels and rifle muzzles supply a `muzzleTip`. A telescoping spear handle can return a moving `tipCarrier` at local identity.
 - For a headless catalog, use `registerPart` and `registerPartModel` separately with the same ID. Keep runtime state on the weapon or the individual part. New feeds and cylinders start empty. Use positive clock durations, including the reload pose divisor on a feed with manual reload disabled.
 - Use `createPartRegistry()` for isolated tests. Register runtime parts before equipping them and unregister test parts after disposing their assemblies. See [the runtime fitting proof](../tests/unit/extensibility.test.ts).
 
 ## Range checks
+
+Open the range with `?detail=2x`, `?detail=3x` or `?detail=10x` (default). Use `?detail=1x` for the lightweight geometry with current lighting and sight fixes. In the browser console, `window.__RANGE_DEBUG__.setDetailTier('3x')` keeps your current loadout. Use `setInspection(true)` on the same object for a side view and `setInspection(false)` to return. A number between 0 and 1 blends between these poses for smooth inspection in a recording.
+
+During inspection, the center reticle and prompts clear the receiver while the loadout and ammo remain visible. Calling `setDualWield(true)` shows the one-handed grip. Use `setDualWield(false)` to restore the normal pose.
+
+Run `npm run build`, then `npm run compare:range` for matching hardware Chrome captures and camera pans in `test-results/poly-compare/`. Append `-- --screens-only 10x` or `-- --metrics-only 2x 3x 10x` to narrow a run. Set `RANGE_CAPTURE_HEIGHT=1080` or `1440` for a separate output folder. An explicit `1x` writes `runtime-1x-*`, preserving the original `1x-*` archive.
+
+The enhanced tiers target 9–13k, 15–22k and 45–65k triangles for a starter weapon and its visible hands. Fitted parts can change the total. Counts are measured from the assembled geometry, including each instance in a batch. The comparison runner also records all 43 attachments and saves one-handed grip checks for each starter and each spear shaft in `solo/`.
+
+The four authored WebP files in `assets/authored/range/` are ready for the build. Rebuild them from the repository root with `node scripts/range-materials/generate.mjs` after changing the surface recipes or vector marks. The atlas coordinates in `src/render/materials/textures.ts` include gutter space for mipmaps.
+
+`getRenderMetrics()` reports the last submission and up to 180 delivered frame intervals. Scene triangles count each visible instance once, including the active weapon and hands. Submitted triangles and draw calls include repeat passes, culling and shadows. When stationary the compositor can present the cached scene and dust in two draws. The comparison script forces a complete firing-line frame for geometry and draw counts, then warms up for two seconds and measures three three-second pans. It computes p95 from all intervals, including long frames.
+
+On a hardware GPU, the range starts at native resolution. Above 720p, sustained slow frames can reduce the internal resolution during motion. Standing still resolves the full frame again. CPU rasterizers start at a lower moving resolution and refine up to 720p. The canvas, HUD, geometry and textures stay unchanged. Check `renderWidth` and `renderHeight` for the actual pass size. To compare native performance, use `?detail=10x&resolution=native` or add `--native` to the comparison script.
 
 Use Q to change field parts and E near the vise to change cores. Tabs select which weapon to edit. Number keys cycle the selected weapon’s sockets while the menu is open. Close the menu to draw with 1, 2 or 3.
 

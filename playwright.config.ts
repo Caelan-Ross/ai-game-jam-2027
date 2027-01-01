@@ -5,12 +5,24 @@ import { defineConfig } from '@playwright/test';
 const target = process.env.SMOKE_URL?.trim();
 const preview = !target && existsSync('dist/index.html');
 const previewURL = 'http://127.0.0.1:4173/';
+const chrome = existsSync('/opt/google/chrome/chrome') && !process.env.CI;
+const channel = process.env.PLAYWRIGHT_CHANNEL ?? (chrome ? 'chrome' : 'chromium');
+const hardware = chrome && existsSync('/dev/dri/renderD128');
 
 export default defineConfig({
   testDir: './tests/e2e',
+  // Avoid benchmarking two games sharing the same physical GPU.
+  workers: 1,
+  // Keep Playwright's clean-on-start artifact directory separate from the
+  // archived tier comparisons, budget measurements and manual audit shots.
+  outputDir: 'test-results/playwright',
   use: {
     browserName: 'chromium',
-    channel: process.env.PLAYWRIGHT_CHANNEL ?? 'chromium',
+    channel,
+    launchOptions: {
+      chromiumSandbox: channel === 'chrome' || undefined,
+      args: hardware ? ['--enable-gpu', '--use-angle=vulkan'] : [],
+    },
     serviceWorkers: 'block',
     baseURL: target || (preview ? previewURL : undefined),
     screenshot: process.env.SMOKE_SCREENSHOT === '1' ? 'on' : 'off',

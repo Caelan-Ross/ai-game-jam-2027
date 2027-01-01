@@ -2,9 +2,11 @@ import type * as T from 'three';
 import type { SimSnapshot, WeaponId } from '../../sim';
 import type { ScrapKit } from './frames';
 
+export type DetailTier = '1x' | '2x' | '3x' | '10x';
 export type SocketAnchorMap = Map<number, T.Object3D>;
 
 export interface WeaponFrame {
+  readonly tier: DetailTier;
   weapon: WeaponId;
   root: T.Group;
   sockets: SocketAnchorMap;

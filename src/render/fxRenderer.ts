@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { COLOR_ONLY } from './post/rangeComposer';
 import { DEG, direction, solidDistance, type SimEvent, type Vec3 } from '../sim';
 
 const up = new T.Vector3(0, 1, 0);
@@ -7,6 +8,7 @@ function pool(scene: T.Scene, count: number, geometry: T.BufferGeometry) {
   return Array.from({ length: count }, () => {
     const mesh = new T.Mesh(geometry, new T.MeshBasicMaterial({ transparent: true, depthWrite: false }));
     mesh.visible = false;
+    mesh.layers.set(COLOR_ONLY);
     scene.add(mesh);
     return { mesh, velocity: new T.Vector3(), remaining: 0, life: 0 };
   });

@@ -12,6 +12,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:smoke": "playwright test",
+    "compare:range": "node scripts/compare-range.mjs",
     "package:itch": "node scripts/package-itch.mjs",
     "report:budget": "node scripts/report-build-budget.mjs",
     "optimize:glb": "node scripts/optimize-glb.mjs"
@@ -45,6 +46,7 @@
     "@types/stats.js": "^0.17.4",
     "@types/three": "~0.188.0",
     "fflate": "^0.8.4",
+    "sharp": "^0.35.6",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"

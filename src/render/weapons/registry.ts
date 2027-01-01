@@ -4,7 +4,7 @@ import { ScrapKit, disposeHardware } from './frames';
 import { registerRifleParts } from './parts/rifleParts';
 import { registerRevolverParts } from './parts/revolverParts';
 import { registerSpearParts, SPEAR_CROSS_SECTION } from './parts/spearParts';
-import type { BuiltPartModel, PartModelFactory, PartRegistrar, RegisterPartModel, WeaponFrame } from './types';
+import type { BuiltPartModel, DetailTier, PartModelFactory, PartRegistrar, RegisterPartModel, WeaponFrame } from './types';
 
 const factories = new Map<string, PartModelFactory>();
 
@@ -52,10 +52,10 @@ export function countTriangles(root: T.Object3D) {
   return triangles;
 }
 
-export function buildPartModel(id: string): BuiltPartModel {
+export function buildPartModel(id: string, tier: DetailTier = '1x'): BuiltPartModel {
   const factory = getPartModelFactory(id);
   if (!factory) throw new Error('Unknown part model: ' + id);
-  const kit = new ScrapKit();
+  const kit = new ScrapKit(tier);
   const { weapon, socket, origin, ...mounts } = factory({ id, kit });
   if (weapon === 'spear') kit.crossSection = SPEAR_CROSS_SECTION;
   const root = kit.finish();
@@ -103,7 +103,7 @@ export class WeaponAssembly {
       for (let i = 0; i < ids.length; i++) {
         const socket = i + 1;
         const previous = this.parts.get(socket);
-        const model = previous?.id === ids[i] ? previous : buildPartModel(ids[i]);
+        const model = previous?.id === ids[i] ? previous : buildPartModel(ids[i], this.frame.tier);
         next.set(socket, model);
         if (!sockets.has(socket) || model.meta.weapon !== weapon || model.meta.socket !== socket) {
           throw new Error('Invalid socket for ' + ids[i]);

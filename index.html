@@ -5,10 +5,39 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <link rel="icon" href="data:,">
     <title>Scrapyard • Firing Range</title>
+    <style>
+      #range-loading {
+        position: fixed; inset: 0; display: grid; place-content: center;
+        gap: 12px; text-align: center; color: #f1efe4; background: #141e22;
+        font: 600 14px/1.4 ui-monospace, monospace;
+      }
+      #range-loading strong {
+        font: 900 clamp(28px, 6vw, 48px)/1 system-ui, sans-serif;
+        letter-spacing: -0.045em; transform: skew(-7deg);
+      }
+      #range-loading svg { width: 70px; margin: 0 auto; }
+      #range-loading .rail { overflow: hidden; height: 4px; background: #384247; }
+      #range-loading .rail::after {
+        content: ''; display: block; height: 100%; width: 40%; margin: auto;
+        background: #f2bd55; animation: load-range 1s ease-in-out infinite alternate;
+      }
+      @keyframes load-range { from { transform: translateX(-75%); } to { transform: translateX(75%); } }
+      @media (prefers-reduced-motion: reduce) { #range-loading .rail::after { animation: none; } }
+      #game-canvas[data-ready="true"] + #range-loading { display: none; }
+    </style>
   </head>
   <body>
     <main id="app">
       <canvas id="game-canvas" tabindex="0" data-ready="false" data-input-count="0" aria-label="Scrapyard shooting range"></canvas>
+      <div id="range-loading" role="status">
+        <svg viewBox="0 0 76 44" aria-hidden="true" fill="#f2bd55">
+          <path d="M11 6 20 2 16 17 17 19 5 43 0 37ZM28 4 39 0 29 30 31 29 21 42 19 32Z"/>
+          <path d="M48 7 58 3 49 21 51 19 40 42 36 35ZM66 3 76 1 63 35 54 44 58 23 61 22Z"/>
+        </svg>
+        <strong>SCRAPYARD</strong>
+        <div class="rail" aria-hidden="true"></div>
+        <span>Loading firing range…</span>
+      </div>
     </main>
     <script type="module" src="./src/main.ts"></script>
   </body>

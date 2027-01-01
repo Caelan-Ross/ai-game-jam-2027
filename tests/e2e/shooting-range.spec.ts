@@ -785,3 +785,119 @@ test('sight previews the delayed split on the backstop and the two end cans exer
   await page.mouse.up();
   await until(page, s => !s.range.cans[4].guard && !s.range.cans[4].standing, 'break guard and hit');
 });
+
+test('inspection clears center labels off the receiver and restores them at the hip', async ({ page }) => {
+  await engage(page);
+  await key(page, 'KeyQ');
+  await fit(page, 'magnet_mag');
+  await key(page, 'KeyQ');
+  await expect(page.getByTestId('tool-state')).toContainText('Move to collect');
+  await page.evaluate(() => window.__RANGE_DEBUG__.setInspection(0.5));
+  await expect(page.locator('.reticle')).toBeHidden();
+  await expect(page.getByTestId('tool-state')).toBeHidden();
+  await expect(ammo(page)).toBeVisible();
+  await page.evaluate(() => window.__RANGE_DEBUG__.setInspection(false));
+  await expect(page.locator('.reticle')).toBeVisible();
+  await expect(page.getByTestId('tool-state')).toBeVisible();
+});
+
+test('live detail changes preserve the fitted rifle, aim, ammunition and both five-can sightlines', async ({ page, baseURL }) => {
+  test.setTimeout(100_000);
+  const url = new URL(baseURL!);
+  url.searchParams.set('detail','2x');
+  await page.goto(url.href);
+  await expect(page.locator('#game-canvas')).toHaveAttribute('data-ready','true',{ timeout: 15_000 });
+  expect((await snapshot(page)).detailTier).toBe('2x');
+  await engage(page);
+  const tiers = ['1x','2x','3x','10x'] as const;
+  for (const id of ['tube_sight','sawblade_sight']) {
+    if (id === 'sawblade_sight') {
+      await key(page,'KeyQ');
+      await fit(page,id);
+      await key(page,'KeyQ');
+      await until(page,s => s.locked && !s.overlay,'return from field assembly');
+    }
+    await page.mouse.down({ button: 'right' });
+    const aim = id === 'tube_sight' ? 82/3 : 82;
+    await until(page,s => s.weapon.ads && Math.abs(s.fov-aim) < 0.004,'settled ADS world projection');
+    const initial = await snapshot(page);
+    await until(page,s => s.tick >= initial.tick+26,'settled independent weapon projection');
+    if (id === 'tube_sight') await expect(page.locator('.optic-mark')).toBeVisible();
+    else await expect(page.locator('.optic-mark')).toBeHidden();
+    let geometry = 0, world = 0;
+    for (const tier of tiers) {
+      await page.evaluate(level => window.__RANGE_DEBUG__.setDetailTier(level),tier);
+      await expect.poll(() => page.evaluate(() => window.__RANGE_DEBUG__.getRenderMetrics().sampleCount))
+        .toBeGreaterThan(1);
+      const s = await snapshot(page);
+      expect(s.detailTier).toBe(tier);
+      expect(s.weapon.ads).toBe(true);
+      expect(s.weapon.plan.partIds).toEqual(initial.weapon.plan.partIds);
+      expect(s.weapon.ammo).toEqual(initial.weapon.ammo);
+      expect(s.player.position).toEqual(initial.player.position);
+      expect(s.player.yaw).toBe(initial.player.yaw);
+      expect(s.player.pitch).toBe(initial.player.pitch);
+      const { rays, frame } = await page.evaluate(() => ({
+        rays: window.__RANGE_DEBUG__.getSightClearance(),
+        frame: window.__RANGE_DEBUG__.getRenderMetrics(),
+      }));
+      expect(rays.map(ray => ray.id)).toEqual([0,1,2,3,4]);
+      for (const ray of rays) {
+        expect(Math.abs(ray.x)).toBeLessThan(1);
+        expect(Math.abs(ray.y)).toBeLessThan(0.0001);
+        expect(ray.clear, [tier,id,ray.id].join(' ')).toBe(true);
+      }
+      expect(frame.detailTier).toBe(tier);
+      expect(frame.activeWeaponTriangles).toBeGreaterThan(geometry);
+      expect(frame.sceneTriangles - frame.activeWeaponTriangles).toBeGreaterThan(world);
+      geometry = frame.activeWeaponTriangles;
+      world = frame.sceneTriangles - geometry;
+      expect(frame.drawCalls).toBeGreaterThan(0);
+      expect(frame.drawCalls).toBeLessThan(120);
+      expect(frame.fps).toBeGreaterThan(0);
+      expect(frame.p95Ms).toBeGreaterThan(0);
+    }
+    await page.mouse.up({ button: 'right' });
+    await until(page,s => !s.weapon.ads && s.fov > 81.9,'return to hip after tier switch');
+  }
+  // The last pointer coordinate belongs to the field-menu button. An absolute
+  // click at (640,360) would send a real mouse-look delta after re-locking.
+  await page.mouse.down();
+  await page.mouse.up();
+  await until(page,s => !s.range.cans[2].standing,'the actual center shot still hits after switching tiers');
+  expect((await snapshot(page)).range.totalShots).toBe(1);
+});
+
+test('stationary dust keeps rendering, then pausing stops GPU refresh', async ({ page }) => {
+  await engage(page);
+  const measurements = () => page.evaluate(() => window.__RANGE_DEBUG__.getRenderMetrics());
+  const before = (await snapshot(page)).tick;
+  await until(page,s => s.tick > before + 45,'wait beyond the last input redraw');
+  const first = await measurements();
+  expect(first.sampleCount).toBeGreaterThan(1);
+  expect(first.drawCalls).toBe(2); // One presentation triangle and the dust pool.
+  const stats = await page.evaluate(async () => {
+    const gl = document.querySelector<HTMLCanvasElement>('#game-canvas')!.getContext('webgl2')!;
+    const read = () => new Promise<Uint8Array>(resolve => requestAnimationFrame(() => {
+      const data = new Uint8Array(440*240*4);
+      gl.readPixels(0,210,440,240,gl.RGBA,gl.UNSIGNED_BYTE,data);
+      resolve(data);
+    }));
+    const a = await read();
+    await new Promise(resolve => setTimeout(resolve,480));
+    const b = await read();
+    let different = 0;
+    for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i]-b[i]) > 2) different++;
+    return different;
+  });
+  expect(stats).toBeGreaterThan(0);
+  expect(stats).toBeLessThan(440*240*0.1);
+  await page.keyboard.down('ArrowLeft');
+  await expect.poll(async () => (await measurements()).drawCalls).toBeGreaterThan(2);
+  await page.keyboard.up('ArrowLeft');
+  await key(page,'KeyP');
+  await expect(page.getByRole('dialog')).toBeVisible();
+  const pause = await measurements();
+  await page.waitForTimeout(150);
+  expect(await measurements()).toEqual(pause);
+});

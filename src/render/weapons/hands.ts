@@ -1,3 +1,4 @@
+import { sculptShaftHand, sculptTriggerHand } from './gloves';
 import type { ScrapKit } from './frames';
 
 type Point = [number, number, number];
@@ -25,6 +26,7 @@ function wrist(k: ScrapKit, from: Point, elbow: Point, radius: number) {
 
 export function triggerHand(frame: ScrapKit, grip: Point, revolver = false) {
   const k = frame.moving('hand-right', ...grip);
+  if (k.tier !== '1x') return sculptTriggerHand(k, revolver);
   const r = revolver ? 1.34 : 1;
   wrist(k, [76*r, -24*r, 66*r], [340*r, -217*r, 352*r], 76*r);
   k.rod(hide, [66*r,-65*r,23*r], [57*r,55*r,5*r], 71*r, 62*r, 8);
@@ -46,6 +48,7 @@ export function triggerHand(frame: ScrapKit, grip: Point, revolver = false) {
 // Curl four knuckles under the handguard/haft and lay the bare thumb along it.
 export function shaftHand(frame: ScrapKit, grip: Point, side: -1 | 1, spear = true) {
   const k = frame.moving(side < 0 ? 'hand-left' : 'hand-right', ...grip);
+  if (k.tier !== '1x') return sculptShaftHand(k, side, spear);
   const s = side, r = spear ? 85 : 68;
   wrist(k, [s*104, -104, 45], [s*(s < 0 ? 643 : 475), -770, 720], 84);
   k.rod(hide, [s*75,-89,57], [s*(r+18),-11,-41], 87, 64, 8);
