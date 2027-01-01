@@ -11,6 +11,15 @@ Proof-of-work and rule-compliance audit log for **Asmongold's AI Game Jam 2027**
 | **Community Trailer Voting** | `2027-01-29` – `2027-01-31` | — | — |
 | **Live Finals** | `2027-02-01` | — | — |
 
+### 28-Day Internal Milestone Schedule
+
+| Target Window | Dates (CT) | Milestone Goal |
+| --- | --- | --- |
+| **Days 1–2 (full days)** | `2027-01-01` – `2027-01-02` | Finalize game concept, core loop, and engine choice (2D vs. 3D). |
+| **Week 1 – End of Week 2** | `2027-01-03` – `2027-01-14` | Bootstrap `index.html` + `src/` shell (enabling full CI/ZIP/Playwright checks) and complete a playable **MVP** with a start-to-finish loop. |
+| **End of Week 3 → Mid Week 4** | `2027-01-21` – `2027-01-25` | Complete 30+ minute playthrough testing, bug fixes, and visual/audio polish. |
+| **Late Week 4** | `2027-01-26` – `2027-01-28 23:59 CST` | Capture/edit trailer (60s+ total, 30s+ unedited gameplay), reconcile disclosures, upload verified ZIP to itch.io for scanner check, and submit. |
+
 ### Rule-Compliance Verification Checklist
 
 #### Pre-Jam Period (Before `2027-01-01 00:00:00 CST` / `2027-01-01T06:00:00Z`)
@@ -86,3 +95,4 @@ Each log entry records:
 | `2026-12-31 13:22:19 CST` | `2026-12-31T19:22:19Z` | `Pre-Jam Allowed` | Added upfront feature-brief sign-off before Astra dispatch and a small-task fast path for direct Neon edits (using repo checks for docs/config-only changes) while keeping the `feature/*` → `uat` PR, clean-room `agent-review/neon` gate, and `uat` auto-merge behavior intact. | General-purpose workflow documentation only. No game-specific content. | [Policy](AGENTS.md), [Workflow](docs/AGENTIC_WORKFLOW.md#check-each-handoff), [Pipeline](docs/DEPLOYMENT_PIPELINE.md#promote-a-change) |
 | `2026-12-31 13:45:48 CST` | `2026-12-31T19:45:48Z` | `Pre-Jam Allowed` | Updated `AGENTS.md` user communication rules to keep user-facing summaries simple, human-readable and glanceable—omitting generated IDs, line numbers, internal clutter and boilerplate passing-check lists unless requested, and using short names for recurring bots and reviewers. | General-purpose communication guidance only. No game-specific content. | [User communication](AGENTS.md#user-communication) |
 | `2026-12-31 19:12:00 CST` | `2027-01-01T01:12:00Z` | `Pre-Jam Allowed` | Scraped 1,041 post-cutoff messages (`2026-12-31T03:00:00Z` through `2027-01-01T01:04:02Z`) across all five AI Game Jam Discord `Development` channels (`#programming`, `#art`, `#audio`, `#ai-tools`, `#resources`) and merged all new tools, models, MCPs, skills, workflow patterns, offers, caveats, updates and exact per-channel UTC watermarks into `POTENTIAL-TOOLS.md`. | General-purpose pre-jam tooling and workflow research only under the [jam rules](https://joinaigamejam.com/#/rules). No game-specific design, prompts, code, menus, levels or assets. | [Potential tools](POTENTIAL-TOOLS.md) |
+| `2027-01-01 00:37:00 CST` | `2027-01-01T06:37:00Z` | `Jam Build (Jan 1+)` | Recorded Day 1 kickoff and 28-day milestone schedule in `JAM_LOG.md`, updated `three` and `@types/three` to `~0.188.0` alongside `postprocessing` `^6.39.7` (resolving peer-dependency conflict from Dependabot PR `#22`), aligned `@types/node` to `^24.19.5` matching CI's Node 24 runtime, and added a Dependabot ignore rule for `@types/node` major bumps past Node 24 (superseding Dependabot PR `#23`). Updated versions in `CREDITS_AND_DISCLOSURES.md`. | Within official Jan 1+ build window; general-purpose dependency maintenance and jam schedule logging. | [Package](package.json), [Lockfile](package-lock.json), [Dependabot](.github/dependabot.yml), [Disclosures](CREDITS_AND_DISCLOSURES.md), [Log](JAM_LOG.md) |
