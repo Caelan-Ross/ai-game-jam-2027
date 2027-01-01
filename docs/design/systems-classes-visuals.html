@@ -1,0 +1,514 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Classes, synergies &amp; debuffs · Field drawings</title>
+<style>
+:root {
+  color-scheme:dark;
+  --bg:#090f11;--panel:#11191c;--steel:#172225;--line:#3b4b50;--dim:#bac6c9;
+  --ink:#f1efe4;--gold:#f2bd55;--ice:#8dd4dc;--hot:#ff9470;
+  --mono:ui-monospace,"Liberation Mono",monospace;
+}
+* {box-sizing:border-box}
+body {margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Arial,sans-serif}
+main {max-width:1144px;margin:auto;padding:clamp(6px,1.6vw,18px)}
+section {margin-bottom:18px;background:var(--panel);border-radius:6px;padding:clamp(10px,1.7vw,20px)}
+header,.row,.signature,.tag,.bench,.caption {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header {border-bottom:1px solid var(--line);padding-bottom:14px;margin-bottom:14px}
+header b {font:bold 22px var(--mono);color:var(--gold);border-left:6px solid;padding-left:9px}
+h1,h2,h3,p,figure,dl,dd {margin:0}
+h1,h2 {font-size:clamp(20px,3vw,29px);letter-spacing:-.035em;line-height:1.12;flex:1 1 210px}
+h3 {font-size:19px;line-height:1.2}
+p,small,footer,dd {color:var(--dim)}
+p,dd {font-size:15px}
+small,.label,dt,.tag,footer,.code,kbd {font:bold 12px/1.4 var(--mono);letter-spacing:.045em;text-transform:uppercase}
+.label,dt {color:var(--ice)}
+strong {color:var(--ink)}
+code {color:var(--gold);font:bold 14px var(--mono);overflow-wrap:anywhere}
+button {font:bold 15px/1.2 Arial,sans-serif;appearance:none;color:var(--ink);background:#1b292d;border:1px solid #607378;
+  min-height:46px;min-width:0;cursor:pointer;border-radius:2px;padding:9px;overflow-wrap:anywhere}
+button:hover {border-color:var(--gold);background:#26383d}
+button:focus-visible {outline:3px solid white;outline-offset:2px;z-index:1}
+button[aria-pressed=true] {background:var(--gold);color:#11191c;border-color:var(--gold)}
+.tabs,.events,.map,.routes,.moments,.explorer,.branches,.track {display:grid;gap:8px}
+.tabs,.events {grid-template-columns:repeat(3,minmax(0,1fr))}
+.tabs button {display:flex;gap:9px;align-items:center;justify-content:center;padding:10px}
+.emblem {width:34px;height:34px;flex:none}
+.signature {margin:12px 0;gap:12px;padding:12px 14px;border-left:3px solid var(--ice);background:#19272b}
+.signature div {flex:1 1 200px}
+.signature p {flex:3 1 340px}
+.signature h3 {margin:2px 0}
+kbd {font-size:14px;padding:3px 8px;border:1px solid currentColor;border-bottom-width:3px;border-radius:4px}
+.signature .tag {color:var(--ice);gap:6px}
+.explorer {grid-template-columns:1fr 1.13fr;gap:12px}
+.sheet {background-color:var(--steel);border:1px solid var(--line);
+  background-image:linear-gradient(#91a8ae0d 1px,transparent 1px),linear-gradient(90deg,#91a8ae0d 1px,transparent 1px);
+  background-size:24px 24px}
+.map {padding:14px;gap:12px;align-content:center}
+.branches,.track {grid-template-columns:repeat(2,minmax(0,1fr));text-align:center;gap:18px}
+.branches strong {font-size:16px;display:block}
+.track {position:relative;row-gap:19px}
+.track::before,.track::after {content:"";position:absolute;inset-block:28px;width:3px;background:var(--ice);box-shadow:0 0 0 2px var(--bg)}
+.track::before {left:10%}
+.track::after {right:10%;z-index:0}
+.track {isolation:isolate}
+.track .cross::before,.track .cross::after {content:"";position:absolute;width:12%;border-top:2px dashed var(--ice)}
+.track .cross::before {right:100%}
+.track .cross::after {left:100%}
+.track button {position:relative;z-index:1;display:flex;align-items:center;gap:9px;text-align:left;padding:11px 10px;min-height:58px}
+.track .code {display:grid;place-items:center;color:var(--gold);border:1px solid currentColor;flex:none;width:29px;aspect-ratio:1;background:#11191c}
+.track .cross {grid-column:1/-1;justify-content:center;width:68%;margin:auto}
+.track button[aria-pressed=true] .code {border-color:var(--bg)}
+.track .cap {border-style:dashed}
+.map p {text-align:center;font-size:13px}
+.inspect {min-width:0;background:var(--steel);border:1px solid var(--line)}
+.drawing {position:relative;border:0;border-bottom:1px solid var(--line);padding:0 6px}
+.drawing svg {display:block;width:100%;max-width:456px;margin:auto;height:auto}
+.details {padding:12px 15px 14px}
+.details .row {justify-content:space-between;gap:6px}
+dl {margin-top:8px;display:grid;grid-template-columns:96px 1fr;gap:5px 8px}
+dt {padding-top:2px}
+dd {overflow-wrap:anywhere}
+.caption {margin:16px 0 8px;justify-content:space-between}
+.routes {grid-template-columns:repeat(2,minmax(0,1fr))}
+.routes article,.event-card {border:1px solid var(--line);padding:12px;background:var(--steel)}
+.routes h3 {font-size:17px;margin-bottom:8px}
+.routes p + p {margin-top:8px;border-top:1px solid var(--line);padding-top:8px}
+.routes .label {display:block;margin-bottom:2px}
+.tag {color:var(--gold)}
+.event-card {min-width:0;display:flex;flex-direction:column;padding:0}
+.event-card button {display:flex;align-items:center;justify-content:space-between;padding:9px 12px;border-width:0 0 1px}
+.event-card button span:last-child {font:12px var(--mono)}
+.event-card .sheet {border:0;border-bottom:1px solid var(--line);padding:6px 0}
+.event-card svg {display:block;width:100%;max-width:290px;margin:auto;height:auto}
+.event-card .stage {padding:10px 13px}
+.stage p {margin-top:3px}
+.bus {display:flex;align-items:center;gap:8px;color:var(--gold);background:#0d1517;padding:6px 12px}
+.bus svg {width:38px;margin:0;flex:none}
+.result {padding:12px;border-top:1px solid #435559;background:#19292d}
+.event-card .stage:nth-of-type(5) {border-top:1px solid var(--line);flex:1}
+.bus ~ .stage {position:relative;padding-left:32px}
+.flow {position:absolute;left:10px;top:0;width:18px;bottom:0;border-left:1px solid var(--ice)}
+.flow::after {position:absolute;content:"";top:18px;left:0;width:14px;border-top:1px solid var(--ice)}
+.stage:nth-of-type(5) .flow {bottom:auto;height:19px}
+@media(min-width:461px) and (max-width:730px) {
+  .flow {display:none}
+  .bus ~ .stage {padding-left:12px}
+}
+.event-card:has([aria-pressed=true]) {border-color:var(--gold)}
+.result p {margin-top:4px}
+.chart {margin-top:10px;padding:4px}
+.chart svg {width:100%;height:auto;display:block}
+.moments {grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:8px 0}
+.moments button {font-size:14px}
+.moments .code {display:block;margin-bottom:4px}
+.bench {gap:14px;margin-top:14px;border-top:1px solid var(--line);padding-top:14px}
+.bench svg {width:70px;flex:none}
+.bench div {flex:1 1 200px}
+footer {letter-spacing:.02em;font-size:11px;padding:0 4px 12px}
+.metal {stroke:#0a1214;stroke-width:3;stroke-linejoin:round;fill:url(#steel)}
+.copper {fill:url(#copper)}
+.dark {fill:#24363c}
+.brass {fill:#d5a340}
+.rim {fill:none;stroke:#c2d2ca;stroke-width:2}
+.detail {fill:none;stroke:#142327;stroke-width:4}
+.axis {stroke:#9cb7bd;stroke-dasharray:12 5 2 5;stroke-width:1;opacity:.55}
+.bolt {stroke:#111b1f;stroke-width:2;fill:#a6b7b7}
+@media(max-width:900px) {
+ .map {padding:10px}
+ .track,.branches {column-gap:10px}
+ .track button {font-size:14px;gap:6px;padding:8px}
+ dl {grid-template-columns:1fr;gap:2px}
+ dt:not(:first-child) {margin-top:4px}
+ .explorer {grid-template-columns:1fr 1fr}
+ .tabs button {font-size:14px;padding:8px 5px}
+ .bus {gap:5px;padding:6px;font-size:11px}
+ .bus svg {width:26px}
+}
+@media(max-width:730px) {
+ .explorer,.events,.routes {grid-template-columns:1fr}
+ .event-card {display:grid;grid-template-columns:1fr 1fr}
+ .event-card button,.event-card .bus,.event-card .result {grid-column:1/-1}
+ .event-card .sheet {display:grid;align-items:center}
+ .event-card .stage:nth-of-type(5) {border-top:0;border-left:1px solid var(--line)}
+ .tabs button,.track button {flex-direction:column;gap:5px;text-align:center;justify-content:center}
+ .track button {flex-direction:row}
+ .signature {gap:8px;padding:10px}
+ .signature div {flex-basis:140px}
+ .signature p {flex-basis:100%}
+ .signature .tag {order:-1}
+ dl {grid-template-columns:90px 1fr;gap:4px}
+ dt:not(:first-child) {margin:0}
+ header small {display:none}
+ .moments {grid-template-columns:repeat(3,minmax(0,1fr))}
+ .moments button {font-size:13px;padding:8px 4px}
+ .emblem {width:28px;height:28px}
+}
+@media(max-width:460px) {
+ .tabs {gap:4px}
+ .tabs button {font-size:13px}
+ .tabs span {max-width:88px}
+ .branches strong {font-size:14px}
+ .track button {flex-direction:column;font-size:14px;padding:6px}
+ .track .cross {flex-direction:row;width:74%}
+ .track .cross::before,.track .cross::after {width:5%}
+ .track .code {width:auto;aspect-ratio:auto;padding:1px 5px}
+ .details {padding:10px}
+ dl {grid-template-columns:1fr;gap:1px}
+ dt:not(:first-child) {margin-top:6px}
+ .event-card {display:flex}
+ .event-card .stage:nth-of-type(5) {border-top:1px solid var(--line);border-left:0}
+ .moments {grid-template-columns:1fr 1fr}
+ .moments button:last-child {grid-column:1/-1}
+ .signature .tag {font-size:11px}
+ .signature {flex-direction:column;align-items:flex-start}
+ .signature div,.signature p {flex:auto}
+}
+@media print {body {print-color-adjust:exact}section {break-after:page}button {break-inside:avoid}}
+</style>
+</head>
+<body>
+<main>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<defs>
+  <linearGradient id="steel" x2="0" y2="1">
+    <stop stop-color="#acbcb7"/><stop offset=".14" stop-color="#819493"/><stop offset=".54" stop-color="#526569"/>
+    <stop offset=".55" stop-color="#43565b"/><stop offset="1" stop-color="#2b3e43"/>
+  </linearGradient>
+  <linearGradient id="copper" x2="0" y2="1">
+    <stop stop-color="#f7b977"/><stop offset=".45" stop-color="#c26432"/><stop offset="1" stop-color="#723925"/>
+  </linearGradient>
+  <pattern id="grip" width="10" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(-25)">
+    <path fill="#887b62" d="M0 0H10V12H0Z"/><path stroke="#ccb996" stroke-width="2" d="M1 0V12"/>
+  </pattern>
+  <g id="rivet" class="bolt">
+    <path d="M-7 0L-4 -6H4L7 0L4 6H-4Z"/><path d="M-3 2L3 -2" stroke="#35484d"/>
+  </g>
+  <g id="spear" class="metal">
+    <path d="M14 73H335V91H14Z"/><path fill="url(#grip)" d="M42 70H121V94H42Z"/>
+    <path class="dark" d="M129 65H240L272 73V93L221 99H129Z"/>
+    <path d="M138 71H218V93H138Z"/><path class="detail" d="M150 72V92M163 72V92M176 72V92M189 72V92"/>
+    <path class="brass" d="M216 62H237V102H216Z"/><use href="#rivet" x="226" y="82"/>
+    <path d="M274 67H323V97H274Z"/><path class="copper" d="M321 61L348 65L438 81L347 100L321 101Z"/>
+    <path fill="#ef994e" d="M324 65L436 81L367 81L324 89Z"/><path class="dark" d="M304 60H320V104H304Z"/>
+    <use href="#rivet" x="294" y="81"/><path class="rim" d="M15 77H39M246 75H270M325 68L381 76"/>
+    <path d="M293 85V107" class="detail"/><circle cx="293" cy="116" r="12" fill="none" stroke="#f2bd55" stroke-width="5"/>
+  </g>
+  <g id="gun" class="metal">
+    <path d="M75 51L105 36H180L201 54V88L161 98H111L81 81Z"/>
+    <path fill="url(#grip)" d="M91 81L134 92L111 149L62 138Z"/>
+    <path d="M125 95Q167 135 188 89M149 95L155 108" fill="none" stroke="#91a7a4" stroke-width="6"/>
+    <path d="M189 41H365L380 49V74H199L180 65Z"/><path class="dark" d="M217 75H332V85H217Z"/>
+    <path class="brass" d="M336 40L346 26H360V41Z"/><path d="M119 41H179L190 50V86H120L113 75V48Z" class="copper"/>
+    <path class="detail" d="M125 53H178M125 72H178M212 60H343M363 48V71"/>
+    <path fill="#929f97" d="M93 49L69 28L76 21L111 38Z"/><use href="#rivet" x="97" y="69"/>
+    <use href="#rivet" x="98" y="111"/><path class="rim" d="M213 47H347M123 46H175"/>
+  </g>
+  <g id="dual"><use href="#spear" transform="translate(1 71) scale(.91 .76)"/><use href="#gun" transform="translate(86 4) scale(.65)"/></g>
+  <g id="rifle" class="metal">
+    <path d="M16 55L118 62V83L31 118H16Z"/><path class="dark" d="M32 68H87L32 94Z"/>
+    <path d="M122 78L158 87L144 127H111Z" fill="url(#grip)"/><path d="M174 82H211L225 136H184Z"/>
+    <path d="M104 46H243L264 58V84L214 98H112L95 81Z"/><path class="brass" d="M112 52H208V82H111Z"/>
+    <path class="detail" d="M128 60H180M128 70H168M195 57V77M185 107H214M189 118H217"/>
+    <path d="M251 60H423V76H251Z"/><path class="dark" d="M240 48H320V88H240Z"/>
+    <path class="rim" d="M248 57H312M250 68H310M249 80H313M323 64H421"/>
+    <path d="M399 54H438V81H399Z"/><use href="#rivet" x="221" y="65"/><use href="#rivet" x="119" y="67"/>
+  </g>
+  <g id="pile" class="metal"><use href="#rifle"/>
+    <path d="M106 30H200V44H106Z"/><path fill="#bb4a3e" d="M93 16H110L138 48H96Z"/>
+    <path d="M208 21H256V48H208Z"/><path class="dark" d="M216 27H249V40H216Z"/>
+    <path d="M268 89H282V139H268Z"/><path class="brass" d="M248 134H296V146H248Z"/>
+    <use href="#rivet" x="275" y="98"/>
+  </g>
+  <g id="wheel" class="metal"><use href="#rifle"/>
+    <circle cx="169" cy="49" r="29" class="copper"/><circle cx="169" cy="49" r="24" stroke="#18262a" stroke-dasharray="7 5.55" stroke-width="9" fill="none"/>
+    <use href="#rivet" x="169" y="49"/><circle cx="208" cy="112" r="35"/><circle cx="208" cy="112" r="22" class="dark"/>
+    <use href="#rivet" x="208" y="112"/>
+  </g>
+  <g id="lance" class="metal"><use href="#wheel"/>
+    <path d="M258 88H316V120H258Z" class="dark"/>
+    <path d="M286 112Q296 156 345 112" stroke="#9a5c3e" stroke-width="7" fill="none"/>
+    <path d="M268 97H378V115H268Z" class="copper"/>
+    <path d="M377 96L408 90V121L377 116Z" class="brass"/>
+    <path d="M416 99L442 107L416 114Z" fill="#ffad62" stroke="none"/>
+  </g>
+  <g id="ratchet" class="metal"><use href="#wheel"/>
+    <path class="brass" d="M270 87H323V105H288V124H318V142H270Z"/>
+    <path fill="#bb4a3e" d="M272 96L244 123L238 112L263 90Z"/>
+  </g>
+  <g id="survey" class="metal"><use href="#rifle"/>
+    <path d="M120 22H216V41H120Z"/><path class="dark" d="M105 17H129V45H105ZM209 14H239V47H209Z"/>
+    <path class="brass" d="M166 17H182V47H166Z"/><path d="M311 48H423V56H311Z"/>
+    <path fill="none" stroke="#e4785f" stroke-width="6" stroke-dasharray="4 9" d="M320 49H421"/>
+    <path d="M146 71L113 90L100 86L135 61Z"/><use href="#rivet" x="105" y="88"/>
+  </g>
+  <g id="plate" class="metal">
+    <path class="dark" d="M53 31L140 14L214 35L222 88L154 123L62 106Z"/>
+    <path d="M47 26L138 12L146 113L57 98Z"/><path d="M147 14L211 29L219 83L155 112Z"/>
+    <path class="rim" d="M56 32L128 20M155 21L204 33M66 95L132 106"/>
+    <use href="#rivet" x="69" y="43"/><use href="#rivet" x="191" y="46"/><use href="#rivet" x="86" y="84"/>
+    <use href="#rivet" x="186" y="79"/>
+  </g>
+  <g id="rust"><use href="#plate"/>
+    <path fill="#7b3c26" d="M107 32L142 40L165 67L140 94L96 78Z"/>
+    <path class="metal copper" d="M20 41L65 39L145 68L58 61L26 58Z"/>
+    <path fill="#ff9554" d="M100 75L117 80L109 95ZM128 89L146 97L133 110ZM104 105L116 111L105 124ZM159 77L171 88L154 93Z"/>
+    <path stroke="#ffbc78" fill="none" stroke-width="2" d="M173 97V122M167 115L173 122L179 115"/>
+  </g>
+  <g id="scorch"><use href="#plate"/>
+    <path fill="#131b20" d="M78 58L125 44L185 69L166 107L108 108Z"/>
+    <path fill="#e16933" d="M104 94L95 52L125 68L145 8L158 59L179 40L162 93L136 108Z"/>
+    <path fill="#ffca65" d="M118 90L126 79L142 45L154 89L139 101Z"/><path fill="#ffffd5" d="M130 94L142 73L146 93Z"/>
+    <path fill="#ffb054" d="M105 40L97 16L112 24ZM173 24L183 6L185 19Z"/>
+    <path stroke="#ffcf85" fill="none" stroke-width="2" d="M201 60V18M195 25L201 18L207 25"/>
+  </g>
+  <g id="shear"><use href="#plate"/>
+    <path fill="#b4f6ff" d="M134 12L150 14L140 46L158 62L148 74L158 111L143 114L132 76L144 62L124 49Z"/>
+    <path stroke="#0e1719" stroke-width="3" fill="#141c20" d="M109 59L125 46L140 58L134 76L115 78Z"/>
+    <path stroke="#c5faff" stroke-width="3" d="M141 53L220 28M153 62L217 48M167 66L199 61"/>
+    <g transform="translate(235 35) rotate(-18) scale(2.6)"><use href="#rivet"/></g>
+    <path fill="none" stroke="#a6e6ed" stroke-width="2" d="M221 77H256M249 71L256 77L249 83"/>
+  </g>
+  <g id="vise" class="metal">
+    <path d="M8 8H32V22H22V38H53V22H43V8H68V47L55 59H15L8 46Z"/>
+    <path class="brass" d="M3 7H33V14H3ZM42 7H73V14H42Z"/>
+    <path d="M21 59H51L63 71H9Z"/><path class="rim" d="M1 43H78M75 29V56"/>
+    <use href="#rivet" x="24" y="45"/>
+  </g>
+</defs>
+</svg>
+<section aria-labelledby="title">
+  <header><b>01</b><h1 id="title">Classes, synergies &amp; debuffs</h1><small>Field drawings · 60 Hz</small></header>
+  <div id="classes" class="tabs" role="group" aria-label="Choose a class">
+    <button type="button" aria-pressed="true"><svg class="emblem" viewBox="0 0 40 40" aria-hidden="true"><path fill="currentColor" d="M4 8L12 1L35 13L29 25L19 20L11 37L5 34L14 17L4 13ZM19 31H38V37H16Z"/></svg><span>Heavy Bruiser (TBD)</span></button>
+    <button type="button" aria-pressed="false"><svg class="emblem" viewBox="0 0 40 40" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="5" d="M3 6H14V16H6V29H34V16H26V6H37M20 19V38M11 37H29"/></svg><span>Tech Rigger (TBD)</span></button>
+    <button type="button" aria-pressed="false"><svg class="emblem" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="14" fill="none" stroke="currentColor" stroke-width="3"/><path stroke="currentColor" stroke-width="4" d="M20 0V13M20 27V40M0 20H13M27 20H40M18 20H22"/></svg><span>Agile Outrider (TBD)</span></button>
+  </div>
+  <div class="signature" id="signature"></div>
+  <div class="explorer">
+    <div class="map sheet">
+      <div class="branches" id="branches"></div>
+      <div class="track" id="tree" role="group" aria-label="Inspect a skill node"></div>
+      <p>Follow either rail. X needs both openers.<br>At level 7 choose one dashed capstone.</p>
+    </div>
+    <article class="inspect" aria-live="polite" aria-atomic="true" id="inspect"></article>
+  </div>
+  <div class="caption"><h3>Two routes through the yard</h3><small>Starter kit + listed changes</small></div>
+  <div class="routes" id="routes"></div>
+</section>
+<section aria-labelledby="ledger">
+  <header><b>02</b><h2 id="ledger">One hit, one response</h2><small>Event bus · 60 Hz</small></header>
+  <div class="events" id="events" role="group" aria-label="Choose a status to trace"></div>
+  <div class="result" id="trace" aria-live="polite"></div>
+</section>
+<section aria-labelledby="curve">
+  <header><b>03</b><h2 id="curve">Six points before the finale</h2><small>Campaign · 30–40 min</small></header>
+  <p>Earn points once per milestone on every route. The minute marks are pacing targets.</p>
+  <figure class="sheet chart" id="chart"></figure>
+  <div class="moments" id="moments" role="group" aria-label="Choose a campaign milestone"></div>
+  <div class="result" id="milestone" aria-live="polite"></div>
+  <div class="bench">
+    <svg viewBox="0 0 80 75" role="img" aria-label="Town vise"><use href="#vise"/></svg>
+    <div><h3>Free, instant respec</h3><p>Dock at any usable town vise outside combat. Preview, confirm once and test a copy. Keep the class, six-point limit, live cooldowns, ammunition and mounted gear. Cancel to keep the original tree.</p></div>
+  </div>
+</section>
+<footer>Design Bible · 2027-01-01 · Proposed tuning · All names TBD · 1 tick = 1/60 second</footer>
+</main>
+<script>
+'use strict'
+const profiles = [
+  {
+    move:['Heel Drop',300,'At +6t stagger up to three exposed lights for 30t in a 3 m, 90° fan. Boot slams. Feet and hands commit for 18t.'],
+    paths:['Heavy spear','Slow auto · rust (TBD)'],
+    kits:[
+      ['“Unga Bunga” spear','A1','Track Haft + Rusted Rail-Spike Tip. Hold 24t, hit at +8t, sweep a second foe. Ready +46t.',
+       'A1 A2 B1 X','Piston Haft + Breaker Wedge. Start with Rusted Harpoon, break guard and chain heavy pins. Ready +68t.'],
+      ['Mule-kick full-auto','B1','Rusted Harpoon + Bolt. Skewer, then hit a weak point to cash out the rust.',
+       'A1 B1 B2 X','Pile Driver + Spade Stock. Plant, hold and recover between shots at 0/40/80t. Full 8° rise, zero yaw.']
+    ],
+    nodes:{
+      A1:['Crossbar','thrustContact','Land a heavy spear thrust.','Sweep a 120° sector within 1.2 m of impact for 24 damage to one other exposed foe.','Shaft cracks sideways. Add 8t recovery even if alone.','Track Haft + Rusted Rail-Spike Tip','spear'],
+      A2:['Return Stroke','pin → thrustContact','Pin a light, then land a heavy on a different foe within 108t.','Stagger one light caught by Crossbar for 24t.','Two grip dents clunk shut. Commit to a second heavy.','Piston Haft + Breaker Wedge','spear'],
+      A3:['Gang Hammer','thrustContact','Trigger Return Stroke on a different foe.','Widen Crossbar to 1.8 m. Catch up to two bystanders for 24 each and stagger lights for 24t.','Twin anvil ring. Pay another 12t recovery on the chain.','Piston Haft + Breaker Wedge','spear'],
+      B1:['Shake Loose','weakPointHit','Hit a weak point with a gun on a foe carrying your rust.','Consume up to three unpaid pulses for 4 each now. Stagger a light for 12t.','Crust crunches inward. Forfeit every later pulse.','Rusted Harpoon + Bolt','rifle'],
+      B2:['Dead Centre','shot','Fire Pile Driver while planted, then again exactly 40t later.','Keep an aim notch for 40t. On each repeat stagger the first light hit for 18t.','Foot rings. Losing plant or missing a beat breaks the chain.','Pile Driver + Spade Stock','pile'],
+      B3:['Shrapnel','weakPointHit','Cash out your rust with Shake Loose.','Apply fresh rust for 180t to the nearest exposed clean foe within 2 m of the victim.','Orange chips scrape sideways. Without a neighbor the transfer is wasted.','Rusted Harpoon + Pile Driver','pile'],
+      X:['Cold Chisel','statusTick → thrustContact / shot','Your rust pulses. Hit that foe with a heavy thrust or planted shot within 30t.','Spend the flag to stagger a light for 18t.','Barb knocks. Only the last pulse is marked. Close or plant.','Rusted Rail-Spike Tip + Spade Stock','spear']
+    }
+  },
+  {
+    move:['Pilot Jet',360,'At +6t ignite up to three exposed foes in a 4 m, 45° cone. A wrist valve spits. Hands busy 12t. Sound carries 12 m.'],
+    paths:['Dual hands','Spray · scorch (TBD)'],
+    kits:[
+      ['Spear + six-shooter','A1','Track Haft + Gate Six + Rag Grip. Draw both in 12t. Release a heavy and fire on contact at +8t.',
+       'A1 A2 B1 X','Dock Haft + Stove Fork + Ripcord Grip. Pin at +6t, fire, retreat 0.9 m. Scorch pulses before release.'],
+      ['Heavy spray','A1','Pilot Jet, pin and shoot with Gate Six. Carry a Ratchet Core to the vise.',
+       'A1 B1 B2 X','Ratchet Core + Drum Feed + Barrier Clamp. Pre-light, clamp, fire 0…27t, release at 28t. Vent ends at 34t. Fit Flame Lance in place of clamp to roam.']
+    ],
+    nodes:{
+      A1:['Dual Stance','pin','Unlock 4 / D-pad left. Pin a light with the left spear in dual stance.','Mark the foe for the 36t pin. Left contact resolves before right fire on the same tick.','Twin draw clicks. Hip only, no guard. Reload occupies both hands.','Track Haft + Gate Six + Rag Grip','dual'],
+      A2:['Pilot Strike','shot','Shoot the marked foe in dual stance before its 36t pin ends.','Spend the mark to apply one 120t scorch. A hit with Gate Six works.','Primer snaps. One ignition per pin. A miss spends the round.','Dock Haft + Stove Fork + Gate Six','dual'],
+      A3:['Blowtorch','shot','Pilot Strike lands on a foe already carrying your scorch.','Flare for 9 and stagger a light 18t. Ignite one exposed clean neighbor within 2 m for 120t.','Flame barks sideways. Lose the burn even when alone.','Flash Drum + Dock Haft','dual'],
+      B1:['Blowdown','vent','Complete a 6t Ratchet vent after shot 10 or 11.','Flare the nearest visible foe with your burn in an 18 m, 30° cone. Deal 9 and stagger a light for 18t.','Pawl snaps. Consume the burn. Shot 12 jams 48t.','Ratchet Core + Flame Lance','lance'],
+      B2:['Hot Exhaust','vent','Complete a clean vent, even without a flare.','Ignite one other exposed unlit foe in the same 18 m, 30° cone for 120t after all flares.','Low jet hisses. Aim through 6t of venting. Cover blocks it.','Ratchet Core + Barrier Clamp','ratchet'],
+      B3:['Pressure Vessel','anchorChange → vent','Engage the clamp and complete the next clean vent while attached.','Flare up to two more owned burns in the cone for 9 each and 18t light stagger.','Three valves clack shut. Once per attachment. Rip takes 120t.','Ratchet Core + Barrier Clamp','ratchet'],
+      X:['Steam Lock','statusTick','Your scorch pulses on your pinned victim or while you are clamped.','Stagger a light for 18t. Once per victim every 120t.','Steam ring whistles. Stay anchored or fit a pulse inside the pin.','Flash Drum + Stove Fork / Barrier Clamp','dual']
+    }
+  },
+  {
+    move:['Slip Step',240,'Sweep 1.8 m sideways over 12t. Default right. Hear the boot skid. No steering, new hand action or invulnerability during travel.'],
+    paths:['Gunslinger','Precision · shear (TBD)'],
+    kits:[
+      ['Gunslinger','A1','Gate Six + Stub Iron. Land a weak hit at 0t, step at 15t, fire from the hip at 21t.',
+       'A1 A2 B1 X','Fit Ticket Punch. Seat one round in 24t. Interrupt reload, then step between hits. Use Rag Grip to finish a rifle mark.'],
+      ['Precision long gun','B1','Bolt + Welded Pipe + Tube Sight. Press at 0t and 54t on the same weak plate.',
+       'A1 B1 B2 X','Bolt + Survey Barrel + Spade Stock. Stand still in ADS for 24t, hit at 100 m and stay planted for shot two.']
+    ],
+    nodes:{
+      A1:['Thumb Cock','weakPointHit','Hit a weak point with the solo revolver. Start Slip Step within 60t.','Cock during travel. Allow one ready hip shot from step tick 6 through 11.','Hammer clicks halfway. Pay the cylinder cycle and spend a charge.','Gate Six + Stub Iron','gun'],
+      A2:['Last Word','reloadSeat → shot','Seat one revolver charge with more empty chambers. Fire within 36t.','Stagger the first light hit for 18t. A new seat replaces the window.','Brass tab rises. Leave chambers empty. A full reload clears it.','Gate Six + Ticket Punch','gun'],
+      A3:['High Noon','weakPointHit','Land a weak hit with Thumb Cock during step ticks 6–11.','Refund 120t of the current Slip Step cooldown once per step.','Heel spring snaps halfway back. Miss the hip shot and pay the full reset.','Gate Six + Stub Iron','gun'],
+      B1:['Loose Rivet','weakPointHit × 2','Land two consecutive weak volleys on the same foe 1–90t apart.','Pop a rivet. Suppress guard 60t and stagger a light 24t. Zero bonus damage.','Hex head pings. Miss, body shot or target change breaks the pair.','Bolt + Welded Pipe / Gate Six','rifle'],
+      B2:['Survey Line','weakPointHit','Open a pair with a settled Survey Barrel hit.','Mark the visible strike point and extend the pairing deadline from 90t to 120t.','Etched line rings. Spend 24t still in ADS. Cover hides the line.','Bolt + Survey Barrel + Tube Sight','survey'],
+      B3:['Split Seam','weakPointHit','Finish a pair with Bolt after at least 24t still in ADS.','Hold the guard crack for 96t. Base light stagger stays 24t.','Plate clangs on a hinge. Commit to a stationary rifle finish.','Bolt + Survey Barrel + Spade Stock','survey'],
+      X:['Cross Draw','weakPointHit','Finish a pair with the other firearm.','Stagger a light for 36t instead of 24t.','Alternating pings. Pay the full draw inside the pairing window.','Bolt + Gate Six + Rag Grip','gun']
+    }
+  }
+]
+const $ = id => document.getElementById(id)
+const choose = (group, index) => group.querySelectorAll('button').forEach((button,i) => {
+  button.setAttribute('aria-pressed',String(i === index))
+})
+let profile
+const slots = ['A1','B1','X','A2','B2','A3','B3']
+const prereq = {A1:'Level 2',B1:'Level 2',X:'A1 + B1',A2:'A1',B2:'B1',A3:'Level 7 + A2',B3:'Level 7 + B2'}
+function inspect(slot) {
+  choose($('tree'),slots.indexOf(slot))
+  const [name,event,when,effect,cost,parts,image] = profile.nodes[slot]
+  $('inspect').innerHTML = `
+    <figure class="sheet drawing">
+      <svg viewBox="0 0 456 162" aria-hidden="true">
+        <path class="axis" d="M5 81H451M228 7V155"/>
+        <path fill="none" stroke="#8dd4dc" d="M9 24V9H24M432 9H447V24M9 138V153H24M432 153H447V138"/>
+        <use href="#${image}"/>
+      </svg>
+    </figure>
+    <div class="details">
+      <div class="row"><h3>${slot} · ${name}</h3><small>1 pt · ${prereq[slot]}</small></div>
+      <dl>
+        <dt>Event</dt><dd><code>${event}</code> · ${when}</dd>
+        <dt>At 60 Hz</dt><dd>${effect}</dd>
+        <dt>Tell &amp; cost</dt><dd>${cost}</dd>
+        <dt>Try with</dt><dd><strong>${parts}</strong></dd>
+      </dl>
+    </div>`
+}
+function setClass(index) {
+  profile = profiles[index]
+  choose($('classes'),index)
+  const [move,cooldown,action] = profile.move
+  $('signature').innerHTML = `
+    <span class="tag"><kbd>C</kbd> / <kbd>Y</kbd></span>
+    <div><small>Minute 0 · Signature</small><h3>${move}</h3><span class="label">${cooldown}t reset</span></div>
+    <p>${action}</p>`
+  $('branches').innerHTML = profile.paths.map((name,i) =>
+    `<div><span class="label">Branch ${i?'B':'A'}</span><strong>${name}</strong></div>`).join('')
+  $('tree').innerHTML = slots.map(slot =>
+     `<button type="button" aria-controls="inspect" class="${slot==='X'?'cross':slot.endsWith('3')?'cap':''}"><span class="code">${slot}</span>${profile.nodes[slot][0]}</button>`).join('')
+  $('tree').querySelectorAll('button').forEach((button,i) => button.onclick = () => inspect(slots[i]))
+  $('routes').innerHTML = profile.kits.map(([title,start,first,build,later],i) =>
+    `<article><h3>${i?'B':'A'} · ${title}</h3>
+      <p><span class="label">05 min · ${start}</span>${first}</p>
+      <p><span class="label">15 min · ${build}</span>${later}</p></article>`).join('')
+  inspect('A1')
+}
+$('classes').querySelectorAll('button').forEach((button,i) => button.onclick = () => setClass(i))
+setClass(0)
+
+const statuses = [
+  ['rust','Falling flakes','Rusted Rail-Spike Tip or Rusted Harpoon impales.','4 every 30t for 180t. Six pulses pay 24. Refresh keeps the next pulse.',
+   'Heavy Bruiser (TBD)','A weak hit spends up to three unpaid pulses. B3 spreads fresh rust to one clean foe within 2 m.',
+   'Impale at 0t → pulse at 30t → weak point at 45t','Shake Loose pays 12 immediately. Total rust damage is 16. The last two pulses are lost.'],
+  ['scorch','Rising ember','Flame Lance or Flash Drum hits. Pilot Jet also lights the target.','3 every 30t for 120t. Four pulses pay 12. Can coexist with rust.',
+   'Tech Rigger (TBD)','A clean Ratchet vent consumes a burn for 9 and 18t light stagger. A pre-lit dual pin can flare with A3.',
+   'Ignite at −12t → pulse at 18t → vent ends at 34t','Pre-light with Pilot Jet. Fire ten Ratchet shots from 0t through 27t, release at 28t. Blowdown flares once at 34t. Total burn damage is 12.'],
+  ['shear','Sideways rivet','Two consecutive weak-point volleys on the same foe.','Disabled on every base weapon. No damage, pulse or passive armor break.',
+   'Agile Outrider (TBD)','B1 pairs hits 1–90t apart. Suppress guard 60t and stagger a light 24t. B2 extends the pairing window to 120t.',
+   'Bolt at 0t → Bolt at 54t → guard returns at 114t','The second weak hit ejects the rivet. A light can move at 78t. A miss between the two resets the pair.']
+]
+$('events').innerHTML = statuses.map(([key,tell,hit,base,owner,reaction]) =>
+  `<article class="event-card">
+    <button type="button" aria-controls="trace"><span>${key} (TBD)</span><span>Trace ↓</span></button>
+    <div class="sheet"><svg viewBox="0 0 280 132" role="img" aria-label="${tell}"><use href="#${key}"/></svg></div>
+    <div class="stage"><span class="label">${tell} · Hit</span><p>${hit}</p></div>
+    <div class="bus code">
+      <svg viewBox="0 0 42 20" aria-hidden="true"><path stroke="currentColor" stroke-width="2" fill="none" d="M0 13H9V3H17V17H25V8H32V13H42"/></svg>
+      60 Hz event bus ↓
+    </div>
+    <div class="stage"><span class="flow" aria-hidden="true"></span><span class="label">Base status</span><p>${base}</p></div>
+    <div class="stage"><span class="flow" aria-hidden="true"></span><span class="label">${owner}</span><p>${reaction}</p></div>
+  </article>`).join('')
+function trace(index) {
+  choose($('events'),index)
+  const [key,,,,,,times,explanation] = statuses[index]
+  const card = $('events').children[index]
+  if (matchMedia('(max-width:730px)').matches) card.append($('trace'))
+  else $('events').after($('trace'))
+  $('trace').innerHTML = `<span class="tag">${key} (TBD) · ${times}</span><p>${explanation}</p>`
+}
+$('events').querySelectorAll('button').forEach((button,i) => button.onclick = () => trace(i))
+trace(0)
+matchMedia('(max-width:730px)').addEventListener('change', () => {
+  const current = [...$('events').querySelectorAll('button')].findIndex(b => b.getAttribute('aria-pressed') === 'true')
+  trace(current)
+})
+
+const points = [[0,0],[5,1],[8,2],[11,3],[15,4],[20,5],[25,6],[35,6]]
+const milestones = [
+  [0,'Rail breakaway','Choose a class. Stamp, ignite or step during the spike escape. The signature costs no point.'],
+  [1,'First node','Take A1 or B1 by the hook fight. Tech Rigger (TBD) can draw both hands here. Add points at 8 and 11 minutes.'],
+  [4,'Core synergy','Spend on A1, B1, X and either second tier. At 20 minutes fill the remaining second tier.'],
+  [6,'Capstone','Choose A3 or B3. The first five nodes and one capstone fit exactly. Change the finisher at a town vise.'],
+  [7,'Finale','Carry the complete build through the ending. Later drops invite a new bench loadout without adding levels.']
+]
+let selected = 2
+function chart() {
+  const w = Math.max(240,$('chart').clientWidth - 8)
+  const h = w<520?190:216
+  const x = t => 29 + (w-54)*t/35
+  const y = value => h-31 - (h-57)*value/6
+  const active = milestones[selected][0]
+  const line = points.map(([t,p],i) => i?`H${x(t)}V${y(p)}`:`M${x(t)} ${y(p)}`).join('')
+  const grid = [0,2,4,6].map(p =>
+    `<path stroke="#41555b" d="M23 ${y(p)}H${w-10}"/><text x="10" y="${y(p)+4}">${p}</text>`).join('')
+  const ticks = points.map(([t,p],i) => `
+    <path stroke="#61777a" stroke-dasharray="3 5" d="M${x(t)} ${y(p)}V${h-23}"/>
+    <circle cx="${x(t)}" cy="${y(p)}" r="5" fill="#11191c" stroke="#8dd4dc" stroke-width="2"/>
+    ${i===active?`<circle cx="${x(t)}" cy="${y(p)}" r="10" stroke="#f2bd55" fill="none" stroke-width="3"/>`:''}
+    ${w>450||![2,3,5].includes(i)?`<text x="${x(t)}" y="${h-6}" fill="${active===i?'#f2bd55':'#bac6c9'}">${t}${i===7?'+':''}</text>`:''}`).join('')
+  $('chart').innerHTML = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Earn one skill point at 5, 8, 11, 15, 20 and 25 minutes. Six points through the finale.">
+    <g fill="#bac6c9" text-anchor="middle" font-family="monospace" font-size="12" font-weight="bold">
+      <text x="8" y="12" text-anchor="start">POINTS</text><text x="${w-8}" y="12" text-anchor="end">MINUTES</text>
+      ${grid}
+      <path d="${line}V${y(0)}H${x(0)}Z" fill="#8dd4dc" opacity=".09"/>
+      <path d="${line}" stroke="#8dd4dc" stroke-width="3" fill="none"/>${ticks}
+    </g></svg>`
+}
+$('moments').innerHTML = milestones.map(([index,label]) =>
+  `<button type="button" aria-controls="milestone"><span class="code">${points[index][0]}${index===7?'+':''} min</span>${label}</button>`).join('')
+function showMoment(i) {
+  selected = i
+  choose($('moments'),i)
+  const [index,label,description] = milestones[i]
+  const count = points[index][1]
+  $('milestone').innerHTML = `<span class="tag">${label} · Level ${count+1} · ${count} point${count===1?'':'s'}</span><p>${description}</p>`
+  chart()
+}
+$('moments').querySelectorAll('button').forEach((button,i) => button.onclick = () => showMoment(i))
+showMoment(2)
+new ResizeObserver(chart).observe($('chart'))
+</script>
+</body>
+</html>
