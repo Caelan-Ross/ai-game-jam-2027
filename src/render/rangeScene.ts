@@ -262,7 +262,9 @@ export class RangeScene {
       flag.visible = c.windingUp && c.standing;
       outline.visible = c.markedUntil > tick;
       body.emissive.setHex(c.scorch ? 0xff650a : c.rust ? P.rust : 0xfff3e6);
-      body.emissiveIntensity = c.scorch ? 0.26 + Math.min(1, (c.scorchUntil - tick)/30) : 0.26;
+      // The enamel also catches the lane bounce. Keep the rust and scorch
+      // responses independent of the clean paint.
+      body.emissiveIntensity = c.scorch ? 0.26 + Math.min(1, (c.scorchUntil - tick)/30) : c.rust ? 0.26 : 0.48;
     }
   }
 

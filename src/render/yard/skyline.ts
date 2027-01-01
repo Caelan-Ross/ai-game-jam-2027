@@ -40,6 +40,22 @@ function pumpWorks(far: Steelwork) {
     far.rod([x,h+0.24,z],[x,6.06,z],0.115,0x554339);
   }
   far.rod([1.34,6.06,z],[3.19,6.06,z],0.12,0x554339);
+
+  // A low transfer shed and service walk in front of the pale east works.
+  // Keep the roof below the high conveyor and step down towards the tanks.
+  far.box(8.74,2.72,z,5.6,5.44,2.38,0x75442e);
+  far.box(8.74,5.34,z,5.61,0.54,2.39,0x573e32,0,0,-0.07);
+  far.box(8.74,5.68,z,6.02,0.18,2.92,0x393231,0,0,-0.07);
+  for (let i = 0; i < 7; i++) {
+    const x = 6.19 + i*0.8;
+    far.box(x,4.61,z+1.21,0.65,0.61,0.08,0x362c26);
+    far.box(x-0.35,4.46,z+1.28,0.083,1.48,0.13,0x986343);
+  }
+  far.box(5.48,3.98,z+1.04,5.64,0.18,1.48,0x543729);
+  far.box(5.48,4.88,z+1.72,5.64,0.06,0.07,0x543729);
+  for (let i = 0; i <= 5; i++) {
+    far.box(2.7+i*1.11,4.44,z+1.72,0.073,0.9,0.075,0x5e4536);
+  }
 }
 
 export function skyline(scene: T.Scene) {

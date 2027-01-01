@@ -23,13 +23,17 @@ export function sawblade() {
     'M885 41L908 32 926 92 962 27 978 43 934 117 927 180 904 172 912 115Z',
   ];
   const body = letters.join(' ');
+  const ochre = '#b09e77';
   return path('M0 30L560 7 463 16 1000 0 1000 219 850 211 865 222 0 250Z', oxide) +
     path('M12 24L307 19 261 27 740 10 720 18 997 9 986 199 640 193 732 205 0 215Z', ink) +
     path('M35 205L342 183 248 192 785 184 783 171 905 192 786 222 797 204 230 217 274 206Z', amber) +
+    // Compress the brushwork around its centre, leaving the arrow and plate untouched.
+    '<g transform="translate(0 16) scale(1 0.85)">' +
     path(body, '#7f3020', 'fill-rule="evenodd" transform="translate(4,6)"') +
-    path(body, chalk, 'fill-rule="evenodd"') +
-    path('M43 114L27 193 39 177 M80 94L124 27 105 44 M208 79L222 17 214 34 M251 151L241 187 256 168 M576 79L570 55 601 42 M703 143L693 194 703 172 M879 42L893 97 893 75 M920 162L915 195 926 181', chalk) +
-    path('M153 43L148 125 145 97 M290 152L239 174 273 167 M404 111L379 171 392 156 M921 113L951 61 943 85', ink);
+    path(body, ochre, 'fill-rule="evenodd"') +
+    path('M43 114L27 193 39 177 M80 94L124 27 105 44 M208 79L222 17 214 34 M251 151L241 187 256 168 M576 79L570 55 601 42 M703 143L693 194 703 172 M879 42L893 97 893 75 M920 162L915 195 926 181', ochre) +
+    path('M153 43L148 125 145 97 M290 152L239 174 273 167 M404 111L379 171 392 156 M921 113L951 61 943 85', ink) +
+    '</g>';
 }
 
 export function tally() {

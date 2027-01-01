@@ -76,7 +76,8 @@ function heap(yard: Steelwork, dirt: YardDirt, b: Box, index: number, q: Quality
   const cx = b.min.x + w/2, cz = b.min.z+d/2;
   const dir = index === 2 ? -1 : 1;
   const front = cz + d*0.5*dir;
-  const paint = [0x674d3a,0xe6d4ac,0x95b3c7,0x614936,0x737b7b];
+  const paint = index === 2 ? [0x674d3a,0xe6d4ac,0x95b3c7,0x614936,0x737b7b]
+    : [0xb58259,0xe6d4ac,0x95b3c7,0xb99f7c,0x899fa8];
   // Salvaged skip, full of cut scrap. Splay the upper layers against the wall.
   yard.box(cx,0.264,cz,w-0.072,0.531,d-0.066,0x57493e,0,0,0,surface.girder);
   for (const s of [-1,1]) {
@@ -112,7 +113,7 @@ function heap(yard: Steelwork, dirt: YardDirt, b: Box, index: number, q: Quality
   const back = cz - dir*(d/2-0.72);
   crate(yard,cx-side*0.35,0.51,back,side*0.23,1.31,q);
   crate(yard,cx-side*0.35,1.684,back,-side*0.13,0.88,q);
-  drum(yard,[nearX,0.519,front-0.67*dir],-0.165*side,0.21,0x524539,q);
+  drum(yard,[nearX,0.519,front-0.67*dir],-0.165*side,0.21,index === 2 ? 0x524539 : 0xb19371,q);
   drum(yard,[cx-side*(w/2-0.78),0.585,front-0.73*dir],-1.4*dir,-side*0.26,0x96bccd,q);
   wheel(yard,cx+0.24*side,0.539,front-0.175*dir,index===2 ? Math.PI : -0.318*side,q);
   if (index === 1) {
@@ -142,4 +143,24 @@ function heap(yard: Steelwork, dirt: YardDirt, b: Box, index: number, q: Quality
 
 export function scrapHeaps(yard: Steelwork, dirt: YardDirt, q: Quality) {
   SCRAP_BINS.forEach((b, i) => heap(yard,dirt,b,i,q));
+}
+
+// Bake the light reflected off the open lane into the salvage batch. Faces
+// turned towards the sand catch more warmth than the tops and deep creases.
+export function scrapBounce(geometry: T.BufferGeometry) {
+  const { position, normal, color } = geometry.attributes;
+  const [west, east] = SCRAP_BINS;
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i), z = position.getZ(i);
+    const side = x <= west.max.x && z >= west.min.z ? 1 : x >= east.min.x && z <= east.max.z ? -1 : 0;
+    if (!side) continue;
+    const facing = 0.57*side*normal.getX(i) + 0.72*normal.getZ(i) - 0.39*normal.getY(i);
+    // Dark rubber absorbs most of the bounce. Keep the hoses and treads
+    // distinct from the oxidized panels behind them.
+    const red = color.getX(i), green = color.getY(i), blue = color.getZ(i);
+    const albedo = T.MathUtils.smoothstep(Math.max(red,green,blue),0.05,0.12);
+    // The east bin opens onto the broader sand apron beside the ramp.
+    const fill = albedo * (side < 0 ? 1.55 : 1) * (0.09 + 0.24*Math.max(0,facing));
+    color.setXYZ(i, red*1.25 + fill, green*1.26 + fill*0.79, blue*1.27 + fill*0.59);
+  }
 }

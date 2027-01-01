@@ -91,7 +91,15 @@ it.each([surface.saw, surface.kin])('keeps light lettering and dark ground in op
   const { x:left, y:top, width, height } = atlasRect(slot);
   const bytes = await sharp('assets/authored/range/range-color.webp')
     .extract({left,top,width,height}).resize(52,17,{fit:'fill'}).greyscale().raw().toBuffer();
-  expect(bytes.filter(value => value > 165).length).toBeGreaterThan(80);
+  if (slot === surface.saw) {
+    // Sample the lettering alone, excluding the amber arrow and oxide trim.
+    // The ochre strokes must resolve at hip size without reverting to chalk.
+    const strokes = bytes.subarray(3*52,11*52);
+    expect(strokes.filter(value => value > 125).length).toBeGreaterThan(80);
+    expect(strokes.filter(value => value > 185).length).toBeLessThan(8);
+  } else {
+    expect(bytes.filter(value => value > 165).length).toBeGreaterThan(80);
+  }
   expect(bytes.filter(value => value < 75).length).toBeGreaterThan(110);
 });
 

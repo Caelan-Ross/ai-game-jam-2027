@@ -1,4 +1,4 @@
-// npm run build && npm run compare:range [-- --screens-only] [-- 3x 10x]
+// npm run build && npm run compare:range [-- --screens-only] [-- 10x]
 // Capture the production bundle through real pointer lock, field fitting and
 // bench controls. The original 1x-* archive is deliberately never overwritten.
 import assert from 'node:assert/strict';
@@ -15,7 +15,7 @@ const output = 'test-results/poly-compare' + (height === 720 ? '' : '/' + height
 const benchmark = !args.includes('--screens-only');
 const shots = !args.includes('--metrics-only');
 const selection = args.filter(arg => !arg.startsWith('--'));
-const tiers = selection.length ? selection : ['2x', '3x', '10x'];
+const tiers = selection.length ? selection : ['10x'];
 const variants = {
   rifle: [
     ['pile_driver','split_chute','drum_feed','spade_stock','sawblade_sight','scrap_brake','flame_lance'],
@@ -300,6 +300,24 @@ async function capture(browser, url, tier, pictures) {
           await inspect(false);
           if (weapon === 'spear') await spearActions();
         }
+      }
+      if (tier === '10x') {
+        // Cross the lane after the fittings so collected ammo cannot affect
+        // the original poses. Frame the two outer cans against the east bin.
+        await ready();
+        await page.evaluate(() => window.__RANGE_DEBUG__.jumpToState('fan-line'));
+        await settle();
+        await freeze();
+        await page.keyboard.down('KeyA');
+        await page.clock.runFor(1040);
+        await page.keyboard.up('KeyA');
+        await page.evaluate(() => window.__RANGE_DEBUG__.setLook(-0.57,-0.16));
+        await page.clock.runFor(480);
+        await shot('side-target-check', false, true);
+        const rays = await page.evaluate(() => window.__RANGE_DEBUG__.getSightClearance());
+        evidence['side-target-check'].rays = rays;
+        assert.equal(rays.length, 5);
+        assert.ok(rays.every(r => r.clear && Math.abs(r.x) < 1 && Math.abs(r.y) < 1));
       }
       const covered = new Set(Object.values(evidence).flatMap(s => s.parts));
       assert.equal(covered.size, 43);

@@ -7,7 +7,7 @@ import { Steelwork, seeded, quality, type Quality } from './steelwork';
 import { YardDirt } from './ground';
 import { gantry, loadingCanopy } from './gantry';
 import { repairShed } from './shed';
-import { scrapHeaps } from './scrap';
+import { scrapBounce, scrapHeaps } from './scrap';
 import { track } from './track';
 
 function perimeter(yard: Steelwork, dirt: YardDirt, b: Box, q: Quality, index: number) {
@@ -120,7 +120,8 @@ export function buildYard(tier: DetailTier) {
   repairShed(builder,dirt,q);
   scrapHeaps(builder,dirt,q);
   rampDecks(decor,builder,q);
-  builder.build(decor,true,'salvage');
+  const salvage = builder.build(decor,true,'salvage');
+  scrapBounce(salvage.geometry);
   WALLS.forEach((wall, i) => perimeter(builder,dirt,wall,q,i));
   builder.build(decor,true,'perimeter').renderOrder = 1;
   dirt.finish(decor,q);
