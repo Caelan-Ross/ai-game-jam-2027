@@ -74,7 +74,8 @@ Record every AI tool used to make the entry and how it contributed to code, art,
 
 | Tool / Model Name | Provider | Usage Category (`Code` / `Art` / `Writing` / `Audio` / `Other`) | First Used (CT / UTC) | Scope & Disclosure Notes |
 | --- | --- | --- | --- | --- |
-| *(Ready for Jan 1, 2027+ build)* | — | — | — | — |
+| `Gemini Neon` (`gemini-4-neon`, High) | Google / Antigravity | `Writing`, `Other` | `2027-01-01 00:35 CST` / `2027-01-01T06:35Z` | Orchestration, concept scoping, design review, verification, and documentation maintenance. |
+| `Astra 6.3` (`gpt-6.3-astra`, High) | Codex | `Writing`, `Other` | `2027-01-01 00:38 CST` / `2027-01-01T06:38Z` | Primary Designer authoring of Design Bible Overview (`docs/design/overview.md`) and vector SVG visual design board (`docs/design/overview-visuals.html`). |
 
 ---
 

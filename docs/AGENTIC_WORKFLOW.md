@@ -41,7 +41,7 @@ flowchart TD
 | --- | --- | --- |
 | Neon orchestrator and initial reviewer | Align on feature briefs with the user, handle small-task fast-path edits directly, define interfaces, coordinate writers, integrate changes and review the full diff and test evidence. | Coordinate fixes and retesting, approve the change and own commits and PRs. |
 | Astra 6.3 Primary Engineer | Architecture, implementation, gameplay and engine systems, tooling, shaders, physics, debugging and integration. | Run unit and live E2E tests and return the diff and evidence to Neon. |
-| Astra 6.3 Primary Designer | Game systems, level and encounter layout, UX and HUD, art and audio direction, visual readability, polish specifications and assets. | Run unit and live E2E tests and return design decisions, deliverables, diff and evidence to Neon. |
+| Astra 6.3 Primary Designer | Game systems, level and encounter layout, UX and HUD, art and audio direction, visual readability, polish specifications, assets and visual design representations (SVG schematics, annotated HTML visual sheets, UI/HUD wireframes, silhouette boards and Mermaid diagrams) that communicate design intent clearly. | Run unit and live E2E tests and return design decisions, deliverables (including visual intent sheets when helpful), diff and evidence to Neon. |
 | Clean-room PR reviewers | Inspect the PR head against its base in isolated checkouts after publication. | Return independent verdicts through the [deployment pipeline](DEPLOYMENT_PIPELINE.md). |
 
 Count both Astra roles together. Queue additional work unless the user explicitly confirms more than three concurrent Astra workers.
