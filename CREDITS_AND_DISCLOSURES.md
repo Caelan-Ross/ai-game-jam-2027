@@ -74,8 +74,9 @@ Record every AI tool used to make the entry and how it contributed to code, art,
 
 | Tool / Model Name | Provider | Usage Category (`Code` / `Art` / `Writing` / `Audio` / `Other`) | First Used (CT / UTC) | Scope & Disclosure Notes |
 | --- | --- | --- | --- | --- |
-| `Gemini Neon` (`gemini-4-neon`, High) | Google / Antigravity | `Writing`, `Other` | `2027-01-01 00:35 CST` / `2027-01-01T06:35Z` | Orchestration, concept scoping, owner design-notes capture (`docs/design/design-notes.md`), design review, verification, and documentation maintenance. |
-| `Astra 6.3` (`gpt-6.3-astra`, High) | Codex | `Writing`, `Other` | `2027-01-01 00:38 CST` / `2027-01-01T06:38Z` | Primary Designer authoring of the Design Bible Overview (`docs/design/overview.md`), Weapons & Hybrid Swaps specification (`docs/design/systems-weapons.md`), and interactive SVG visual design boards (`docs/design/overview-visuals.html`, `docs/design/systems-weapons-visuals.html`). |
+| `Gemini Neon` (`gemini-4-neon`, High) | Google / Antigravity | `Code`, `Audio`, `Writing`, `Other` | `2027-01-01 00:35 CST` / `2027-01-01T06:35Z` | Orchestration, concept scoping, design review, procedural foley audio (`src/audio/rangeAudio.ts`), chunky low-poly factory (`src/render/lowPolyFactory.ts`), HUD stylesheet, verification, and documentation maintenance. |
+| `Astra 6.3` (`gpt-6.3-astra`, High) | Codex | `Code`, `Art`, `Writing`, `Other` | `2027-01-01 00:38 CST` / `2027-01-01T06:38Z` | Primary Designer and Primary Engineer authoring of Design Bible specs/visual boards, deterministic 60 Hz simulation (`src/sim/`), procedural low-poly 3D range & weapon models (`src/render/`), HUD/app runtime (`src/ui/`, `src/app/`), and unit/Playwright E2E tests. |
+| `Nano Banana` (`generate_image`) | Google / Antigravity | `Art` | `2027-01-01 02:28 CST` / `2027-01-01T08:28Z` | Reference concept art exploration (Style Target Yard Shot takes; kept as reference outside game export unless explicitly approved). |
 
 ---
 

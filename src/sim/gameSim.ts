@@ -1,5 +1,5 @@
 import { MovementSim, WALK_RAMP, nearVise } from './movement/movementSim';
-import { CanSim } from './range/canSim';
+import { AUTO_RESET_TICKS, CanSim } from './range/canSim';
 import type { Fit, Preset, Result, SimEvent, SimInput, Vec3, WeaponId } from './types';
 import { WeaponSim } from './weapons/weaponSim';
 
@@ -72,6 +72,14 @@ export class GameSim {
 
   // Commands mutate immediately. Their feedback joins the next live tick exactly once.
   resetRange() { this.range.reset(this.ticks, this.pending); }
+
+  setAutoReset(enabled: boolean) {
+    this.range.autoResetEnabled = enabled;
+    // A sweep completed with auto-reset off has no running timer to resume.
+    if (enabled && this.range.knockedCount === this.range.cans.length && !this.range.resetTimerTicks) {
+      this.range.resetTimerTicks = AUTO_RESET_TICKS;
+    }
+  }
 
   jumpToState(preset: Preset) {
     this.player = new MovementSim(PRESETS[preset]);

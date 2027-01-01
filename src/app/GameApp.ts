@@ -1,0 +1,341 @@
+import * as T from 'three';
+import { FixedTimestepLoop } from '@toolkit/loop/FixedTimestepLoop';
+import { InputManager } from '@toolkit/input/InputManager';
+import { FirstPersonCamera3D } from '@toolkit/camera/FirstPersonCamera3D';
+import { PerfOverlay } from '@toolkit/debug/PerfOverlay';
+import { RangeAudio, type RangeSoundId } from '../audio/rangeAudio';
+import { RangeScene } from '../render/rangeScene';
+import { ViewmodelRenderer } from '../render/viewmodelRenderer';
+import { FxRenderer } from '../render/fxRenderer';
+import { CAN_HEIGHT, EYE_HEIGHT, FIXED_HZ, GameSim, PARTS, PRESETS, TABLE,
+  type PartId, type Preset, type SimEvent, type SimInput } from '../sim';
+import { RangeHud, choices, slots, type Overlay } from '../ui/hud';
+
+const sounds: Partial<Record<SimEvent['type'], RangeSoundId>> = {
+  playerJump: 'jump', playerLand: 'land', reloadStart: 'reloadStart', reloadSeat: 'reloadSeat',
+  dryClick: 'dryClick', weaponSwitch: 'weaponSwitch', canHit: 'canHit', cansReset: 'cansReset',
+  ratchetJam: 'ratchetJam', ratchetVent: 'ratchetVent', spearThrust: 'spearSwing',
+};
+
+function sound(e: SimEvent) {
+  switch (e.type) {
+    case 'shot': return e.weapon === 'revolver' ? 'revolverShot'
+      : e.partIds.includes('ratchet') ? 'ratchetShot' : 'boltShot';
+    case 'altFire': return e.action === 'pull' ? 'altTowHook' : e.action === 'impale' ? 'altHarpoon' : 'spearSwing';
+    case 'partSwapped': return PARTS[e.partId].mode === 'bench' ? 'benchClamp' : 'fieldFit';
+    case 'canHit': return e.weapon === 'spear' ? 'spearHit' : 'canHit';
+    default: return sounds[e.type];
+  }
+}
+
+function bind(canvas: HTMLCanvasElement) {
+  const input = new InputManager(canvas);
+  for (const key of ['KeyW','KeyA','KeyS','KeyD','KeyF','KeyR','KeyT','Space','Digit1','Digit2','Digit3',
+    'ArrowUp','ArrowDown','ArrowLeft','ArrowRight']) input.bindAction(key, { keys: [key] });
+  input.bindAction('sprint', { keys: ['ShiftLeft', 'ShiftRight'] });
+  input.bindAction('fire', { mouseButtons: [0] });
+  input.bindAction('aim', { mouseButtons: [2] });
+  return input;
+}
+
+export class GameApp {
+  private readonly sim = new GameSim({ reducedShake: matchMedia('(prefers-reduced-motion: reduce)').matches });
+  private readonly world = new RangeScene();
+  private readonly weapon = new ViewmodelRenderer();
+  private readonly fx = new FxRenderer(this.world.scene);
+  private readonly audio = new RangeAudio();
+  private readonly camera = new T.PerspectiveCamera(75, 1, 0.025, 80);
+  private readonly fps = new FirstPersonCamera3D(this.camera);
+  private readonly perf = new PerfOverlay();
+  private readonly eye = new T.Vector3();
+  private readonly renderer: T.WebGLRenderer;
+  private readonly loop: FixedTimestepLoop;
+  private readonly hud: RangeHud;
+  private readonly listeners = new AbortController();
+  private input: InputManager;
+  private overlay: Overlay = null;
+  private engaged = false;
+  private redrawUntil = 0;
+  private lastZoom = 1;
+  private resizePending = false;
+  private lastGuard = false;
+  private locked = false;
+  private look?: { yaw: number; pitch: number };
+  private effects: { events: SimEvent[]; eye: T.Vector3 }[] = [];
+
+  constructor(private readonly canvas: HTMLCanvasElement) {
+    this.renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer.autoClear = false;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = T.BasicShadowMap;
+    this.hud = new RangeHud(canvas.parentElement!, this.action);
+    this.input = bind(canvas);
+    this.loop = new FixedTimestepLoop({ fixedHz: FIXED_HZ, onFixedUpdate: this.tick, onRender: this.render });
+    const options = { signal: this.listeners.signal };
+    window.addEventListener('resize', this.resize, options);
+    window.addEventListener('keydown', this.key, options);
+    window.addEventListener('blur', this.pause, options);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.pause(); }, options);
+    document.addEventListener('pointerlockchange', () => {
+      const wasLocked = this.locked;
+      this.locked = document.pointerLockElement === canvas;
+      this.input.clearDeltas();
+      if (this.locked && this.overlay) this.releasePointer();
+      else if (wasLocked && !this.locked && !this.overlay) this.pause();
+    }, options);
+    canvas.addEventListener('contextmenu', e => e.preventDefault(), options);
+    canvas.addEventListener('pointerdown', e => {
+      this.count();
+      if (!this.engaged) {
+        // Suppress the compatibility mousedown so the focus gesture never reaches the trigger.
+        e.preventDefault();
+        this.engage();
+      }
+    }, options);
+    this.resize();
+    this.jump('firing-line');
+    this.tick();
+    this.render(1, 0);
+    this.loop.start();
+    canvas.dataset.ready = 'true';
+  }
+
+  readonly debug = {
+    getSnapshot: () => ({ ...this.sim.getSnapshot(), engaged: this.engaged,
+      overlay: this.overlay, muted: this.audio.isMuted, fov: this.camera.fov }),
+    jumpToState: (preset: Preset) => this.jump(preset),
+    setLook: (yaw: number, pitch: number) => { this.look = { yaw, pitch }; },
+    setAutoReset: (enabled: boolean) => this.sim.setAutoReset(enabled),
+    setEngaged: (engaged: boolean) => {
+      this.engaged = engaged;
+      if (!engaged) this.releasePointer();
+      this.clearControls();
+    },
+    getCanvasMetrics: () => ({
+      width: this.canvas.width, height: this.canvas.height, cssWidth: this.canvas.clientWidth,
+      cssHeight: this.canvas.clientHeight, dpr: this.renderer.getPixelRatio(), aspect: this.camera.aspect,
+    }),
+  };
+
+  private count() {
+    this.canvas.dataset.inputCount = String(Number(this.canvas.dataset.inputCount) + 1);
+  }
+
+  private jump(preset: Preset) {
+    this.sim.jumpToState(preset);
+    this.redrawUntil = this.sim.ticks + 2;
+    if (this.overlay !== 'pause') this.overlay = null;
+    this.clearControls();
+    const targetZ = (TABLE.min.z + TABLE.max.z) / 2;
+    const pitch = Math.atan2(TABLE.max.y + CAN_HEIGHT / 2 - EYE_HEIGHT, PRESETS[preset].z - targetZ);
+    this.look = { yaw: 0, pitch: preset === 'firing-line' || preset === 'close-to-table' ? pitch : 0 };
+  }
+
+  private resize = () => {
+    this.resizePending = true;
+    const w = Math.max(1, this.canvas.clientWidth), h = Math.max(1, this.canvas.clientHeight);
+    this.renderer.setPixelRatio(window.devicePixelRatio);
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+  };
+
+  private clearControls() {
+    // Rebind at modal boundaries to discard even press/release edges queued between ticks.
+    this.input.dispose();
+    this.input = bind(this.canvas);
+  }
+
+  private engage() {
+    this.engaged = true;
+    this.canvas.focus({ preventScroll: true });
+    void this.audio.unlock();
+    this.input.clearDeltas();
+    // Opaque sandbox frames can log a policy error before the promise even rejects.
+    const frame = window.frameElement;
+    if (document.pointerLockElement || window.origin === 'null' ||
+      (frame instanceof HTMLIFrameElement && frame.hasAttribute('sandbox') && !frame.sandbox.contains('allow-pointer-lock'))) return;
+    try {
+      void Promise.resolve(this.canvas.requestPointerLock?.()).catch(() => {});
+    } catch { /* Arrow keys remain available under restrictive browser policies. */ }
+  }
+
+  private releasePointer() {
+    this.locked = false;
+    this.input.exitPointerLock();
+  }
+
+  private pause = () => {
+    if (this.overlay === 'pause') return;
+    if (this.overlay === 'vise') this.sim.undockVise();
+    this.sim.onBlur();
+    this.overlay = 'pause';
+    this.loop.setPaused(true);
+    this.releasePointer();
+    this.clearControls();
+    this.hud.update(this.sim.getSnapshot(), this.overlay, this.engaged, this.audio.isMuted);
+  };
+
+  private close() {
+    if (this.overlay === 'pause') {
+      this.sim.setPaused(false);
+      this.loop.setPaused(false);
+    } else if (this.overlay === 'vise') this.sim.undockVise();
+    this.overlay = null;
+    this.clearControls();
+    this.engage();
+  }
+
+  private action = (id: string) => {
+    if (id === 'close' || id === 'resume') this.close();
+    else if (id === 'reset') this.sim.resetRange();
+    else if (id === 'mute') this.audio.toggleMute();
+    else if (id === 'shake') this.sim.reducedShake = !this.sim.reducedShake;
+    else if (Object.hasOwn(PARTS, id)) {
+      const part = PARTS[id as PartId];
+      if (part.mode === 'bench') this.sim.equipBenchPart(part.weapon, part.socket, id);
+      else {
+        // The sim accepts only core changes while clamped. Keep this menu open through
+        // the field animation and re-clamp as soon as the 18-tick operation completes.
+        if (this.overlay === 'vise') this.sim.undockVise();
+        this.sim.equipFieldPart(part.weapon, part.socket, id);
+      }
+    }
+    this.hud.update(this.sim.getSnapshot(), this.overlay, this.engaged, this.audio.isMuted);
+  };
+
+  private key = (event: KeyboardEvent) => {
+    const code = event.code;
+    if (code === 'Space' || code.startsWith('Arrow')) event.preventDefault();
+    if (event.repeat) return;
+    this.count();
+    if (code === 'KeyM') return this.action('mute');
+    if (code === 'KeyP' || code === 'Escape') {
+      if (this.overlay) this.close();
+      else this.pause();
+      return;
+    }
+    if (this.overlay === 'pause') return;
+    if (this.overlay) {
+      if (code === (this.overlay === 'vise' ? 'KeyE' : 'KeyQ')) return this.close();
+      if (!code.startsWith('Digit')) return;
+      const s = this.sim.getSnapshot();
+      const socket = Number(code.slice(5));
+      const id = choices(s, socket).find(id => id !== s.weapon.plan.partIds[socket - 1]);
+      if (id && !s.weapon.fit && (this.overlay === 'vise' || PARTS[id].mode === 'field')) this.action(id);
+      return;
+    }
+    if (code === 'KeyQ' || code === 'KeyE') {
+      if (code === 'KeyE' && !this.sim.dockVise()) return;
+      if (code === 'KeyQ') {
+        // Clear held sim actions without advancing the world or cancelling a reload.
+        this.sim.setPaused(true);
+        this.sim.setPaused(false);
+      }
+      this.overlay = code === 'KeyE' ? 'vise' : 'field';
+      this.releasePointer();
+      this.clearControls();
+    }
+  };
+
+  private controls(): SimInput {
+    const i = this.input;
+    const p = i.getPointerState();
+    const w = this.sim.getSnapshot().weapon;
+    const wheel = Math.sign(p.wheelDeltaY);
+    const switchTo = wheel ? slots[(slots.indexOf(w.active) + wheel + slots.length) % slots.length]
+      : slots.find((_, n) => i.wasActionPressed('Digit' + (n + 1)));
+    // A right-button drag also works when a host has disabled pointer lock.
+    const mouse = this.engaged && (p.isLocked || i.isActionDown('aim')) ? this.fps.sensitivity : 0;
+    return {
+      moveX: i.getDigitalAxis('KeyA', 'KeyD'), moveZ: i.getDigitalAxis('KeyS', 'KeyW'),
+      lookYaw: (i.getDigitalAxis('ArrowRight', 'ArrowLeft') * 0.024 - p.deltaX * mouse) / w.zoom,
+      lookPitch: (i.getDigitalAxis('ArrowDown', 'ArrowUp') * 0.018 - p.deltaY * mouse) / w.zoom,
+      sprint: i.isActionDown('sprint'), ads: i.isActionDown('aim'),
+      jumpPressed: i.wasActionPressed('Space'), jumpReleased: i.wasActionReleased('Space'), jumpHeld: i.isActionDown('Space'),
+      primaryPressed: this.engaged && i.wasActionPressed('fire'), primaryHeld: this.engaged && i.isActionDown('fire'),
+      primaryReleased: i.wasActionReleased('fire'), altPressed: i.wasActionPressed('KeyF'),
+      reloadPressed: i.wasActionPressed('KeyR'), resetRange: i.wasActionPressed('KeyT'), switchTo,
+    };
+  }
+
+  private tick = () => {
+    this.input.poll();
+    const input: SimInput = this.overlay ? {} : this.controls();
+    this.input.clearDeltas();
+    if (this.look) {
+      const { yaw, pitch } = this.sim.getSnapshot().player;
+      input.lookYaw = this.look.yaw - yaw;
+      input.lookPitch = this.look.pitch - pitch;
+      this.look = undefined;
+    }
+    const { events } = this.sim.step(input);
+    if (this.overlay === 'vise') {
+      const s = this.sim.getSnapshot();
+      if (!s.docked && !s.weapon.fit && !this.sim.dockVise()) this.overlay = null;
+    }
+    if (input.lookYaw || input.lookPitch || events.length) this.redrawUntil = this.sim.ticks + 30;
+    if (!events.length) return;
+    for (const e of events) {
+      const id = sound(e);
+      if (id) this.audio.play(id);
+    }
+    this.hud.notify(events);
+    if (events.some(e => e.type === 'shot' || e.type === 'altFire' || e.type === 'canHit')) {
+      const { player } = this.sim.getSnapshot();
+      this.effects.push({ events, eye: new T.Vector3().copy(player.eye) });
+    }
+  };
+
+  private render = (alpha: number, dt: number) => {
+    this.perf.begin();
+    if (this.renderer.getPixelRatio() !== window.devicePixelRatio) this.resize();
+    const s = this.sim.getSnapshot();
+    const { player: p, weapon: w } = s;
+    this.hud.update(s, this.overlay, this.engaged, this.audio.isMuted);
+    // Keep input and the HUD live, but let the compositor retain a stationary view.
+    // Allow damped poses and the last impact particles to finish before going idle.
+    if (this.lastZoom !== w.zoom || this.lastGuard !== w.guarding || w.charging || w.lockTicks ||
+      w.fit || w.drawTicks || w.reloadTicks || w.cycleTicks || w.jamTicks || w.heat ||
+      p.velocity.x || p.velocity.z || !p.grounded || s.range.cans.some(c => !c.standing && !c.settled)) {
+      this.redrawUntil = s.tick + 30;
+    }
+    this.lastZoom = w.zoom;
+    this.lastGuard = w.guarding;
+    if (!this.resizePending && (s.paused || (s.tick > this.redrawUntil && !this.effects.length))) {
+      this.perf.end();
+      return;
+    }
+    this.resizePending = false;
+    this.eye.copy(p.previousPosition).lerp(p.position, alpha);
+    this.eye.y += EYE_HEIGHT;
+    this.fps.yaw = p.yaw + w.recoil.yaw;
+    this.fps.pitch = p.pitch + w.recoil.pitch;
+    this.fps.update(dt, this.eye);
+    this.camera.fov = T.MathUtils.damp(this.camera.fov, 75 / w.zoom, 16, dt);
+    this.camera.updateProjectionMatrix();
+    this.world.update(s.range, alpha);
+    this.weapon.update(s, this.camera.aspect, dt);
+    this.fx.update(dt);
+    for (const { events, eye } of this.effects) {
+      this.fx.emit(events, eye, this.camera, this.weapon.muzzle, s.reducedShake);
+    }
+    this.effects.length = 0;
+    this.renderer.render(this.world.scene, this.camera);
+    this.weapon.draw(this.renderer);
+    this.perf.end();
+  };
+
+  dispose() {
+    this.loop.stop();
+    this.listeners.abort();
+    this.releasePointer();
+    this.input.dispose();
+    this.hud.dispose();
+    this.world.dispose();
+    this.weapon.dispose();
+    this.renderer.dispose();
+    this.audio.dispose();
+    this.perf.dispose();
+  }
+}
