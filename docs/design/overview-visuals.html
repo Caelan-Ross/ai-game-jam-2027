@@ -1,0 +1,490 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>[Title TBD] · Modular kit, swaps and faction choices</title>
+<style>
+:root {
+  color-scheme: dark;
+  --ink:#f1efe4; --dim:#bac6c9; --bg:#11191c; --line:#3b4b50;
+  --gold:#f2bd55; --ice:#8dd4dc; --hot:#ff8969;
+  --mono:ui-monospace,"Liberation Mono",monospace;
+}
+* {box-sizing:border-box}
+body {margin:0; font:16px/1.42 Arial,sans-serif}
+main {max-width:1080px; margin:auto}
+section {margin:0 auto 16px; padding:16px; background:var(--bg); color:var(--ink); border-radius:var(--radius,6px); overflow:hidden}
+header {display:flex; align-items:center; gap:13px; flex-wrap:wrap; padding-bottom:13px; border-bottom:1px solid var(--line)}
+header b {font:bold 22px var(--mono); color:var(--gold); border-left:6px solid; padding-left:9px}
+h2 {font-size:clamp(20px,3.3vw,29px); letter-spacing:-.03em; line-height:1.1; margin:0}
+small,.key,legend,.tag {font:bold 12px/1.4 var(--mono); letter-spacing:.055em; text-transform:uppercase}
+small {color:var(--dim); margin-left:auto}
+p {margin:10px 0 0; color:var(--dim)}
+.key {display:flex; gap:8px 24px; flex-wrap:wrap; margin:12px 0; align-items:center}
+.key span {display:inline-flex;gap:8px;align-items:center}
+.key svg {width:30px; height:24px}
+.field {color:var(--gold)}
+.bench {color:var(--ice)}
+.danger {color:var(--hot)}
+.sheet {overflow:auto; border:1px solid var(--line); background-color:#172225;
+  background-image:linear-gradient(#91a8ae0b 1px,transparent 1px), linear-gradient(90deg,#91a8ae0b 1px,transparent 1px);
+  background-size:24px 24px}
+svg.diagram {display:block; width:100%; height:auto}
+svg text {font:bold 20px Arial,sans-serif; fill:var(--ink)}
+svg .note {font:17px var(--mono); fill:var(--dim)}
+svg .serial {font:bold 17px var(--mono);fill:currentColor}
+svg .leader {fill:none; stroke:currentColor; stroke-width:2}
+svg .machine {stroke:#0c1315;stroke-width:3;stroke-linejoin:round;fill:#6b7f82}
+svg .metal {fill:#334448}
+svg .brass {fill:#d5a340}
+svg .rim {stroke:#d9e6df; stroke-width:2;fill:none}
+svg .detail {stroke:#182428;stroke-width:3;fill:none}
+svg .axis {stroke:#91a8ae; stroke-dasharray:12 6 2 6;opacity:.55}
+svg .callout {font:bold 19px var(--mono);fill:currentColor}
+fieldset {margin:14px 0 0;padding:0; border:none; min-width:0}
+legend {color:var(--dim);padding:0;margin-bottom:8px}
+.controls {display:flex;gap:6px;flex-wrap:wrap}
+label {position:relative; flex:1 1 138px; cursor:pointer;display:flex; align-items:center; gap:7px; padding:8px; border:1px solid #687679; font-weight:bold; font-size:14px}
+label:has(:checked) {background:var(--gold);color:#151b1e; border-color:var(--gold)}
+label:focus-within {outline:2px solid white;outline-offset:2px}
+input {accent-color:#171f23; margin:0; width:14px;height:14px}
+[data-part] {display:none}
+section:has(#hook:checked) [data-part="hook"],section:has(#lance:checked) [data-part="lance"],
+section:has(#harpoon:checked) [data-part="harpoon"],section:has(#clamp:checked) [data-part="clamp"] {display:block}
+.swap {display:grid;grid-template-columns:1fr 1fr; margin-top:14px; border:1px solid var(--line)}
+.swap>div {padding:13px 16px; border-bottom:1px solid var(--line)}
+.swap>div:nth-child(even) {border-left:1px solid var(--line)}
+.swap>div:nth-last-child(-n+2) {border-bottom:none}
+.swap .head {background:#1c2b2e;font-size:18px;font-weight:bold}
+.swap svg {display:block;width:100%;max-width:350px;margin:6px auto}
+.swap p {margin:0;font-size:15px}
+.tag {color:var(--dim)}
+footer {font:14px/1.45 var(--mono);color:var(--dim);padding-top:12px}
+.flow {display:grid;grid-template-columns:1fr 1fr;gap:0 16px;text-align:center;align-items:stretch}
+.flow div {padding:10px; background:#1d2a2e; border-top:2px solid var(--line)}
+.flow .fork {grid-column:1/-1;background:none;border:0;padding:12px 0}
+.flow div:not(.fork) {border-top-color:currentColor}
+.flow strong {font-size:18px; line-height:1.25;display:block}
+.flow p {margin:4px 0 0;font-size:15px}
+.flow .tag {display:block;color:var(--gold);margin-bottom:4px}
+.flow .outcome {grid-column:1/-1;margin-top:12px;border-top-color:var(--line)!important}
+.flow .outcome strong {color:var(--ink)}
+h3 {font-size:18px;line-height:1.3;margin:0}
+.kit {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:16px}
+.kit figure {display:flex;flex-direction:column;margin:0;min-width:0}
+.kit figcaption {display:flex;align-items:baseline;justify-content:space-between;gap:5px;flex-wrap:wrap;margin-bottom:8px}
+.kit svg {display:block;width:100%;height:auto;margin-top:auto}
+.kit .callout {font-size:20px}
+.kit .note {font-size:17px}
+.compact {display:none}
+@media(max-width:700px) {
+  .diagram .full, .diagram .note, .diagram .note[data-part] {display:none!important}
+  .diagram .compact {display:inline}
+  .diagram .callout {font-size:31px;letter-spacing:-1px}
+  .diagram .leader {stroke-width:3px}
+  .diagram .compact text {font-size:34px}
+  .diagram .compact .number {font:27px var(--mono);fill:var(--dim)}
+  .orders {display:block;color:var(--dim);font-size:14px}
+}
+@media(max-width:690px) {
+  .kit {grid-template-columns:1fr}
+}
+@media(max-width:560px) {
+  section {padding:12px} small {display:none} header {gap:8px}
+  .swap>div {padding:10px 7px}.swap .head {font-size:16px}
+  .swap p,.flow p {font-size:14px}.flow {gap:0 8px}.flow strong {font-size:16px}
+  .key {gap:6px 12px} .key span {font-size:11px}
+}
+@media print {
+  body {print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  section {break-inside:avoid;break-after:page;margin:0}
+  svg.diagram {min-width:0}
+}
+</style>
+</head>
+<body>
+<main>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+<defs>
+  <g id="bolt"><path d="M-6 -3L0 -7L6 -3V3L0 7L-6 3Z" fill="#aec0be" stroke="#172125" stroke-width="2"/><path d="M-3 2L3 -2" stroke="#182528" stroke-width="2"/></g>
+  <g id="pin" stroke="#f2bd55" fill="none" stroke-width="4"><path d="M0 -15V4H8"/><circle r="9" cy="13" fill="#172225"/></g>
+  <g id="vise" fill="#8dd4dc" stroke="#101b1e" stroke-width="2">
+    <path d="M-23 -18H-6V-9H-13V1H13V-9H6V-18H23V10H7V15H15V21H-15V15H-7V10H-23Z"/>
+    <path d="M-29 5H29M29 -2V12" stroke="#8dd4dc" stroke-width="4"/>
+  </g>
+  <g id="jaws" fill="#8dd4dc" stroke="#0c171a" stroke-width="2">
+    <path d="M-14 -33H13V-22H-1V22H13V33H-14Z"/><use href="#bolt" x="-6"/>
+  </g>
+  <g id="round"><path d="M-4 0V-13L0 -20L4 -13V0Z" fill="#e5b556" stroke="#101a1b" stroke-width="1.5"/></g>
+  <g id="mini" stroke="#8fa6a9" stroke-width="2.5" fill="#28383c" stroke-linejoin="round">
+    <path d="M0 -10H63L69 -17H123L131 -10H186V-6H221V7H184V12H110L115 39H94L89 11H74L65 35H47L55 8H27L0 24Z"/>
+    <path d="M70 -17V-27H107V-17M126 -10V10M186 -6V6"/>
+  </g>
+  <marker id="enemy" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto-start-reverse"><path fill="#ff8969" d="M0 0L9 4.5L0 9L2 4.5Z"/></marker>
+  <marker id="neutral" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto-start-reverse"><path fill="none" stroke="#8dd4dc" stroke-width="1.5" d="M1 1L9 5L1 9"/></marker>
+</defs>
+</svg>
+
+<section aria-labelledby="rifle">
+<header><b>01</b><h2 id="rifle">Three weapons · 12 sockets</h2><small>[Title TBD] · 01 Jan 2027</small></header>
+<div class="key">
+<span>AR-style rifle · 7 sockets</span>
+<span class="bench"><svg viewBox="-34 -25 68 50" aria-hidden="true"><use href="#vise"/></svg>2 bolted cores</span>
+<span class="field"><svg viewBox="-25 -20 50 46" aria-hidden="true"><use href="#pin"/></svg>5 pull-ring fittings</span>
+</div>
+<div class="sheet">
+<svg class="diagram" viewBox="0 0 960 475" role="img" aria-labelledby="gunTitle gunDesc">
+<title id="gunTitle">Seven mounts on the modular primary rifle</title>
+<desc id="gunDesc">Fixed hand positions and a common firing axis. Blue bolted jaws hold the receiver and barrel. Gold pins release the stock, magazine, sight, muzzle and rail tool. The rail tool changes with the selection below.</desc>
+<path class="axis" d="M22 209H936"/>
+<g class="machine">
+  <!-- Tubular stock, taped cheek rest and fixed grip -->
+  <path d="M72 184H301V218H136L82 274H60Z" class="metal"/>
+  <path d="M90 194H281V204H90Z" fill="#849194"/>
+  <path d="M77 236L244 212H277L71 262Z" fill="#ac8641"/>
+  <path d="M48 177L82 180L73 278L42 276Z" class="brass"/>
+  <path d="M45 183L54 184L48 270L37 269Z" class="metal"/>
+  <path d="M92 167H207L239 183H88Z" class="brass"/>
+  <path d="M119 165L112 209M133 165L126 209M145 165L138 209" stroke="#c4bfa5" stroke-width="10"/>
+  <rect x="245" y="176" width="46" height="51" rx="4"/>
+  <path d="M299 236H352L328 324L278 314Z" class="metal"/>
+  <path d="M287 270L336 280M284 283L333 293M281 296L330 306" stroke="#a49779" stroke-width="8"/>
+  <path d="M330 245Q343 284 391 268L396 233M362 240Q354 251 366 259" fill="none" stroke-width="7"/>
+  <!-- Receiver and optic -->
+  <path d="M277 185L305 157H483L517 177V237L487 260H385L376 239H277Z"/>
+  <path d="M301 173H482L502 190V215H300Z" class="metal"/>
+  <rect x="332" y="183" width="120" height="20" rx="5" fill="#101b1e"/>
+  <path d="M350 186H420V200H350Z" fill="#aebebd"/>
+  <path d="M325 223H369M419 231H471" class="detail"/>
+  <use href="#bolt" x="314" y="221"/><use href="#bolt" x="475" y="192"/>
+  <path d="M312 157V146H478V157" class="metal"/>
+  <path d="M319 146L309 102L335 115L340 91L359 108L370 82L385 103L403 77L412 103L439 85L440 110L469 96L463 119L485 114L470 146Z" fill="#ad743e"/>
+  <path d="M311 102L335 115L340 91L359 108L370 82L385 103L403 77L412 103L439 85L440 110L469 96" class="rim"/>
+  <text x="395" y="137" text-anchor="middle" stroke="none" transform="rotate(-3 395 131)" style="font:bold italic 17px Arial;letter-spacing:.6px;fill:#fff2ce">KILL THIS WAY</text>
+  <!-- Feed with open magnetic ring -->
+  <path d="M401 249L467 249L482 336H414Z" fill="#957030"/>
+  <path d="M416 268L425 317M434 268L443 317M451 268L460 317" stroke="#dcb566" stroke-width="7"/>
+  <path d="M394 333Q446 312 499 333V352H394Z" class="metal"/>
+  <ellipse cx="446" cy="351" rx="53" ry="16" class="brass"/>
+  <ellipse cx="446" cy="351" rx="35" ry="8" fill="#11191c"/>
+  <use href="#round" transform="translate(422 386) rotate(18)"/><use href="#round" transform="translate(447 375)"/><use href="#round" transform="translate(472 391) rotate(-18)"/>
+  <!-- Flared barrel and standardized seating ring -->
+  <path d="M504 183H646L747 159H773V254H747L646 232H504Z" fill="#52676a"/>
+  <path d="M523 193H652L753 173V199H523Z" fill="#879697"/>
+  <path d="M527 212H648L752 233V244L648 225H527Z" class="metal"/>
+  <path d="M559 180V232M581 180V232M603 180V232" stroke="#28383a" stroke-width="10"/>
+  <path d="M770 166H787V184H820V234H787V250H770Z" fill="#bbcdca"/>
+  <path d="M795 184V234M805 184V234" stroke="#475e60" stroke-width="4"/>
+  <path d="M817 178H907V240H817Z" class="brass"/>
+  <path d="M843 189L834 226M865 189L856 226M887 189L878 226" stroke-width="11" stroke="#263238"/>
+  <rect x="903" y="173" width="17" height="72" class="metal"/>
+  <path d="M504 234H670V253H504Z" class="metal"/>
+  <path d="M527 245H660" stroke="#94a2a0" stroke-dasharray="9 6" stroke-width="8"/>
+  <path d="M545 254H645V272H545Z" class="brass"/>
+  <g data-part="harpoon">
+    <path d="M570 274H797V292H570Z" fill="#b46a40"/>
+    <path d="M770 254L876 282L770 313L792 283Z" fill="#c67c4e"/>
+    <path d="M803 273L852 282L805 296M647 276H754" class="rim"/>
+    <path d="M536 267H635V302H536Z" class="metal"/>
+    <path d="M552 267V301M576 267V301M599 267V301" stroke="#b28d49" stroke-width="11"/>
+  </g>
+  <g data-part="lance">
+    <path d="M570 271H768L812 259V309L768 297H570Z" fill="#b86c3c"/>
+    <path d="M728 268V300M745 268V300M762 268V300" stroke="#0f191b" stroke-width="8"/>
+    <path d="M537 266H659L677 279V307H537Z" class="metal"/>
+    <path d="M660 297Q731 357 755 298" fill="none" stroke="#b36939" stroke-width="10"/>
+    <circle cx="571" cy="287" r="17" fill="#c15a32"/><use href="#bolt" x="571" y="287"/>
+    <path d="M826 284Q843 263 851 280L890 280Q846 304 826 284Z" fill="#f1bd56" stroke="none"/>
+  </g>
+  <g data-part="clamp">
+    <path d="M545 265H696V290H625V337H682V361H591V291H545Z" class="brass"/>
+    <path d="M650 304H778V332H650Z" stroke="#9eaaa9" stroke-width="2" stroke-dasharray="7 5" class="metal"/>
+    <path d="M673 287V372M649 372H699" stroke="#c4cbc2" stroke-width="9"/>
+    <use href="#bolt" x="607" y="283"/>
+  </g>
+  <g data-part="hook">
+    <path d="M552 268H703V292H552Z" class="metal"/>
+    <circle cx="591" cy="308" r="45" class="brass"/><circle cx="591" cy="308" r="34" class="metal"/>
+    <circle cx="591" cy="308" r="23" fill="none" stroke="#98a6a3" stroke-width="6"/><use href="#bolt" x="591" y="308"/>
+    <path d="M611 277H777" stroke="#c1c9c1" stroke-width="7"/>
+    <path d="M771 267H795C852 267 836 346 787 324L778 338L768 291L808 308L798 312C822 310 816 284 795 284H771Z" class="brass"/>
+  </g>
+</g>
+<use href="#jaws" x="293" y="201"/><use href="#jaws" transform="translate(504 201) scale(-1 1)"/>
+<use href="#jaws" x="528" y="207"/><use href="#jaws" transform="translate(754 207) scale(-1 1)"/>
+<use href="#pin" x="259" y="215"/><use href="#pin" x="474" y="151"/><use href="#pin" x="404" y="261"/>
+<use href="#pin" x="825" y="235"/><use href="#pin" x="536" y="260"/>
+<g class="field">
+  <path class="leader" d="M44 52H155L201 98V163M296 52H382V82M787 52H933V147L901 171M401 410H469L488 391V364M567 412H627L644 396V362"/>
+  <path class="leader" data-part="harpoon" d="M644 362V295"/><path class="leader" data-part="lance" d="M644 362V309"/>
+  <path class="leader" data-part="hook" d="M644 362L621 344"/><path class="leader" data-part="clamp" d="M644 362V361"/>
+  <text class="callout" x="44" y="40">[4] STOCK</text><text class="note" x="44" y="78">Tubular</text>
+  <text class="callout" x="296" y="40">[5] SIGHT</text><text class="note" x="277" y="76">Sawblade</text>
+  <text class="callout" x="771" y="40">[6] MUZZLE</text><text class="note" x="767" y="77">Scrap Brake</text>
+  <text class="callout" x="332" y="435">[3] MAGAZINE</text><text class="note" x="332" y="459">Open-bottom magnet</text>
+  <text class="callout" x="567" y="435">[7] <tspan class="full">SIDE / UNDERBARREL </tspan>RAIL</text>
+  <text class="note" x="567" y="459" data-part="harpoon">Rusted Harpoon</text>
+  <text class="note" x="567" y="459" data-part="clamp">Barrier Clamp</text>
+  <text class="note" x="567" y="459" data-part="hook">Tow Hook</text>
+  <text class="note" x="567" y="459" data-part="lance">Flame Lance</text>
+</g>
+<g class="bench">
+  <path class="leader" d="M546 52H673L718 97V162M42 410H170L240 340V284L295 233"/>
+  <text class="callout" x="546" y="40">[2] BARREL</text><text class="note" x="546" y="77">Split Chute</text>
+  <text class="callout" x="42" y="435">[1] RECEIVER</text><text class="note" x="42" y="459">Bolt core</text>
+</g>
+<path class="leader full" stroke-dasharray="5 3" d="M801 179V121H917"/>
+<text class="full" x="919" y="111" text-anchor="end" style="font:bold 16px var(--mono)">STD COLLAR</text>
+</svg>
+</div>
+<fieldset><legend>Swap the [7] rail tool · same [6] muzzle</legend>
+<div class="controls">
+<label><input type="radio" id="harpoon" name="tool" checked>Rusted Harpoon</label>
+<label><input type="radio" id="lance" name="tool">Flame Lance</label>
+<label><input type="radio" id="clamp" name="tool">Barrier Clamp</label>
+<label><input type="radio" id="hook" name="tool">Tow Hook</label>
+</div>
+<p data-part="harpoon">Leave a rusted barb in the target. Damage keeps ticking after you turn away.</p>
+<p data-part="lance">Sweep a doorway with the side-mounted flame nozzle while the barrel stays on target.</p>
+<p data-part="clamp">Lock onto a low barrier for steady fire. Allow two seconds to rip the rifle free.</p>
+<p data-part="hook">Reel a target into the next shot. Keep the muzzle free for a brake or choke.</p>
+</fieldset>
+<footer>All rifle barrels share a front collar. The muzzle seats flush, even on a flared chute. The rail stays on the chassis.</footer>
+<div class="kit">
+<figure>
+<figcaption><h3>Six-shooter revolver</h3><span class="tag">3 sockets</span></figcaption>
+<svg class="sheet" viewBox="0 0 460 272" role="img" aria-labelledby="revolver-title revolver-desc">
+<title id="revolver-title">Six-shooter revolver mounts</title>
+<desc id="revolver-desc">Locked split. The cylinder and barrel use bolted jaws. A pull ring releases the handle or grip.</desc>
+<path class="axis" d="M25 102H440"/>
+<g class="machine">
+  <!-- Backstrap, grip and trigger guard -->
+  <path d="M112 90L85 74L73 78L89 96L70 116L94 151L150 152L161 133L147 90Z" class="metal"/>
+  <path d="M90 128L120 140L104 180L111 208L48 217L42 198L62 155Z" fill="#a87632"/>
+  <path d="M76 151L106 161M67 163L100 174M62 177L95 187M59 189L96 200" stroke="#d9bb86" stroke-width="7"/>
+  <path d="M42 202L110 195L115 209L48 218Z" class="metal"/>
+  <path d="M114 151Q122 183 168 170Q181 165 179 141M141 145Q132 159 149 161" fill="none" stroke-width="7"/>
+  <path d="M95 94L122 76H246L260 93V139L233 155H120L111 135Z" fill="#4d6265"/>
+  <use href="#bolt" x="113" y="114"/><use href="#bolt" x="232" y="143"/>
+  <!-- Fluted cylinder and barrel -->
+  <rect x="134" y="80" width="92" height="67" rx="12" fill="#859392"/>
+  <path d="M149 91H208M149 113H208M149 135H208" stroke="#3c5056" stroke-linecap="round" stroke-width="9"/>
+  <path d="M255 86H372L380 74H391V86H412V117H390L380 129H255Z" fill="#7a8989"/>
+  <path d="M262 97H405" class="rim"/>
+  <path d="M279 118H382L372 126H279Z" class="metal"/>
+  <path d="M399 83H415V120H399Z" class="metal"/>
+  <path d="M277 93L287 108M297 93L307 108M317 93L327 108" stroke-width="6" stroke="#38484b"/>
+</g>
+<use href="#jaws" transform="translate(135 113) scale(.92)"/>
+<use href="#jaws" transform="translate(224 113) scale(-.92 .92)"/>
+<use href="#jaws" transform="translate(258 107) scale(.82)"/>
+<use href="#jaws" transform="translate(390 107) scale(-.82 .82)"/>
+<use href="#pin" transform="translate(87 139) rotate(35) scale(.9)"/>
+<g class="bench">
+  <path class="leader" d="M22 47H180V78M261 47H356V84"/>
+  <text class="callout" x="22" y="35">[1] CYLINDER</text>
+  <text class="callout" x="261" y="35">[2] BARREL</text>
+</g>
+<g class="field">
+  <path class="leader" d="M109 190L144 222H431"/>
+  <text class="callout" x="431" y="250" text-anchor="end">[3] HANDLE / GRIP</text>
+</g>
+</svg>
+</figure>
+<figure>
+<figcaption><h3>Modular spear</h3><span class="tag">2 sockets</span></figcaption>
+<svg class="sheet" viewBox="0 0 460 272" role="img" aria-labelledby="spear-title spear-desc">
+<title id="spear-title">Modular spear mounts</title>
+<desc id="spear-desc">Locked split. The handle uses bolted jaws. The ring-pinned rusted tip inflicts rust-poison over time on impalement.</desc>
+<path class="axis" d="M16 133H448"/>
+<g class="machine">
+  <path d="M27 121H302V145H27Z" fill="#849393"/>
+  <path d="M46 129H263" class="rim"/>
+  <path d="M20 117H40V149H20Z" class="metal"/>
+  <path d="M67 115H144L153 150H75Z" class="metal"/>
+  <path d="M74 116L84 150M91 116L101 150M108 116L118 150M125 116L135 150M142 116L152 150" stroke="#bfac8a" stroke-width="10"/>
+  <path d="M181 114H242V152H181Z" class="metal"/>
+  <path d="M195 119L202 148M211 119L218 148M227 119L234 148" stroke="#859594" stroke-width="6"/>
+  <path d="M267 113H313L340 132L313 153H267Z" class="brass"/>
+  <!-- Rusted impalement tip -->
+  <path d="M306 112L336 118L317 93L365 108L353 96L443 133L318 175L335 149L306 154Z" fill="#b16138"/>
+  <path d="M310 133H431L346 161L363 144L312 149Z" fill="#723d29" stroke="none"/>
+  <path d="M327 99L365 111L360 102L439 133L350 133" class="rim"/>
+  <use href="#bolt" x="320" y="132"/>
+</g>
+<use href="#jaws" transform="translate(50 133) scale(.76)"/>
+<use href="#jaws" transform="translate(252 133) scale(-.76 .76)"/>
+<use href="#pin" transform="translate(286 149) scale(1.12)"/>
+<g class="bench">
+  <path class="leader" d="M25 47H135L160 72V120"/>
+  <text class="callout" x="25" y="35">[1] HANDLE</text>
+</g>
+<g class="field">
+  <path class="leader" d="M336 47H428M376 47V103"/>
+  <text class="callout" x="336" y="35">[2] TIP</text>
+</g>
+<text class="note" x="230" y="221" text-anchor="middle">Rusted tip · impalement inflicts</text>
+<text class="note" x="230" y="246" text-anchor="middle">rust-poison damage over time</text>
+</svg>
+</figure>
+</div>
+<footer>All 12 socket counts and the 5 bolted bench-core / 7 pull-ring field split are locked in <code>systems-weapons.md</code>.</footer>
+</section>
+<section aria-labelledby="swaps">
+<header><b>02</b><h2 id="swaps">Fit here or carry to a vise?</h2><small>First pickup → installation</small></header>
+<p>One rule for all 12 sockets. Pull rings mean <strong class="field">Fit anywhere</strong>. Bolted jaws mean <strong class="bench">Carry to a vise</strong>. The rifle shows the sequence below.</p>
+<div class="swap">
+<div class="head field">Pull ring · [3]–[7]</div>
+<div class="head bench">Bolted jaws · [1]–[2]</div>
+<div>
+<span class="tag">01 / Ground</span>
+<svg viewBox="0 0 300 85" role="img" aria-label="Muzzle brake with pull ring and Fit action">
+  <g transform="translate(70 38) rotate(-10)" class="machine">
+    <path d="M-46 -16H-25V-23H48V23H-25V16H-46Z" class="brass"/>
+    <path d="M-7 -13L-14 12M11 -13L4 12M29 -13L22 12" stroke-width="9"/>
+    <use href="#pin" transform="translate(-30 14) scale(1.22)"/>
+  </g>
+  <path d="M132 39H166" stroke="#899797" stroke-dasharray="5 4" stroke-width="2"/>
+  <rect x="176" y="15" width="114" height="49" fill="#f2bd55"/>
+  <use href="#pin" transform="translate(201 37) scale(.86)" style="filter:brightness(.2)"/>
+  <text x="228" y="48" style="font:bold 24px var(--mono);fill:#141c20">FIT</text>
+</svg>
+<p>Pull the pin and snap the brake onto the muzzle, even in a fight.</p>
+</div>
+<div>
+<span class="tag">01 / Ground</span>
+<svg viewBox="0 0 300 85" role="img" aria-label="Barrel between bolted jaws with Carry action">
+  <g transform="translate(70 44) rotate(-10)">
+    <path d="M-45 -12H3L45 -24V24L3 12H-45Z" fill="#6e8082"/>
+    <use href="#jaws" x="-44"/><use href="#jaws" transform="translate(46 0) scale(-1 1)"/>
+  </g>
+  <path d="M137 39H152" stroke="#899797" stroke-dasharray="5 4" stroke-width="2"/>
+  <rect x="158" y="15" width="139" height="49" fill="none" stroke="#8dd4dc" stroke-width="2"/>
+  <use href="#vise" transform="translate(187 39) scale(.7)"/>
+  <text x="215" y="48" style="font:bold 24px var(--mono);fill:#8dd4dc">CARRY</text>
+</svg>
+<p>Stow the barrel in the satchel. The jaws stay closed in the field.</p>
+</div>
+<div>
+<span class="tag">02 / HUD outline</span>
+<svg viewBox="0 0 300 86" role="img" aria-label="Rifle outline highlighting the muzzle and its open latch">
+  <use href="#mini" x="22" y="38"/>
+  <path d="M210 30H247V46H210Z" fill="#d5a340" stroke="#f2bd55" stroke-width="2"/>
+  <path d="M218 16H202V59H218M240 16H256V59H240" fill="none" stroke="#f2bd55" stroke-width="3"/>
+  <use href="#pin" transform="translate(274 39) rotate(-28)"/>
+</svg>
+<p>The matching tab opens. Preview the part on its actual mount.</p>
+</div>
+<div>
+<span class="tag">02 / HUD bearing</span>
+<svg viewBox="0 0 300 86" role="img" aria-label="One core of two carried. Nearest accessible vise is to the right, 24 metres away.">
+  <path d="M9 19H285M32 14V24M78 12V26M124 14V24M170 12V26M216 14V24M262 12V26" stroke="#6e888e" stroke-width="2"/>
+  <path d="M146 9L154 9L150 21Z" fill="#eee"/>
+  <path d="M209 5L223 5L216 17Z" fill="#8dd4dc"/>
+  <use href="#vise" transform="translate(216 38) scale(.65)"/>
+  <text x="216" y="73" text-anchor="middle" style="font:bold 20px var(--mono);fill:#8dd4dc">24 m</text>
+  <use href="#jaws" transform="translate(24 54) scale(.65)"/>
+  <use href="#jaws" transform="translate(48 54) scale(-.65 .65)"/>
+  <text x="72" y="62" style="font:bold 23px var(--mono)">1 / 2</text>
+</svg>
+<p>Follow the vise bearing to the nearest usable bench. Locked cap of two spare bench parts shared across the kit.</p>
+</div>
+<div>
+<span class="tag">03 / At the bench</span>
+<svg viewBox="0 0 300 86" role="img" aria-label="All five attachment positions stay mounted at the bench">
+  <use href="#mini" x="36" y="37"/>
+  <g fill="#f2bd55" stroke="#151d20" stroke-width="2">
+    <circle cx="49" cy="39" r="13"/><circle cx="126" cy="17" r="13"/>
+    <circle cx="137" cy="64" r="13"/><circle cx="244" cy="37" r="13"/><circle cx="190" cy="55" r="13"/>
+  </g>
+  <g text-anchor="middle" style="font-family:monospace">
+    <text x="49" y="45" style="fill:#10171a;font-size:17px">4</text><text x="126" y="23" style="fill:#10171a;font-size:17px">5</text>
+    <text x="137" y="70" style="fill:#10171a;font-size:17px">3</text><text x="244" y="43" style="fill:#10171a;font-size:17px">6</text>
+    <text x="190" y="61" style="fill:#10171a;font-size:17px">7</text>
+  </g>
+</svg>
+<p>Keep all five fittings when a core changes. The latches still work here.</p>
+</div>
+<div>
+<span class="tag">03 / At the bench</span>
+<svg viewBox="0 0 300 86" role="img" aria-label="Docking opens the jaws and enables Fit for the carried barrel">
+  <use href="#vise" transform="translate(78 53) scale(1.4)"/>
+  <use href="#jaws" transform="translate(21 32) scale(.68)"/>
+  <use href="#jaws" transform="translate(134 32) scale(-.68 .68)"/>
+  <path d="M39 17H87L117 9V37L87 29H39Z" fill="#8dd4dc"/>
+  <path d="M150 33H171M163 27L171 33L163 39" stroke="#8dd4dc" stroke-width="3" fill="none"/>
+  <rect x="183" y="10" width="105" height="50" fill="#8dd4dc"/>
+  <text x="235" y="44" text-anchor="middle" style="font:bold 24px var(--mono);fill:#141c20">FIT</text>
+</svg>
+<p>Dock the rifle. Jaws open on the gun and HUD. Fit a carried core and stow the old one.</p>
+</div>
+</div>
+<footer>First-use test · In grayscale, identify the weapon and swap location for all 12 drops. Fit a field part in 10 seconds and reach the vise in 30. No tutorial popups.</footer>
+</section>
+
+<section aria-labelledby="crews">
+<header><b>03</b><h2 id="crews">Three crews, two decisions</h2><small>Locked structure</small></header>
+<div class="key">
+<span class="danger"><svg viewBox="0 0 42 22" aria-hidden="true"><path d="M0 11H37" stroke="currentColor" stroke-width="3" marker-end="url(#enemy)"/></svg>Enemy · attacks first</span>
+<span class="bench"><svg viewBox="0 0 42 22" aria-hidden="true"><path d="M0 11H37" stroke="currentColor" stroke-width="2" stroke-dasharray="4 4" marker-end="url(#neutral)"/></svg>Neutral · holds fire</span>
+</div>
+<div class="sheet">
+<svg class="diagram" viewBox="0 0 960 320" role="img" aria-labelledby="triangleTitle triangleDesc">
+<title id="triangleTitle">Opening orders by faction</title>
+<desc id="triangleDesc">Pipe and Flame attack one another. Rail hunts Pipe. Pipe holds fire on Rail. Flame and Rail are mutually neutral until the second choice strains their truce.</desc>
+<g fill="none" stroke-width="3.2">
+  <path d="M349 68L190 198" stroke="#ff8969" marker-start="url(#enemy)" marker-end="url(#enemy)"/>
+  <path d="M811 198L617 56" stroke="#ff8969" marker-end="url(#enemy)"/>
+  <path d="M579 100L710 198" stroke="#8dd4dc" stroke-dasharray="10 7" marker-end="url(#neutral)"/>
+  <path d="M309 256H651" stroke="#8dd4dc" stroke-dasharray="10 7" marker-start="url(#neutral)" marker-end="url(#neutral)"/>
+</g>
+<g fill="#10191c" stroke-width="2">
+  <path d="M359 14H587L606 33V95H359Z" stroke="#d5a340"/>
+  <path d="M32 211H275L295 231V295H32Z" stroke="#e07642"/>
+  <path d="M665 211H907L927 231V295H665Z" stroke="#bdc5cf"/>
+</g>
+<g fill="none" stroke="#d5a340" stroke-width="10"><path d="M383 76V42H408V31M403 77V60H424V42"/></g>
+<g fill="#bd6236" stroke="#ffa45f" stroke-width="2">
+ <rect x="53" y="235" width="18" height="39" rx="8"/><rect x="80" y="235" width="18" height="39" rx="8"/>
+ <path d="M62 235V229H89V235" fill="none"/>
+</g>
+<path d="M685 275L692 236H725L732 275Z" fill="#516268" stroke="#b7c1c5" stroke-width="2"/>
+<path d="M708 227V247M695 256H721M693 266H724" stroke="#e4553d" stroke-width="5"/>
+<g class="full">
+<text x="441" y="51">Pipe Crew</text><text class="note" x="441" y="76">01 · TBD</text>
+<text x="116" y="249">Flame Crew</text><text class="note" x="116" y="275">02 · TBD</text>
+<text x="750" y="249">Rail Crew</text><text class="note" x="750" y="275">03 · TBD</text>
+<text x="163" y="108" text-anchor="middle" class="note" style="fill:#ff8969">Mutual enemies</text>
+<text x="789" y="75" class="note" text-anchor="middle" style="fill:#ff8969">Rail hunts Pipe</text>
+<text x="484" y="162" text-anchor="middle" class="note" style="fill:#8dd4dc">Pipe lets Rail pass</text>
+<text x="480" y="237" text-anchor="middle" class="note" style="fill:#8dd4dc">Opening truce</text>
+<text x="480" y="288" text-anchor="middle" class="note" style="fill:#8dd4dc">Mutual neutrality</text>
+</g>
+<g class="compact">
+  <text x="442" y="51">Pipe</text><text class="number" x="442" y="82">01 · TBD</text>
+  <text x="115" y="250">Flame</text><text class="number" x="115" y="282">02 · TBD</text>
+  <text x="747" y="250">Rail</text><text class="number" x="747" y="282">03 · TBD</text>
+</g>
+</svg>
+</div>
+<p class="compact orders">Pipe and Flame fight each other. Pipe lets Rail pass, but Rail hunts Pipe. Flame and Rail start neutral.</p>
+<div class="flow">
+<div class="fork"><span class="tag">Act 1 ↓ Polarizing offer · Event TBD</span><strong>Pipe offers help, then does something divisive.</strong>
+<p>You’ve seen Pipe’s side of the feud. Can you still work with them?</p></div>
+<div class="field"><strong>Back Pipe</strong><p>Accept the offer.</p></div>
+<div class="danger"><strong>Defect to Flame</strong><p>Join Pipe’s main enemy.</p></div>
+<div class="fork"><span class="tag">Act 2 ↓ Truce rift · Dispute TBD</span><strong>Meet Rail, Flame’s neutral counterpart.</strong>
+<p>Either allegiance brings you to a tense choice between Flame and Rail.</p></div>
+<div class="danger"><strong>Favor Flame</strong><p>Rail pulls away.</p></div>
+<div class="bench"><strong>Favor Rail</strong><p>Flame pulls away.</p></div>
+<div class="fork"><strong>Trust erodes. Both crews hold fire.</strong>
+<p>The rift changes how the crews deal with each other and with you.</p></div>
+<div class="outcome"><span class="tag">Act 3 ↓ Climax and ending TBD</span><strong>Both decisions carry through to the endgame.</strong>
+<p>Compare all four paths for changes in allies, access, encounters and consequences.</p></div>
+</div>
+<footer>Specific story beats remain open for <code>story.md</code>.</footer>
+</section>
+</main>
+</body>
+</html>
