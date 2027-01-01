@@ -103,7 +103,6 @@ canvas#game-canvas {
   transform: translate(-50%, -50%);
   width: 36px;
   height: 36px;
-  transition: opacity 90ms linear;
 }
 
 .reticle-dot {
@@ -158,10 +157,6 @@ canvas#game-canvas {
 .reticle.hit .reticle-dot,
 .reticle.hit .reticle-tick {
   background: var(--fit);
-}
-
-.reticle.ads {
-  opacity: 0;
 }
 
 /* An open etched center leaves the precise point of impact visible. */

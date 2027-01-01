@@ -2,13 +2,16 @@ import { PALETTE as P, surface } from '../../lowPolyFactory';
 import type { ScrapKit } from '../frames';
 import type { PartMounts, PartRegistrar } from '../types';
 import { billet, ferrule, gunmetal, knurl, left, nickel, plate, rag, screw, spring, up, weld, wire } from '../machining';
-import { chamberedDrum, pumpBands } from './cylinder';
+import { chamberedDrum, cylinderYoke, pumpBands } from './cylinder';
 import { palmBrake } from './palmBrake';
 
 const brass = [0xcd984d, 0xecbd70, 0xac763e, 0xe1af5c, 0xb88041, 0xdca965];
 const copper = P.copper;
 
-function cylinder(k: ScrapKit, count: number, color: number): PartMounts {
+function cylinder(base: ScrapKit, count: number, color: number, trim: (kit: ScrapKit) => void): PartMounts {
+  const crane = base.machined ? cylinderYoke(base) : undefined;
+  const k = crane?.rotor ?? base;
+  trim(k);
   if (k.enhanced) chamberedDrum(k, color, brass, count);
   else {
     const large = count === 3;
@@ -25,6 +28,7 @@ function cylinder(k: ScrapKit, count: number, color: number): PartMounts {
     }
   }
   return { hooks: {
+    cylinder: crane && { yoke: crane.yoke.root, drum: k.root },
     update(w) {
       const remaining = Math.min(1, w.cycleTicks / w.plans.revolver.cycleTicks);
       const cycle = Math.max(0, (remaining - 0.56) / 0.44) ** 2;
@@ -64,7 +68,7 @@ function sleeve(k: ScrapKit, color: number) {
 }
 
 export function registerRevolverParts(part: PartRegistrar) {
-  part(1, 'gate_six', 'Salvage', k => {
+  part(1, 'gate_six', 'Salvage', base => cylinder(base, 6, P.oldOxide, k => {
     k.box(P.steel, -118, 0, 88, 24, 78, 33, [0, 0, -0.2]);
     k.pipe(P.wornEdge, -122, 22, 112, 10, 18, 6);
     if (k.enhanced) {
@@ -80,11 +84,11 @@ export function registerRevolverParts(part: PartRegistrar) {
         }
       }
     }
-    return cylinder(k, 6, P.oldOxide);
-  });
+  }));
 
-  part(1, 'fan_wheel', 'Pipe', k => {
-    k.pipe(P.pipe, 0, 0, 76, 130, 32, 8);
+  part(1, 'fan_wheel', 'Pipe', base => cylinder(base, 6, P.darkSteel, k => {
+    if (k.machined) k.ring(P.pipe, 0, 0, 76, 130, 119, 32);
+    else k.pipe(P.pipe, 0, 0, 76, 130, 32, 8);
     for (let i = 0; i < 16; i++) {
       const a = i * Math.PI / 8;
       k.box(P.wornEdge, -132 * Math.sin(a), 132 * Math.cos(a), 76, 23, 22, 35, [0, 0, a]);
@@ -100,10 +104,9 @@ export function registerRevolverParts(part: PartRegistrar) {
       }
       if (k.machined) knurl(k, [0,0,61],131,9,56);
     }
-    return cylinder(k, 6, P.darkSteel);
-  });
+  }));
 
-  part(1, 'slag_three', 'Rail', k => {
+  part(1, 'slag_three', 'Rail', base => cylinder(base, 3, P.steel, k => {
     for (let i = 0; i < 3; i++) {
       const a = (i * 2 + 1) * Math.PI / 3;
       k.box(P.rail, -118 * Math.sin(a), 118 * Math.cos(a), 0, 43, 33, 234, [0, 0, a]);
@@ -119,10 +122,9 @@ export function registerRevolverParts(part: PartRegistrar) {
         if (k.machined) weld(k,[123*x,123*y,z+14],[137*x,137*y,z+14],3,4);
       }
     }
-    return cylinder(k, 3, P.steel);
-  });
+  }));
 
-  part(1, 'flash_drum', 'Flame', k => {
+  part(1, 'flash_drum', 'Flame', base => cylinder(base, 6, P.oil, k => {
     k.ring(copper, 0, 0, 98, 137, 121, 18);
     for (let i = 0; i < 6; i++) {
       const a = i * Math.PI / 3;
@@ -141,8 +143,7 @@ export function registerRevolverParts(part: PartRegistrar) {
         }
       }
     }
-    return cylinder(k, 6, P.oil);
-  });
+  }));
 
   part(2, 'stub_iron', 'Pipe', k => {
     k.pipe(P.steel, 0, 0, -157, 69, 314);

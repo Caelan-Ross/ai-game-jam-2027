@@ -228,7 +228,7 @@ test('a bolt rings against the steel backstop and stays dry in the sand', async 
     await until(page, s => !s.weapon.cycleTicks && Math.abs(s.player.pitch - pitch) < 0.001, 'settle on the surface');
     const shots = (await snapshot(page)).range.totalShots;
     await key(page, 'Enter');
-    await until(page, s => s.range.totalShots > shots, 'fire into the surface');
+    await until(page, s => s.range.totalShots > shots && !s.fx.bullets.length, 'reach the surface');
     const s = await snapshot(page);
     expect(s.lastSound).toBe(cue);
     expect(s.lastShot).toBe('boltShot');
@@ -267,10 +267,14 @@ test.describe('split chute', () => {
     await key(page, 'Digit2');
     expect((await snapshot(page)).weapon.plan.partIds).toEqual([original[0], 'split_chute', ...original.slice(2)]);
     await undock(page);
-    // Hold the rendered impact frame long enough to capture the five separate tracers.
+    // Stop first in flight, then advance through the last pellet's arrival.
     await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 1000));
     await fire(page);
     await page.clock.runFor(48);
+    expect((await snapshot(page)).fx.bullets).toHaveLength(5);
+    await expect(score(page)).toHaveText('CANS: 0 / 5');
+    await capture(page, '02-split-chute-flight');
+    await page.clock.runFor(128);
     await expect(score(page)).toContainText('CANS: 5 / 5');
     const sweep = await snapshot(page);
     expect(sweep.range.cans.every(c => !c.standing)).toBe(true);
@@ -615,11 +619,395 @@ test('Magnet loads from loose rounds in motion, ignores R and refills without sp
   await until(page, s => s.range.pickups.every(n => n === 6), 'restore loose rounds');
 });
 
+test('Widow’s Mirror shows a live rear view inside the etched glass as the player turns', async ({ page }) => {
+  await engage(page);
+  expect((await snapshot(page)).mirror).toBeNull();
+  await key(page,'KeyQ');
+  await fit(page,'widows_mirror');
+  await key(page,'KeyQ');
+  await until(page,s => !!s.mirror && s.mirror.updates > 1,'live rear camera');
+  const hip = (await snapshot(page)).mirror!;
+  expect(hip.direction[2]).toBeGreaterThan(0.4);
+  await page.mouse.down({button:'right'});
+  await until(page,s => s.adsBlend === 1,'hold the mirror still at the eye');
+  // Sample the glass itself using its projected centre, above the lettering
+  // and well inside the rim. Exclude the yard pixels surrounding the scope.
+  const glass = () => page.evaluate(() => new Promise<number[]>(resolve => {
+    requestAnimationFrame(() => {
+      const gl = document.querySelector<HTMLCanvasElement>('#game-canvas')!.getContext('webgl2')!;
+      const { center, radius } = window.__RANGE_DEBUG__.getSnapshot().mirror!;
+      const r = radius*gl.drawingBufferWidth/2;
+      const x = Math.round((center[0]+1)*gl.drawingBufferWidth/2-r*0.62);
+      const y = Math.round((center[1]+1)*gl.drawingBufferHeight/2);
+      const side = Math.floor(r*0.46);
+      const pixels = new Uint8Array(side*side*4);
+      gl.readPixels(x,y,side,side,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+      resolve(Array.from(pixels.filter((_,i) => i%4 === 1)));
+    });
+  }));
+  const before = await glass();
+  const still = (await snapshot(page)).mirror!;
+  await page.evaluate(() => window.__RANGE_DEBUG__.setLook(-1.4,-0.03));
+  await until(page,s => s.player.yaw < -1.3 && (s.mirror?.updates ?? 0) > still.updates+2,'reflect the side wall');
+  const after = await glass();
+  expect(before.length).toBeGreaterThan(80);
+  expect(before.length).toBe(after.length);
+  expect(before.reduce((sum,n,i) => sum + Math.abs(n-after[i]),0)/before.length).toBeGreaterThan(5);
+  await page.mouse.up({button:'right'});
+  await equip(page,2);
+  expect((await snapshot(page)).mirror).toBeNull();
+});
+
 test.describe('attachment impact frames', () => {
   test.use({ captureImpact: true });
   async function freeze(page: Page) {
     await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 500));
   }
+
+  const distance = (a: number[], b: number[]) => Math.hypot(...a.map((x,i) => x-b[i]));
+  const timed = async (page: Page, ms: number) => {
+    await page.clock.runFor(ms);
+    return snapshot(page);
+  };
+  // Compare projected locations from the weapon and world lenses, not just
+  // the presence of an effect. The start must land on the hardware pixel.
+  function onSocket(p: { startNdc: number[]; originNdc: number[] }) {
+    expect(distance(p.startNdc,p.originNdc)).toBeLessThan(1e-6);
+    expect(Math.hypot(...p.startNdc)).toBeGreaterThan(0.04);
+  }
+
+  test('rifle and Six-Shooter fade the reticle both ways on the same sight travel', async ({ page }) => {
+    await engage(page);
+    await freeze(page);
+    const opacity = () => page.locator('.reticle').evaluate(node => Number(getComputedStyle(node).opacity));
+    for (const slot of [1,2]) {
+      await key(page, 'Digit'+slot);
+      const hip = await timed(page,320);
+      expect(hip.weapon.active).toBe(slot === 1 ? 'rifle' : 'revolver');
+      expect(hip.pose.yaw*180/Math.PI).toBeGreaterThan(4);
+      expect(hip.pose.yaw*180/Math.PI).toBeLessThan(9);
+      expect(await opacity()).toBe(1);
+      await page.mouse.down({button:'right'});
+      const mid = await timed(page,80);
+      expect(mid.adsBlend).toBeGreaterThan(0.15);
+      expect(mid.adsBlend).toBeLessThan(0.85);
+      expect(await opacity()).toBeCloseTo(1-mid.adsBlend,5);
+      expect(Math.abs(mid.pose.yaw)).toBeLessThan(Math.abs(hip.pose.yaw));
+      expect((await timed(page,96)).adsBlend).toBe(1);
+      expect(await opacity()).toBe(0);
+      await page.mouse.up({button:'right'});
+      const reverse = await timed(page,64);
+      expect(reverse.adsBlend).toBeGreaterThan(0);
+      expect(reverse.adsBlend).toBeLessThan(1);
+      expect(await opacity()).toBeCloseTo(1-reverse.adsBlend,5);
+      await timed(page,128);
+      expect(await opacity()).toBe(1);
+    }
+  });
+
+  test('spear grips keep their handedness and arm lengths through a sliding charge and solo carry', async ({ page }) => {
+    await engage(page);
+    await equip(page,3);
+    await freeze(page);
+    const grab = (s: State) => {
+      const grip = s.spearGrip!;
+      const { left, right } = grip;
+      expect(left.palm.y).toBeLessThan(-0.1);
+      expect(left.indexTip.y).toBeGreaterThan(0.06);
+      expect(left.thumbTip.x).toBeLessThan(-0.035);
+      expect(right.thumbTip.z).toBeLessThan(right.thumbBase.z-0.1);
+      expect(right.thumbTip.z).toBeLessThan(right.indexTip.z-0.025);
+      for (const h of [left,right].filter(h => h.visible)) {
+        expect(h.upperLength).toBeCloseTo(0.795,6);
+        expect(h.forearmLength).toBeCloseTo(0.68,6);
+        expect(h.elbowWorld.y).toBeLessThan(h.wristWorld.y);
+        expect(h.wristWorld.z).toBeLessThan(-0.02);
+      }
+      return grip;
+    };
+    const idle = grab(await snapshot(page));
+    expect(idle.left.visible).toBe(true);
+    await page.mouse.down({button:'right'});
+    const guarded = await timed(page,240);
+    expect(guarded.weapon.guarding).toBe(true);
+    grab(guarded);
+    await page.mouse.up({button:'right'});
+    await timed(page,288);
+    await page.mouse.down();
+    const coiled = grab(await timed(page,480));
+    await page.mouse.up();
+    const strike = await timed(page,160);
+    const peak = grab(strike);
+    expect(strike.weapon.thrust?.heavy).toBe(true);
+    expect(peak.guideSlide).toBeGreaterThan(0.21);
+    for (const side of ['left','right'] as const) {
+      for (const axis of ['x','y','z'] as const) {
+        expect(peak[side].shoulderWorld[axis]).toBeCloseTo(coiled[side].shoulderWorld[axis],7);
+      }
+    }
+    expect(coiled.right.wristWorld.z-peak.right.wristWorld.z).toBeGreaterThan(0.25);
+    expect(coiled.left.wristWorld.z-peak.left.wristWorld.z).toBeGreaterThan(0.14);
+    expect(coiled.left.wristWorld.z-peak.left.wristWorld.z).toBeLessThan(0.22);
+    await timed(page,700);
+    await page.evaluate(() => window.__RANGE_DEBUG__.setDualWield(true));
+    const solo = grab(await timed(page,320));
+    expect(solo.left.visible).toBe(false);
+    expect(solo.right.visible).toBe(true);
+    expect(solo.guideSlide).toBe(0);
+  });
+
+  test('off-center 12° and 18° jabs launch a can once, a shield rings and a charged thrust breaks it', async ({ page }) => {
+    await engage(page);
+    await equip(page,3);
+    await jump(page,'close-to-table');
+    await freeze(page);
+    for (const angle of [-12,18]) {
+      await key(page,'KeyT');
+      await page.evaluate(a => window.__RANGE_DEBUG__.setLook(a*Math.PI/180,Math.atan2(-0.56,1.5)),angle);
+      const before = await timed(page,48);
+      expect(before.player.yaw*180/Math.PI).toBeCloseTo(angle,3);
+      await fire(page);
+      const peak = await timed(page,160);
+      expect(peak.pose.contactNdc.some(axis => Math.abs(axis)>0.08)).toBe(true);
+      expect(distance(peak.pose.tipNdc,peak.pose.contactNdc)).toBeLessThan(0.025);
+      const hit = await timed(page,80);
+      expect(hit.camera.orientation).toEqual(before.camera.orientation);
+      expect(hit.range.totalShots).toBe(before.range.totalShots+1);
+      const cans = hit.range.cans.filter(c => !c.standing);
+      expect(cans).toHaveLength(1);
+      expect(cans[0].hitCount).toBe(1);
+      expect(cans[0].position.z).toBeLessThan(-8);
+      await timed(page,320);
+    }
+    await key(page,'KeyT');
+    await page.evaluate(() => window.__RANGE_DEBUG__.setLook(-Math.atan2(1.7,1.5),-0.23));
+    await timed(page,48);
+    await fire(page);
+    const guard = await timed(page,192);
+    expect(guard.range.cans[4]).toMatchObject({ guard:true, standing:true });
+    await expect(page.getByText('Guarded · hold to pierce')).toBeVisible();
+    await timed(page,360);
+    await page.mouse.down();
+    await timed(page,480);
+    await page.mouse.up();
+    const heavy = await timed(page,192);
+    expect(heavy.range.cans[4]).toMatchObject({ guard:false, standing:false, hitCount:1 });
+    await expect(page.getByText('Guard broken')).toBeVisible();
+  });
+
+  test('a 3D rifle slug leaves the bore, brass arcs from the right port and the magazine is physically swapped', async ({ page }) => {
+    await engage(page);
+    await freeze(page);
+    const start = await snapshot(page);
+    await fire(page);
+    const shot = await timed(page,48);
+    expect(shot.camera).toEqual(start.camera);
+    expect(shot.pose.z-start.pose.z).toBeGreaterThan(0.035);
+    expect(shot.fx.ejected).toBe(1);
+    expect(shot.fx.impacts).toHaveLength(0);
+    expect(shot.range.cans[2].position).toEqual(start.range.cans[2].position);
+    await expect(score(page)).toHaveText('CANS: 0 / 5');
+    const shell = shot.fx.cases[0], slug = shot.fx.bullets[0];
+    onSocket(slug); onSocket(shell);
+    expect(shell.startNdc[0]).toBeGreaterThan(slug.startNdc[0]+0.1);
+    expect(shell.velocity[0]).toBeGreaterThan(0);
+    expect(shell.velocity[1]).toBeGreaterThan(0);
+    expect(slug.position[2]).toBeLessThan(slug.start[2]);
+    expect(slug.position[2]).toBeGreaterThan(slug.end[2]);
+    expect(distance(slug.trail[0],slug.trail[1])).toBeGreaterThan(0.1);
+    const air = (await timed(page,192)).fx;
+    expect(air.bullets).toHaveLength(0);
+    expect(air.impacts).toContainEqual(expect.objectContaining({kind:'can',canId:2}));
+    await expect(score(page)).toHaveText('CANS: 1 / 5');
+    expect(air.cases[0].rotation).not.toEqual(shell.rotation);
+    expect(air.cases[0].velocity[1]).toBeLessThan(shell.velocity[1]);
+    const bounced = (await timed(page,640)).fx;
+    expect(bounced.cases[0].bounces).toBeGreaterThan(0);
+    expect(bounced.clinks).toBe(1);
+    await timed(page,128);
+    await key(page,'KeyR');
+    const pull = await timed(page,368);
+    expect(pull.reload).toMatchObject({ feed:'box_mag', contact:'spent' });
+    expect(pull.reload.spentMagazine![1]).toBeLessThan(-0.15);
+    expect(pull.reload.contactError).toBeLessThan(1e-5);
+    const fresh = await timed(page,560);
+    expect(fresh.reload).toMatchObject({ contact:'fresh', spentMagazine:null });
+    expect(fresh.reload.freshMagazine![1]).toBeLessThan(-0.15);
+    expect(fresh.weapon.ammo.rifle.loaded).toBe(17);
+    const rack = await timed(page,544);
+    expect(rack.reload).toMatchObject({ phase:'rack', contact:'action' });
+    expect(rack.reload.actionTravel).toBeGreaterThan(0.1);
+    expect(rack.weapon.ammo.rifle.loaded).toBe(18);
+    expect((await timed(page,384)).reload.active).toBe(false);
+  });
+
+  test('Six-Shooter keeps its brass on discharge, drops three cases on the open yoke and indexes after loading', async ({ page }) => {
+    await engage(page);
+    await equip(page,2);
+    await freeze(page);
+    for (let i=1;i<=3;i++) {
+      const start = await snapshot(page);
+      await fire(page);
+      const shot = await timed(page,48);
+      expect(shot.camera).toEqual(start.camera);
+      onSocket(shot.fx.bullets[0]);
+      expect(shot.fx.ejected).toBe(0);
+      expect(shot.fx.cases).toHaveLength(0);
+      expect(shot.reload).toMatchObject({ spentCases:i, fallingCasings:[], cylinderOpen:0 });
+      await timed(page,352);
+    }
+    await key(page,'KeyR');
+    const dump = (await timed(page,256)).reload;
+    expect(dump).toMatchObject({ cylinderOpen:1, dumped:3, emptyChambers:3 });
+    expect(dump.fallingCasings).toHaveLength(3);
+    const tumble = (await timed(page,64)).reload;
+    expect(tumble.fallingCasings[0].position[1]).toBeLessThan(dump.fallingCasings[0].position[1]);
+    expect(tumble.fallingCasings[0].rotation).not.toEqual(dump.fallingCasings[0].rotation);
+    expect((await timed(page,48)).reload.incomingRounds).toBe(1);
+    const seat = await timed(page,496);
+    expect(seat.weapon.ammo.revolver.loaded).toBe(5);
+    expect(seat.reload.cylinderOpen).toBe(1);
+    const closing = await timed(page,592);
+    expect(closing.reload.cylinderOpen).toBeGreaterThan(0);
+    expect(closing.reload.cylinderOpen).toBeLessThan(1);
+    expect(closing.weapon.ammo.revolver.loaded).toBe(6);
+    expect((await timed(page,320)).reload).toMatchObject({ active:false, cylinderOpen:0, spentCases:0 });
+  });
+
+  test('a mounted spike flies from the empty rail, embeds in a moving can, reloads and sticks in the backstop', async ({ page }) => {
+    await engage(page);
+    await freeze(page);
+    const ready = await snapshot(page);
+    expect(ready.instruments).toMatchObject({ loaded:true, needle:1, progress:0 });
+    await key(page,'KeyF');
+    const flight = await timed(page,80);
+    const dart = flight.fx.tools[0];
+    expect(flight.camera).toEqual(ready.camera);
+    expect(dart).toMatchObject({ kind:'impale', phase:'flight', canId:2 });
+    onSocket(dart);
+    expect(distance(dart.startNdc,ready.instruments!.tip!.slice(0,2))).toBeLessThan(0.005);
+    expect(flight.instruments!.loaded).toBe(false);
+    expect(flight.instruments!.needle).toBeLessThan(0.1);
+    expect(flight.fx.impacts).toHaveLength(0);
+    await expect(score(page)).toHaveText('CANS: 0 / 5');
+    await expect(page.locator('.reticle')).not.toHaveClass(/\bhit\b/);
+    expect(dart.position[1]).toBeGreaterThan(dart.start[1]+(dart.end[1]-dart.start[1])*dart.age/dart.duration);
+    const contact = await timed(page,240);
+    expect(contact.fx.tools[0].latched).toBe(true);
+    await expect(score(page)).toHaveText('CANS: 1 / 5');
+    await expect(page.locator('.reticle')).toHaveClass(/\bhit\b/);
+    expect(contact.fx.impacts).toContainEqual(expect.objectContaining({ kind:'impale', canId:2 }));
+    const follow = await timed(page,144);
+    const can = follow.range.cans[2].position;
+    expect(distance(follow.fx.tools[0].position,[can.x,can.y+0.2,can.z])).toBeLessThan(0.25);
+    expect(distance(follow.fx.tools[0].position,contact.fx.tools[0].position)).toBeGreaterThan(0.05);
+    const feeding = await timed(page,2160);
+    expect(feeding.instruments!.loaded).toBe(true);
+    expect(feeding.instruments!.progress).toBeGreaterThan(0.2);
+    expect(feeding.instruments!.needle).toBeGreaterThan(0.55);
+    expect((await timed(page,1504)).instruments).toMatchObject({ loaded:true, needle:1, progress:0 });
+    await key(page,'KeyT');
+    await page.evaluate(() => window.__RANGE_DEBUG__.setLook(0.034,0.004));
+    expect((await timed(page,64)).fx.tools).toHaveLength(0);
+    await key(page,'KeyF');
+    const wall = (await timed(page,720)).fx.tools[0];
+    expect(wall).toMatchObject({ latched:true, canId:null });
+    expect(wall.position[2]).toBeLessThan(-13);
+    expect((await timed(page,320)).fx.tools[0].position).toEqual(wall.position);
+  });
+
+  test('the winch plays out cable between the guide and hook, latches a can and winds back onto the spool', async ({ page }) => {
+    await engage(page);
+    await key(page,'KeyQ');
+    await fit(page,'tow_hook');
+    await key(page,'KeyQ');
+    await freeze(page);
+    const ready = await snapshot(page);
+    expect(ready.instruments).toMatchObject({ loaded:true, reel:0, paidOut:0 });
+    await key(page,'KeyF');
+    const flight = await timed(page,112);
+    const hook = flight.fx.tools[0];
+    onSocket(hook);
+    expect(hook).toMatchObject({ kind:'pull', phase:'flight', canId:2 });
+    expect(flight.camera).toEqual(ready.camera);
+    expect(flight.instruments!.loaded).toBe(false);
+    expect(flight.instruments!.paidOut).toBeGreaterThan(0);
+    const cable = flight.fx.cable!;
+    expect(cable.length).toBeCloseTo(distance(cable.start,cable.end),5);
+    expect(cable.length).toBeGreaterThan(1);
+    const hit = await timed(page,288);
+    expect(hit.fx.tools[0].phase).toBe('latched');
+    expect(hit.fx.cable!.length).toBeGreaterThan(cable.length);
+    const pull = await timed(page,304);
+    expect(pull.fx.cable!.length).toBeLessThan(hit.fx.cable!.length-1);
+    expect(pull.instruments!.reel).toBeGreaterThan(flight.instruments!.reel!);
+    expect(pull.range.cans[2].position.z).toBeGreaterThan(hit.range.cans[2].position.z+1);
+    const back = await timed(page,1104);
+    expect(back.fx.cable).toBeNull();
+    expect(back.instruments!.paidOut).toBeLessThan(pull.instruments!.paidOut!);
+    expect((await timed(page,1328)).instruments).toMatchObject({ loaded:true, reel:0, paidOut:0 });
+  });
+
+  test('the hook hauls a loose cartridge tray across the dirt and leaves the rounds for pickup', async ({ page }) => {
+    await engage(page);
+    await key(page,'KeyQ');
+    await fit(page,'tow_hook');
+    await key(page,'KeyQ');
+    await freeze(page);
+    const { range,player,weapon } = await snapshot(page);
+    const tray = range.trays[2];
+    await page.evaluate(({tray,eye}) => window.__RANGE_DEBUG__.setLook(
+      Math.atan2(eye.x-tray.x,eye.z-tray.z),Math.atan2(tray.y-eye.y,Math.hypot(eye.x-tray.x,eye.z-tray.z))),
+    {tray,eye:player.eye});
+    await timed(page,64);
+    await key(page,'KeyF');
+    const flight = await timed(page,80);
+    expect(flight.fx.tools[0]).toMatchObject({kind:'pull',phase:'flight',trayId:2,canId:null});
+    expect(flight.range.trays[2]).toEqual(tray);
+    const haul = await timed(page,320);
+    expect(haul.fx.tools[0].phase).toBe('latched');
+    expect(haul.fx.cable!.length).toBeGreaterThan(0);
+    expect(haul.range.trays[2].z).toBeGreaterThan(tray.z+0.4);
+    expect(haul.range.knockedCount).toBe(0);
+    const settled = await timed(page,928);
+    const moved = settled.range.trays[2];
+    expect(Math.hypot(moved.x,moved.z)).toBeCloseTo(1.5,5);
+    expect(settled.fx.cable).toBeNull();
+    expect(settled.weapon.ammo.rifle).toEqual(weapon.ammo.rifle);
+    await page.keyboard.down('KeyW');
+    const collected = await timed(page,400);
+    await page.keyboard.up('KeyW');
+    expect(collected.range.pickups[2]).toBe(0);
+    expect(collected.weapon.ammo.rifle.reserve).toBe(weapon.ammo.rifle.reserve+6);
+    await key(page,'KeyT');
+    expect((await timed(page,64)).range.trays).toEqual(range.trays);
+  });
+
+  test('the outfit stays grounded below the eye, strides with the weapon and tucks on a jump', async ({ page }) => {
+    await engage(page);
+    await freeze(page);
+    await page.evaluate(() => window.__RANGE_DEBUG__.setLook(0,-1.49));
+    const still = await timed(page,80);
+    const [left,right] = still.body.legs;
+    expect(still.body.hips[1]).toBeLessThan(still.camera.position[1]-0.4);
+    expect(left.ankle[0]).toBeLessThan(0);
+    expect(right.ankle[0]).toBeGreaterThan(0);
+    expect(right.ankle[1]).toBeCloseTo(left.ankle[1]);
+    await page.keyboard.down('KeyW');
+    const walk = await timed(page,368);
+    expect(walk.body.walk).toBeGreaterThan(0.6);
+    expect(walk.pose.walk).toBeGreaterThan(0.6);
+    expect(distance(walk.body.legs[0].knee,left.knee)).toBeGreaterThan(0.1);
+    await page.keyboard.down('ShiftLeft');
+    const run = await timed(page,368);
+    expect(run.pose.sprint).toBeGreaterThan(0.8);
+    expect(run.body.sprint).toBeGreaterThan(0.8);
+    expect(run.body.lean).toBeLessThan(walk.body.lean-0.05);
+    await key(page,'Space');
+    expect((await timed(page,176)).body.jump).toBeGreaterThan(0.8);
+    await page.keyboard.up('ShiftLeft');
+    await page.keyboard.up('KeyW');
+  });
 
   test('a single-tick command interrupts a flourish and the first legal tick still fires', async ({ page }) => {
     await engage(page);
@@ -654,6 +1042,7 @@ test.describe('attachment impact frames', () => {
     expect((await snapshot(page)).weapon.plan.partIds[0]).toBe('ratchet');
     // Keep both switches within the 48-tick jam, even on software WebGL.
     await freeze(page);
+    const rest = await snapshot(page);
     await page.mouse.down();
     await page.clock.runFor(640);
     await page.mouse.up();
@@ -661,6 +1050,13 @@ test.describe('attachment impact frames', () => {
     expect(jam.range.totalShots).toBe(12);
     expect(jam.lastShot).toBe('ratchetShot');
     expect(jam.weapon.jamTicks).toBeGreaterThan(0);
+    expect(jam.camera).toEqual(rest.camera);
+    expect(jam.fx.ejected).toBe(12);
+    expect(jam.fx.bursts.some(b => b.kind === 'jam')).toBe(true);
+    expect(jam.instruments!.wheel).not.toBe(rest.instruments!.wheel);
+    const seized = await timed(page,48);
+    expect(seized.instruments!.wheel).toBe(jam.instruments!.wheel);
+    expect(seized.instruments!.shudder).not.toBe(jam.instruments!.shudder);
     await key(page, 'Digit2');
     await page.clock.runFor(200);
     const drawn = await snapshot(page);
@@ -683,8 +1079,17 @@ test.describe('attachment impact frames', () => {
     await jump(page, 'at-bite-rail');
     await until(page, s => s.player.yaw > 0.2, 'face the center can from the rail');
     await key(page, 'KeyF');
-    await until(page, s => s.weapon.clamped, 'jaws locked');
-    const pos = (await snapshot(page)).player.position;
+    await until(page, s => s.weapon.clamped && s.player.brace === 1, 'jaws locked at rail height');
+    const braced = await snapshot(page);
+    expect(braced.camera.position[1]).toBeCloseTo(1.355,3);
+    expect(braced.player.railContact!.y).toBeCloseTo(1.05,3);
+    expect(braced.instruments!.needle).toBe(1);
+    expect(braced.instruments!.gap).toBeCloseTo(-0.048,3);
+    expect(braced.instruments!.jaw!.slice(0,2).every(n => Math.abs(n)<1)).toBe(true);
+    // Realign the lowered eye with the original target.
+    await page.evaluate(() => window.__RANGE_DEBUG__.setLook(Math.atan2(2,7.6),Math.atan2(-0.265,Math.hypot(2,7.6))));
+    await until(page,s => s.player.pitch > -0.04,'aim from the rail');
+    const pos = braced.player.position;
     await page.keyboard.down('KeyW');
     await freeze(page);
     await page.mouse.down();
@@ -693,6 +1098,8 @@ test.describe('attachment impact frames', () => {
     const impact = await snapshot(page);
     expect(impact.range.knockedCount).toBe(1);
     expect(impact.lastShot).toBe('pileShot');
+    expect(impact.fx.ejected).toBe(1);
+    expect(impact.instruments!.engagement).toBeCloseTo(0.071,4);
     expect(impact.player.position).toEqual(pos);
     expect(impact.weapon.recoil.pitch * 180 / Math.PI).toBeGreaterThan(0.3);
     expect(impact.weapon.recoil.pitch * 180 / Math.PI).toBeLessThanOrEqual(0.5);
@@ -702,18 +1109,29 @@ test.describe('attachment impact frames', () => {
     await page.clock.runFor(48);
     const ripping = await snapshot(page);
     expect(ripping.weapon.ripTicks).toBeGreaterThan(110);
-    await page.clock.resume();
-    await until(page, s => s.weapon.ripTicks < 75, 'halfway out');
+    await expect(page.getByTestId('tool-state')).toHaveText('');
+    await expect(page.locator('.hud-feedback')).toHaveText('');
+    const wrench = await timed(page,1104);
+    expect(wrench.player.railContact).toEqual(braced.player.railContact);
+    expect(wrench.camera.position[1]).toBeCloseTo(1.355,3);
+    expect(wrench.instruments!.lever).toBeLessThan(braced.instruments!.lever!-0.4);
+    expect(wrench.instruments!.needle).toBeLessThan(0.7);
+    expect(wrench.instruments!.sparks).toBe(true);
+    expect(Math.abs(wrench.pose.roll-braced.pose.roll)).toBeGreaterThan(0.04);
+    await expect(page.getByTestId('tool-state')).toHaveText('');
+    await expect(page.locator('.hud-feedback')).toHaveText('');
     await key(page, 'Digit2');
     await key(page, 'KeyR');
     await fire(page);
-    const mid = await snapshot(page);
+    const mid = await timed(page,48);
     expect(mid.weapon).toMatchObject({ clamped: true, active: 'rifle', reloadTicks: 0 });
     expect(mid.range.totalShots).toBe(1);
     expect(mid.player.position).toEqual(pos);
+    await page.clock.resume();
     await until(page, s => !s.weapon.clamped && s.player.position.z < pos.z, 'move after release');
     await page.keyboard.up('KeyW');
     expect((await snapshot(page)).tick).toBeGreaterThanOrEqual(ripping.tick + ripping.weapon.ripTicks);
+    await until(page,s => !s.player.brace && s.camera.position[1] === 1.65,'return to standing height');
   });
 
   test('Flame Lance renders pulses, scorches visible targets and regenerates while idle', async ({ page }) => {
@@ -724,16 +1142,26 @@ test.describe('attachment impact frames', () => {
     await jump(page, 'fan-line');
     await until(page, s => s.player.pitch < -0.09, 'stand 5.3 m from cans');
     await freeze(page);
+    const idle = await snapshot(page);
+    expect(idle.instruments!.pilot).toBeGreaterThan(0.7);
+    expect(idle.instruments!.column).toBe(1);
     await page.keyboard.down('KeyF');
     await page.clock.runFor(160);
     const s = await snapshot(page);
     expect(s.weapon.fuel).toBe(18);
     expect(s.flameParticles).toBeGreaterThan(0);
+    const flame = s.fx.bursts.find(b => b.kind === 'flameCone')!;
+    onSocket(flame);
+    expect(distance(flame.startNdc,idle.instruments!.tip!.slice(0,2))).toBeLessThan(0.005);
+    expect(s.camera).toEqual(idle.camera);
+    expect(s.instruments!.column).toBeCloseTo(0.9);
+    expect(s.instruments!.needle).toBeCloseTo(0.9);
+    expect(s.instruments!.heat).toBeGreaterThan(0.5);
     expect(s.range.cans.filter(c => c.scorch && !c.standing)).toHaveLength(3);
     await capture(page, '05-flame-lance');
     await page.keyboard.up('KeyF');
     await page.clock.resume();
-    await until(page, state => state.weapon.fuel === 20, 'regenerate both pulses');
+    await until(page, state => state.weapon.fuel === 20 && state.instruments?.column === 1, 'regenerate both pulses');
   });
 
   test('Slag Three fans Scrap Bell, Ripcord steps, Slide Pole reaches and Dock Haft kicks back', async ({ page }) => {
@@ -750,11 +1178,18 @@ test.describe('attachment impact frames', () => {
     await jump(page, 'fan-line');
     await until(page, s => s.player.pitch < -0.09, 'line up three cans');
     await freeze(page);
+    const raised = await snapshot(page);
     await page.mouse.down();
     await page.mouse.up();
     await page.clock.runFor(48);
-    expect((await snapshot(page)).range.knockedCount).toBe(3);
-    expect((await snapshot(page)).lastShot).toBe('slag_three');
+    const blast = await snapshot(page);
+    expect(blast.range.knockedCount).toBe(3);
+    expect(blast.lastShot).toBe('slag_three');
+    expect(blast.fx.ejected).toBe(0);
+    expect(blast.fx.bullets[0].heavy).toBe(true);
+    expect(blast.fx.bursts.map(b => b.kind)).toEqual(expect.arrayContaining(['slag','gap']));
+    expect(blast.camera).toEqual(raised.camera);
+    expect(blast.pose.pitch-raised.pose.pitch).toBeGreaterThan(0.3);
     await expect(ammo(page)).toHaveText('2 / 18');
     await capture(page, '06-revolver-scrap-bell');
     await page.clock.resume();

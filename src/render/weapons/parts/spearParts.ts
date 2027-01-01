@@ -85,7 +85,8 @@ export function registerSpearParts(part: PartRegistrar) {
     k.pipe(P.wood, 0, 0, -134, 44, 1712, 8);
     // Plane down the inner rail so its farthest corner (50.9 mm) lies
     // comfortably inside the narrow end of the 56 mm canvas binding.
-    if (k.enhanced) k.box(P.steel,-30.5,11.7,-135,23,34,1650);
+    if (k.machined) k.box(P.steel,-29,7,-135,20,30,1650);
+    else if (k.enhanced) k.box(P.steel,-30.5,11.7,-135,23,34,1650);
     else k.box(P.steel,-32,17,-135,24,45,1650);
     // The tilted wraps leave alternating wedges open along the grip. Keep
     // a continuous canvas underlay beneath both the carry and solo seats.
@@ -94,58 +95,67 @@ export function registerSpearParts(part: PartRegistrar) {
       if (k.enhanced) binding(k,z,57,59,i % 2 ? 0.13 : -0.06);
       else k.pipe(P.tape, 0, 0, z, 57, 54, 8);
     }
+    // Leave the neck clear from -600 to -145 mm for a sliding lead hand.
+    // Keep the identification plate, wear marks and screws between grips.
+    const trim = k.machined ? 0.41 : 1;
+    const mark = (z: number) => z*trim + (k.machined ? 12 : 0);
+    const edge = (points: [number,number][]): [number,number][] => points.map(([z,y]) => [z*trim,y]);
     if (k.enhanced) {
       railGrip(k);
       // Side armor on the track stock stays exposed between both thumbs.
-      plate(k,P.darkSteel,[-44,5,-139], [[-170,-17],[-170,20],[-108,28],[101,28],
-        [156,16],[172,-11],[147,-26],[-129,-26]],9,2,left);
-      plate(k,P.pipe,[-49,6,-139], [[-157,-12],[-157,14],[-106,22],[92,22],
-        [144,12],[154,-7],[137,-20],[-120,-20]],6,1.4,left);
-      for (const z of [-258,-30]) screw(k,[-52,9,z],9,left);
+      plate(k,P.darkSteel,[-44,5,mark(-139)], edge([[-170,-17],[-170,20],[-108,28],[101,28],
+        [156,16],[172,-11],[147,-26],[-129,-26]]),9,2,left);
+      plate(k,P.pipe,[-49,6,mark(-139)], edge([[-157,-12],[-157,14],[-106,22],[92,22],
+        [144,12],[154,-7],[137,-20],[-120,-20]]),6,1.4,left);
+      for (const z of [-258,-30]) screw(k,[-52,9,mark(z)],9,left);
       // Hand-filed score marks on the cut-down rail, with dark valleys
       // and a sliver of bare metal on the trailing side of each cut.
       for (const [i,z] of [-190,-160,-132,-99].entries()) {
         const lean = (i === 1 ? 0.28 : 0.14);
         const height = [14,17,12,15][i];
-        plate(k,P.oil,[-52.4,6,z],[[-5,-height],[1,height],[6,height-1],[2,-height+2]],
+        plate(k,P.oil,[-52.4,6,mark(z)],[[-5,-height],[1,height],[6,height-1],[2,-height+2]],
           1.2,0.2,left);
-        k.box(nickel,-53,6,z+5,1.3,height*1.8,2,[lean,0,0]);
+        k.box(nickel,-53,6,mark(z)+5,1.3,height*1.8,2,[lean,0,0]);
       }
       rag(k,[-49,-11,-641],32,67,[0.27,-0.9,-0.3]);
       ferrule(k,gunmetal,[0,0,-918],59,26);
       if (k.detailed) {
-        for (const z of [-848,-353,45]) {
+        const stop = k.machined ? -132 : -353;
+        for (const z of [-848,stop,45]) {
           ferrule(k,P.oldOxide,[0,0,z],52,23,20,undefined,surface.rust);
           billet(k,gunmetal,[-30,35,z],34,19,26,6,[0,0,0.5]);
           screw(k,[-32,47,z],8,up);
         }
-        weld(k,[-45,18,-278],[-45,18,-232],3.6,7);
+        weld(k,[-45,18,mark(-278)],[-45,18,mark(-232)],3.6,7);
         rag(k,[-45,-12,-673],21,87,[0.19,-0.88,-0.58]);
         if (k.machined) {
-          wire(k,P.oldOxide,[[-34,35,-360],[-51,17,-338],[-55,-5,-303],
-            [-53,-10,-279]],6,16,8,surface.leather);
+          wire(k,P.oldOxide,[[-34,35,-132],[-51,17,-124],[-55,-5,-108],
+            [-53,-10,-92]],6,16,8,surface.leather);
           for (const z of [-918,-848,45]) knurl(k, [0,0,z],z === -918 ? 59 : 52,10,32);
-          for (const z of [-258,-30]) weld(k,[-47,29,z-20],[-47,29,z+20],3.2,9);
+          for (const z of [-258,-30]) weld(k,[-47,29,mark(z)-11],[-47,29,mark(z)+11],3.2,9);
           for (let i=0; i<4; i++) wire(k,P.dust,[[-56,-31,-639+i*6],[-61,-43,-640+i*7],
             [-63,-47-i*3,-642+i*8]],1.6,6,5,surface.cloth);
         }
       }
     }
     k.box(P.tape, -53, 12, -651, 7, 66, 27, [0.14, 0, -0.33]);
-    for (let i = 0; i < 5; i++) k.box(P.ivory, -23, 41, -185 - 26 * i, 39, 6, 6, [0, 0.26, 0]);
-    k.box(P.oldOxide, -24, 45, -271, 48, 7, 9, [0, -0.4, 0]);
+    for (let i = 0; i < 5; i++) k.box(P.ivory, -23, 41, mark(-185 - 26 * i), 39, 6, 6, [0, 0.26, 0]);
+    k.box(P.oldOxide, -24, 45, mark(-271), 48, 7, 9, [0, -0.4, 0]);
     k.pipe(P.steel, 0, 0, -947, 54, 81, 8);
   });
 
   part(1, 'piston_haft', 'Rail', k => {
-    k.pipe(P.darkSteel,0,0,178,51,1088);
+    // Move the entire rear pressure chamber (including its hose and both
+    // ports) behind the guide instead of letting the palm cross the gland.
+    const offset = k.machined ? 221 : 0;
+    k.pipe(P.darkSteel,0,0,178+offset/2,51,1088-offset);
     k.pipe(P.wornEdge, 0, 0, -697, 39, 581);
     // The support hand closes on the neck between the pressure chambers.
-    k.pipe(P.rail,0,0,-287.5,67,151);
+    k.pipe(P.rail,0,0,-287.5+offset,67,151);
     k.pipe(P.rail,0,0,-619,67,34);
-    k.pipe(P.darkSteel,0,0,-481,45.5,244);
-    if (k.enhanced) for (const z of [-582,-383]) ferrule(k,gunmetal,[0,0,z],49,16);
-    const glands = [-234,-618,-923];
+    k.pipe(P.darkSteel,0,0,-481+offset/2,45.5,244+offset);
+    if (k.enhanced) for (const z of [-582,-383+offset]) ferrule(k,gunmetal,[0,0,z],49,16);
+    const glands = [-234+offset,-618,-923];
     for (const z of glands) k.pipe(P.steel, 0, 0, z, 74, 38, 8);
     k.pipe(P.rail, 0, 0, -963, 63, 54, 8);
     for (const s of [-1, 1]) k.pipe(P.darkSteel, 51 * s, 0, -760, 15, 320, 6);
@@ -163,19 +173,19 @@ export function registerSpearParts(part: PartRegistrar) {
           k.rod(nickel,[s*51,0,-687],[s*51,0,-861],15.5,15.5,16);
         }
         // Keep both hose ports behind the thumb, on the red jacket.
-        for (const z of [-257,-344]) {
+        for (const z of [-257+offset,-344+offset]) {
           k.rod(gunmetal,[-40,49,z],[-60,56,z],15,12,12);
           screw(k,[-60,56,z],9,up);
         }
-        wire(k,P.oil,[[-60,56,-257],[-68,59,-278],[-73,52,-304],[-68,46,-327],[-60,56,-344]],8,16,8);
+        wire(k,P.oil,[[-60,56,-257+offset],[-68,59,-278+offset],[-73,52,-304+offset],[-68,46,-327+offset],[-60,56,-344+offset]],8,16,8);
         if (k.machined) {
           spring(k, nickel,[0,0,-844],43,143,5,4);
-          for (let i=0; i<5; i++) ferrule(k,P.darkSteel,[0,0,-269-i*16],70,7,48);
-          for (const z of [-234,-618]) weld(k,[-57,53,z],[-29,69,z],4.5,8);
+          for (let i=0; i<5; i++) ferrule(k,P.darkSteel,[0,0,-269+offset-i*16],70,7,48);
+          for (const z of [-234+offset,-618]) weld(k,[-57,53,z],[-29,69,z],4.5,8);
         }
       }
     }
-    k.box(P.wornEdge,0,67,-297,19,7,104);
+    k.box(P.wornEdge,0,67,-297+offset,19,7,104);
   });
 
   part(1, 'slide_pole', 'Pipe', k => {
@@ -195,7 +205,8 @@ export function registerSpearParts(part: PartRegistrar) {
       // The slide runs inside a stationary handhold. Its largest radius after
       // scaling is 51.2 mm, which fits through the 61 mm frame socket. The 700 mm
       // heavy stroke always leaves 63 mm of inner rod in the main sleeve.
-      const stations = [722, 24, -348, -988];
+      const stop = k.machined ? -144 : -348;
+      const stations = [722, 24, stop, -988];
       for (let i = 0; i < 3; i++) {
         const start = stations[i], end = stations[i+1], r = [54,50,41][i];
         k.pipe(i === 1 ? P.steel : P.darkSteel,0,0,(start+end)*0.5,r,start-end);
@@ -206,18 +217,20 @@ export function registerSpearParts(part: PartRegistrar) {
         screw(k,[-r*0.62,r*0.76+16,end+24],9,up);
         if (!k.detailed) continue;
         // Separate slotted slide rules, kept out from under both palms.
-        const low = [339,-266,-901][i], high = [672,-17,-609][i];
+        const low = [339,stop+82,-901][i], high = [672,-17,-609][i];
+        const short = k.machined && i === 1;
         billet(k,gunmetal,[-r,0,(low+high)/2],12,32,high-low,5);
         for (let j=0; j<7; j++) {
-          k.box(j ? P.darkSteel : P.pipe,-r-6.5,0,low+41+j*23,2,j%2 ? 12 : 22,5);
+          k.box(j ? P.darkSteel : P.pipe,-r-6.5,0,low+(short ? 6+j*5.5 : 41+j*23),2,j%2 ? 12 : 22,5);
         }
         if (k.machined) {
           knurl(k,[0,0,end+22],r+8,22,44);
-          for (const z of [low+20,high-46,high-16]) screw(k,[-r-6,0,z],7,left);
+          for (const z of short ? [low+4,high-3] : [low+20,high-46,high-16]) screw(k,[-r-6,0,z],7,left);
         }
       }
-      k.pipe(P.steel,0,0,-487,46,214);
-      for (const z of [-589,-385]) ferrule(k,gunmetal,[0,0,z],47,14);
+      const end = k.machined ? stop : -380;
+      k.pipe(P.steel,0,0,(-594+end)/2,46,594+end);
+      for (const z of [-589,end-5]) ferrule(k,gunmetal,[0,0,z],47,14);
       if (k.detailed) {
         for (let i = 0; i < 8; i++) ferrule(sleeve,i%4 ? gunmetal : P.pipe,[0,0,-941+i*73],31,9,18);
       }
@@ -230,37 +243,40 @@ export function registerSpearParts(part: PartRegistrar) {
 
   part(1, 'dock_haft', 'Salvage', k => {
     k.pipe(P.steel, 0, 0, -390, 37, 1200, 8);
-    k.pipe(P.wood, 0, 0, -41, 56, 501, 8);
+    const offset = k.machined ? 202 : 0;
+    k.pipe(P.wood, 0, 0, -41+offset/2, 56, 501-offset, 8);
     k.pipe(P.wood,0,0,261,55,111);
     k.pipe(P.oil,0,0,518,73,405,8);
-    k.pipe(P.steel,0,0,-485,45,206);
+    const guide = k.machined ? 237 : 0;
+    k.pipe(P.steel,0,0,-485+guide/2,45,206+guide);
     for (let i = 0; i < 10; i++) {
       const a = i * Math.PI / 5;
       k.ring(i % 2 ? P.oldOxide : P.steel, -74 * Math.sin(a), 74 * Math.cos(a),
         345 + 32 * i, 37, 22, 19, 8, [Math.PI / 2, a, 0]);
     }
-    for (const z of [k.enhanced ? -263 : -270, 193, 686]) {
+    for (const z of [k.enhanced ? -263+offset : -270, 193, 686]) {
       if (k.enhanced) binding(k,z,z > 200 ? 80 : z > 0 ? 58.5 : 62,46,0.07,z > 200 ? 66 : 50);
       else k.pipe(P.tape, 0, 0, z, z > 200 ? 79 : 60, 36, 8);
     }
     if (k.enhanced) {
       // The steel core here is only 37 mm. The standard lip would leave a
       // 3.28 mm annular gap around it, most apparent in the inspection pose.
-      for (const z of [-330,-858]) turned(k, [0,0,z], k.facets, [
+      for (const z of [-330+offset,-858]) turned(k, [0,0,z], k.facets, [
         [32,-24], [47,-24], [53,-18], [53,18,nickel,surface.polished], [47,24], [32,24],
       ], P.oldOxide);
       turned(k, [0,0,-982], k.facets, [
         [34,-11], [44,-11], [44,3,nickel,surface.polished], [39,8], [34,8],
       ], P.darkSteel);
-      plate(k,gunmetal,[-53,0,-42],[[-163,-16],[-155,22],[112,31],[161,13],[160,-19],[121,-27]],14,2,left);
-      for (const z of [-159,62]) screw(k,[-60,0,z],10,left);
+      if (k.machined) plate(k,gunmetal,[-53,0,29],[[-64,-16],[-58,22],[31,31],[51,13],[49,-19],[33,-27]],14,2,left);
+      else plate(k,gunmetal,[-53,0,-42],[[-163,-16],[-155,22],[112,31],[161,13],[160,-19],[121,-27]],14,2,left);
+      for (const z of [k.machined ? -14 : -159,62]) screw(k,[-60,0,z],10,left);
       if (k.detailed) {
-        rag(k,[-54,-32,-270],43,86,[0.18,-1.1,-0.28]);
-        wire(k,P.oil,[[-17,48,-305],[-45,24,-327],[-38,-26,-345],[-13,-45,-322]],7,14);
+        rag(k,[-54,-32,-270+offset],43,86,[0.18,-1.1,-0.28]);
+        wire(k,P.oil,[[-17,48,-305+offset],[-45,24,-327+offset],[-38,-26,-345+offset],[-13,-45,-322+offset]],7,14);
         for (const z of [-812,-709,-614]) binding(k,z,46,61,0.16,30);
         if (k.machined) {
           spring(k,nickel,[0,0,-826],41,106,4,4);
-          weld(k,[-56,24,-183],[-56,24,-93],3,14);
+          weld(k,[-56,24,-20],[-56,24,45],3,14);
           knurl(k,[0,0,-858],53,22,36);
         }
       }

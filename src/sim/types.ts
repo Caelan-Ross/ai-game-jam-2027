@@ -57,7 +57,7 @@ export type Attack = {
       pull?: SocketStats['spear'][2]['lightPull']; guardBreak?: boolean }
 );
 
-export type Trace = { start?: Vec3; end: Vec3; wall: boolean };
+export type Trace = { start?: Vec3; end: Vec3; wall: boolean; flightTicks?: number };
 
 type Kind<T extends string> = { [K in T]: { type: K } }[T];
 
@@ -68,7 +68,9 @@ export type SimEvent = { tick: number; source: 'player' | 'range' } & (
   | { type: 'weaponSwitch'; weapon: WeaponId; from: WeaponId }
   | ({ type: 'partSwapped' } & Fit)
   | (Kind<'ratchetVent' | 'ratchetJam'> & { weapon: 'rifle'; duration: number })
-  | (Kind<'canHit' | 'canKnocked'> & { canId: number; shotId: number; weapon: WeaponId;
+  | { type: 'guardHit'; canId: number; shotId: number; point: Vec3 }
+  | { type: 'trayHooked'; trayId: number; shotId: number; point: Vec3 }
+  | (Kind<'canHit' | 'canKnocked'> & { canId: number; shotId: number; weapon: WeaponId; contactTick?: number;
       partIds: readonly PartId[]; damage: number; rust: boolean; scorch: boolean; interrupted: boolean; guardBroken: boolean; point: Vec3; weakPoint: false })
   | { type: 'anchorChange'; state: 'clamped' | 'ripping' | 'released' | 'miss' }
   | { type: 'ammoPickup'; rounds: number; magnet: boolean; points: Vec3[] }

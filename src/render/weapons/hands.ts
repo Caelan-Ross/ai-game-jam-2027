@@ -1,6 +1,7 @@
 import { BufferAttribute, MathUtils, Mesh, Vector3 } from 'three';
 import { sculptSpearHand, sculptSupportHand, sculptTriggerHand } from './gloves';
 import type { ScrapKit } from './frames';
+import type { WeaponFrame } from './types';
 
 type Point = [number, number, number];
 const hide = 0x382e28, leather = 0x504139, pad = 0x262322, thread = 0xb49066;
@@ -53,6 +54,7 @@ export function shaftHand(frame: ScrapKit, grip: Point, side: -1 | 1, spear = tr
   if (spear) {
     sculptSpearHand(k, side);
     const root = k.finish();
+    if (k.machined) return root;
     const wrist = root.getObjectByName('wrist')!.position;
     const arm = root.getObjectByName('elbow')!.position.clone().sub(wrist);
     const length = arm.length();
@@ -90,4 +92,26 @@ export function shaftHand(frame: ScrapKit, grip: Point, side: -1 | 1, spear = tr
   k.rod(skin, [s*(r+11),42,37], [s*(r-24),r-4,-15], 34, 28, 8);
   k.rod(knuckle, [s*(r-20),r-6,-7], [s*(r-56),r-1,-65], 28, 21, 8);
   return k.root;
+}
+
+// Points on the glove are in shaft space (including the hand's slide and
+// roll). The arm endpoints are in viewmodel space so the lengths and reach
+// can be checked independently of camera perspective.
+export function spearGripSnapshot(frame: WeaponFrame) {
+  if (frame.weapon !== 'spear' || frame.tier !== '10x') return null;
+  function read(name: string) {
+    const hand = frame.root.getObjectByName(name)!;
+    const xyz = ({x,y,z}: Vector3) => ({x,y,z});
+    const mark = (id: string) => xyz(hand.getObjectByName(id)!.position.clone()
+      .applyQuaternion(hand.quaternion).add(hand.position));
+    const world = (id: string) => hand.getObjectByName(id)!.getWorldPosition(new Vector3());
+    const wrist = world('wrist'), elbow = world('elbow'), shoulder = world('shoulder');
+    return { visible: hand.visible, wrist: mark('wrist'), palm: mark('palm'),
+      thumbBase: mark('thumbBase'), thumbTip: mark('thumbTip'), indexBase: mark('indexBase'),
+      indexTip: mark('indexTip'), middleTip: mark('middleTip'), ringTip: mark('ringTip'), littleTip: mark('littleTip'),
+      shoulderWorld: xyz(shoulder), elbowWorld: xyz(elbow), wristWorld: xyz(wrist),
+      upperLength: shoulder.distanceTo(elbow), forearmLength: elbow.distanceTo(wrist) };
+  }
+  const guide = frame.root.getObjectByName('hand-left')!;
+  return { left: read('hand-left'), right: read('hand-right'), guideSlide: guide.position.z - SPEAR_SUPPORT_Z_MM/1000 };
 }

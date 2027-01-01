@@ -6,7 +6,7 @@ const OTHER = [
   'flamePulse', 'ratchetVent', 'ratchetJam', 'spearSwing', 'spearHit', 'spearGuard',
   'dryClick', 'reloadStart', 'reloadSeat', 'weaponSwitch', 'fieldFit', 'benchClamp',
   'canHit', 'metalHit', 'cansReset', 'jump', 'land', 'footstep', 'roundSeat', 'ammoPickup',
-  'uiDetent', 'altHarpoon', 'altTowHook',
+  'uiDetent', 'brassClink', 'brassSpill', 'clampStrain', 'altHarpoon', 'altTowHook',
 ] as const;
 const ALL: RangeSoundId[] = [...SHOTS, ...OTHER];
 type MissingCue = Exclude<RangeSoundId, typeof SHOTS[number] | typeof OTHER[number]>;
@@ -113,9 +113,14 @@ describe('RangeAudio', () => {
     expect(voices).toHaveLength(0);
     expect(audio.play('boltShot')).toBe(true);
     expect(context.createBuffer).toHaveBeenCalledOnce();
+    // An initially busy deadline left the Pile Driver for a later frame.
+    idle[3]({ didTimeout: false, timeRemaining: () => 20 });
+    expect(context.createBuffer).toHaveBeenCalledTimes(2);
+    expect(audio.play('pileShot')).toBe(true);
+    expect(context.createBuffer).toHaveBeenCalledTimes(2);
     audio.dispose();
     idle[2]({ didTimeout: false, timeRemaining: () => 30 });
-    expect(context.createBuffer).toHaveBeenCalledOnce();
+    expect(context.createBuffer).toHaveBeenCalledTimes(2);
   });
 
   it('renders every cue through a unity master below the oversampled safety ceiling', async () => {
@@ -266,6 +271,9 @@ describe('RangeAudio', () => {
     audio.play('ratchetVent');
     audio.play('pileShot');
     const [jam, vent, pile] = voices;
+    expect(rms(jam, 0, 1)).toBeGreaterThan(2 * rms(vent, 0, 1));
+    expect(subShare(jam)).toBeGreaterThan(0.1);
+    expect(subShare(pile)).toBeGreaterThan(0.19);
     expect(rms(jam, 218, 245)).toBeGreaterThan(2 * rms(jam, 170, 195));
     expect(rms(vent, 218, 245)).toBeLessThan(rms(vent, 170, 195));
     expect(rms(pile, 0, 75)).toBeGreaterThan(rms(pile, 200, 275));
@@ -283,6 +291,11 @@ describe('RangeAudio', () => {
     expect(rms(fan, 95, 125)).toBe(0);
     expect(rms(gate, 95, 125)).toBeGreaterThan(0.02);
     expect(rms(slag, 240, 310)).toBeGreaterThan(0.025);
+    expect(subShare(slag)).toBeGreaterThan(20*subShare(gate));
+    expect(rms(slag, 380, 412)).toBeGreaterThan(0.002);
+    const { channels: [left,right], sampleRate } = slag.buffer;
+    const tail = Math.floor(0.38 * sampleRate);
+    expect(left.subarray(tail).some((x,i) => Math.abs(x-right[tail+i]) > 0.001)).toBe(true);
     expect(rms(flash, 62, 77)).toBeGreaterThan(rms(flash, 83, 98));
     expect(rms(guard, 160, 215)).toBeGreaterThan(2 * rms(hit, 160, 215));
   });

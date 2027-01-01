@@ -6,7 +6,7 @@ import { Steelwork } from './yard/steelwork';
 import { buildYard } from './yard/buildYard';
 import { skyline } from './yard/skyline';
 import { makeCan, makePickups } from './yard/targets';
-import { BITE_RAIL, CAN_HEIGHT, CAN_OFFSETS, CAN_RADIUS, PLATFORM, RAMPS, RANGE, SOLIDS, TABLE, VISE,
+import { AMMO_TRAYS, BITE_RAIL, CAN_HEIGHT, CAN_OFFSETS, CAN_RADIUS, PLATFORM, RAMPS, RANGE, SOLIDS, TABLE, VISE,
   rampHeight, type Box, type Ramp, type SimSnapshot } from '../sim';
 import { PALETTE as P, createGroundMaterial, surface,
   createScrapMaterial, disposeObjectTree } from './lowPolyFactory';
@@ -136,6 +136,9 @@ export class RangeScene {
   readonly scene = new T.Scene();
   readonly sun = new T.DirectionalLight(P.sunKey, 3.14);
   private cans = CAN_OFFSETS.map((_,i) => makeCan(i));
+  readonly canAnchors = this.cans.map(c => c.group);
+  readonly trayAnchors = AMMO_TRAYS.map(tray => new T.Vector3().copy(tray));
+  private readonly fixtures: T.Object3D[] = [];
   private readonly updatePickups = makePickups(this.scene);
   private guides = new T.Group();
   private decor?: T.Group;
@@ -169,6 +172,7 @@ export class RangeScene {
     floor.position.set(0, RANGE.floor, (RANGE.front + RANGE.back) / 2);
     floor.receiveShadow = true;
     floor.renderOrder = 1;
+    this.fixtures.push(floor);
     scene.add(floor);
     const yard = new Steelwork();
     for (const b of SOLIDS) {
@@ -219,7 +223,9 @@ export class RangeScene {
       marker.position.set(0, 0.013, 0);
       scene.add(marker);
     }
-    yard.build(scene).name = 'yard';
+    const fixtures = yard.build(scene);
+    fixtures.name = 'yard';
+    this.fixtures.push(fixtures);
     this.setDetailTier(tier);
     for (const can of this.cans) scene.add(can.group);
   }
@@ -235,8 +241,19 @@ export class RangeScene {
     this.sun.shadow.needsUpdate = true;
   }
 
+  // Only on a missed launcher shot. The movement boxes include empty
+  // space under the benches, and don't include the raised backstop plates.
+  launcherContact(origin: T.Vector3, direction: T.Vector3, range: number) {
+    const ray = new T.Raycaster(origin, direction, 0, range);
+    const solids = this.decor!.children.filter(child => child instanceof T.Mesh && child.castShadow);
+    return ray.intersectObjects([...this.fixtures, ...solids], false)[0]?.point;
+  }
+
   update(range: SimSnapshot['range'], alpha: number, tick: number) {
-    if (this.updatePickups(range.pickups)) this.sun.shadow.needsUpdate = true;
+    if (this.updatePickups(range.pickups,range.trays)) {
+      this.trayAnchors.forEach((anchor,i) => anchor.copy(range.trays[i]));
+      this.sun.shadow.needsUpdate = true;
+    }
     while (this.guides.children.length < range.guides.length) {
       this.guides.add(new T.Mesh(new T.OctahedronGeometry(0.04),
         new T.MeshBasicMaterial({ color: 0xffdb49, depthTest: false, depthWrite: false })));
@@ -248,23 +265,27 @@ export class RangeScene {
     for (const c of range.cans) {
       const { group, body, barb, outline, shield, flag } = this.cans[c.id];
       const { previousPosition: a, position: b, previousRotation: r, rotation: s } = c;
+      const standing = c.standing || tick < c.contactTick;
+      const rust = c.rust && !standing;
+      const scorch = c.scorch && !standing;
       const x = mix(a.x, b.x, alpha), z = mix(a.z, b.z, alpha);
       const y = mix(a.y, b.y, alpha) + (c.settled ? CAN_RADIUS : CAN_HEIGHT / 2);
       if (group.position.y !== y || group.position.x !== x || group.position.z !== z ||
-        (!c.standing && !c.settled) || barb.visible !== c.rust || shield.visible !== (c.guard && c.standing)) {
+        (!standing && !c.settled) || shield.visible !== (c.guard && standing)) {
         this.sun.shadow.needsUpdate = true;
       }
       group.position.set(x, y, z);
       group.rotation.set(mix(r.x, s.x, alpha), mix(r.y, s.y, alpha), mix(r.z, s.z, alpha), 'YXZ');
-      body.color.setHex(c.rust ? P.rust : 0xffffff);
-      barb.visible = c.rust;
-      shield.visible = c.guard && c.standing;
-      flag.visible = c.windingUp && c.standing;
+      body.color.setHex(rust ? P.rust : 0xffffff);
+      // The actual launched shaft is attached to this can by the FX renderer.
+      barb.visible = false;
+      shield.visible = c.guard && standing;
+      flag.visible = (c.windingUp || c.interrupted) && standing;
       outline.visible = c.markedUntil > tick;
-      body.emissive.setHex(c.scorch ? 0xff650a : c.rust ? P.rust : 0xfff3e6);
+      body.emissive.setHex(scorch ? 0xff650a : rust ? P.rust : 0xfff3e6);
       // The enamel also catches the lane bounce. Keep the rust and scorch
       // responses independent of the clean paint.
-      body.emissiveIntensity = c.scorch ? 0.26 + Math.min(1, (c.scorchUntil - tick)/30) : c.rust ? 0.26 : 0.48;
+      body.emissiveIntensity = scorch ? 0.26 + Math.min(1, (c.scorchUntil - tick)/30) : rust ? 0.26 : 0.48;
     }
   }
 

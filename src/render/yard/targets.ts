@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { AMMO_POSITIONS, CAN_HEIGHT, CAN_RADIUS } from '../../sim';
+import { AMMO_TRAYS, CAN_HEIGHT, CAN_RADIUS } from '../../sim';
 import { PALETTE as P, createFacetedCylinder, createScrapMaterial, surface, weatheredMaterial } from '../lowPolyFactory';
 import { COLOR_ONLY } from '../post/rangeComposer';
 import { Steelwork } from './steelwork';
@@ -74,11 +74,7 @@ export function makeCan(index: number) {
 const slots = Array.from({length:6},(_,i) => new T.Matrix4().makeTranslation(
   (i%3 - 1)*0.098,0,i < 3 ? -0.051 : 0.051));
 
-// Leave room beside the rail crown. The first tray is aligned with the tie,
-// within the same pickup volume as the simulation's marker.
-export const racks = AMMO_POSITIONS.map(({x,z},i) => ({
-  x: x - (i ? 0 : 0.157), z, yaw: i ? 0.18*Math.sin(3.7*i) : -0.37,
-}));
+export const racks = AMMO_TRAYS;
 
 export function makePickups(scene: T.Scene) {
   const kit = new Steelwork();
@@ -108,11 +104,13 @@ export function makePickups(scene: T.Scene) {
   const bases = racks.map(({x,z,yaw}) => new T.Matrix4().makeRotationY(yaw).setPosition(x,0,z));
   const matrix = new T.Matrix4();
   let last: number[] = [];
-  return (remaining: readonly number[]) => {
-    if (remaining.every((n,i) => n === last[i])) return false;
+  return (remaining: readonly number[], positions = racks) => {
+    if (remaining.every((n,i) => n === last[i] && positions[i].x === bases[i].elements[12] &&
+      positions[i].z === bases[i].elements[14])) return false;
     last = [...remaining];
     trays.count = rounds.count = 0;
     for (const [i,n] of remaining.entries()) {
+      bases[i].setPosition(positions[i].x,0,positions[i].z);
       if (!n) continue;
       trays.setMatrixAt(trays.count++,bases[i]);
       for (let j = 0; j < n; j++) rounds.setMatrixAt(rounds.count++,matrix.multiplyMatrices(bases[i],slots[j]));

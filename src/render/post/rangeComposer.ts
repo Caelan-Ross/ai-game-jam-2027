@@ -10,6 +10,16 @@ import inkShader from './ink.frag?raw';
 // must not write geometry into the normal pass through its override material.
 export const COLOR_ONLY = 1;
 
+// Reuse the ink pass as an early depth test. In particular, do not shade
+// all the steel and sandstone hidden behind the hands. Store the two lenses
+// in disjoint depth ranges by mapping clip-space z, leaving the independent
+// light projections (and therefore both shadow maps) untouched.
+function placeDepth(camera: T.PerspectiveCamera, half: -1 | 1) {
+  const p = camera.projectionMatrix.elements;
+  p[10] = (p[10] + half*p[11])*0.5;
+  p[14] *= 0.5;
+}
+
 class RangeNormals extends NormalPass {
   private readonly gunNormals: RenderPass;
 
@@ -21,19 +31,16 @@ class RangeNormals extends NormalPass {
     this.gunNormals.skipShadowMapUpdate = true;
   }
 
-  override render(renderer: T.WebGLRenderer) {
-    const gl = renderer.getContext();
+  override render(renderer: T.WebGLRenderer, input: T.WebGLRenderTarget) {
     const layers = this.worldCamera.layers.mask;
     try {
-      // Preserve world depth behind the hands without a copy, a second full
-      // screen pass, or interpreting the two camera projections as one.
       this.worldCamera.layers.disable(COLOR_ONLY);
-      gl.depthRange(0.5, 1);
       super.render(renderer, null, null);
-      gl.depthRange(0, 0.5);
       this.gunNormals.render(renderer, this.output.renderTarget, this.output.renderTarget);
+      // Colour-only objects must not alter the ink/depth contours.
+      renderer.initRenderTarget(input);
+      renderer.copyTextureToTexture(this.output.renderTarget.depthTexture!,input.depthTexture!);
     } finally {
-      gl.depthRange(0, 1);
       this.worldCamera.layers.mask = layers;
     }
   }
@@ -70,7 +77,7 @@ export class RangeComposer {
   private readonly frustum = new T.Vector2();
 
   constructor(private readonly renderer: T.WebGLRenderer, world: T.Scene, private readonly camera: T.PerspectiveCamera,
-    gun: T.Scene, gunCamera: T.PerspectiveCamera) {
+    gun: T.Scene, private readonly gunCamera: T.PerspectiveCamera) {
     camera.layers.enable(COLOR_ONLY);
     const target = new T.WebGLRenderTarget(1, 1, {
       minFilter: T.NearestFilter, magFilter: T.NearestFilter,
@@ -84,11 +91,15 @@ export class RangeComposer {
     const composer = this.composer = new EffectComposer(renderer, {
       frameBufferType: renderer.extensions.has('EXT_color_buffer_float') ? T.HalfFloatType : T.UnsignedByteType,
     });
+    composer.inputBuffer.depthTexture = new T.DepthTexture(1,1,T.UnsignedIntType);
+    const yard = new RenderPass(world, camera);
+    yard.clearPass.overrideClearColor = world.background as T.Color;
+    yard.clearPass.setClearFlags(true, false, false);
     const fore = new RenderPass(gun, gunCamera);
-    fore.clearPass.setClearFlags(false, true, false);
-    composer.addPass(new RenderPass(world, camera));
-    composer.addPass(fore);
+    fore.clearPass.enabled = false;
     composer.addPass(new RangeNormals(camera, world, gun, gunCamera, { renderTarget: target }));
+    composer.addPass(yard);
+    composer.addPass(fore);
     const finish = new Effect('Print', `
       void mainImage(const in vec4 c, const in vec2 uv, out vec4 image) {
         float grey = dot(c.rgb, vec3(0.21,0.72,0.07));
@@ -145,7 +156,14 @@ export class RangeComposer {
       this.axes.setFromMatrix4(camera.matrixWorld);
       const p = camera.projectionMatrix.elements;
       this.frustum.set(1 / p[0], 1 / p[5]);
-      composer.render(dt);
+      placeDepth(camera, 1);
+      placeDepth(this.gunCamera, -1);
+      try {
+        composer.render(dt);
+      } finally {
+        camera.updateProjectionMatrix();
+        this.gunCamera.updateProjectionMatrix();
+      }
     }
     if (!reducedMotion) this.dust.update(dt);
     renderer.render(this.dust.scene, camera);

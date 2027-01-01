@@ -1,6 +1,7 @@
 import { CatmullRomCurve3, type Vector3 } from 'three';
 import { surface } from '../lowPolyFactory';
 import type { ScrapKit } from './frames';
+import { FOREARM_MM, UPPER_ARM_MM } from './spearArms';
 import { HandMesh, unit, v, type Finish, type Skin, type Span } from './handMesh';
 
 // Charcoal goatskin, sun-faded seams, russet welts and salvaged brass. Keep the
@@ -105,7 +106,7 @@ function digit(m: HandMesh, path: Vector3[], axis: Vector3, r: number, thumb = f
   }
 }
 
-function forearm(m: HandMesh, start: Vector3, elbow: Vector3, r: number) {
+function forearm(m: HandMesh, start: Vector3, elbow: Vector3, r: number, rolled = false) {
   const arm = elbow.clone().sub(start);
   const axis = arm.clone().normalize();
   const across = unit(axis, v(-0.23, 1, 0.64)), up = unit(across, axis);
@@ -150,6 +151,16 @@ function forearm(m: HandMesh, start: Vector3, elbow: Vector3, r: number) {
   fold(belly+0.56, 1.4, 1.5, cuff);
   if (m.fine) fold(belly+0.63, 1.39, 1.48, cut);
   fold(belly+0.8, 1.5, 1.59, coat);
+  if (rolled) {
+    // Loose fabric gathers under the rolled lip and bunches at the elbow.
+    fold(length*0.54,1.54,1.59,coat);
+    fold(length*0.58,1.45,1.53,coat);
+    fold(length*0.605,1.43,1.51,suede);
+    fold(length*0.63,1.53,1.62,cuff);
+    fold(length*0.71,1.56,1.63,coat);
+    fold(length*0.78,1.5,1.57,coat);
+    fold(length*0.815,1.54,1.62,coat);
+  }
   if (m.rich) fold(length*0.87, 1.55, 1.66, coat);
   fold(length, 1.64, 1.72, coat);
   const body = m.loft(sections, m.level(10, 14, 22), 0.95, (p, a, i) => {
@@ -301,6 +312,7 @@ function palm(m: HandMesh, rows: Span[]) {
       }
     }
   }
+  return body;
 }
 
 // Fill the thenar mound between the wrist and the opposed thumb. The grain,
@@ -405,10 +417,11 @@ export function sculptSupportHand(k: ScrapKit, side: -1 | 1) {
   return m.finish();
 }
 
-// In the rear hand's drawing the knuckle ridge faces down and left. Roll it
-// about the haft after sculpting. The support hand faces up, thumb to the rear.
+// Resting rotation is shared with the one-handed grip transition. The
+// lighter rigs retain their original mirrored sculpt and sleeve morphs.
 export const rearRoll = -55 * Math.PI/180;
 export function sculptSpearHand(k: ScrapKit, side: -1 | 1) {
+  if (k.machined) return spearCradle(k,side);
   const m = new HandMesh(k, side);
   const rear = side > 0;
   const radius = rear ? 65 : k.enhanced ? 56 : 54;
@@ -450,5 +463,89 @@ export function sculptSpearHand(k: ScrapKit, side: -1 | 1) {
   }
   digit(m, [at(-36,39,24), at(-6,34,-5), at(20,30,-37),
     at(49,23,-57), at(69,10,-77)], v(-0.43,0.22,side), 28, true);
+  return m.finish();
+}
+
+// The rolled shirt continues across the elbow. Round off the overlap so the
+// forearm can swing past the sleeve without exposing a flat cut at the joint.
+function spearSleeve(k: ScrapKit, wrist: Vector3) {
+  const arm = k.moving('forearm',wrist.x,wrist.y,wrist.z);
+  const lower = new HandMesh(arm,1);
+  forearm(lower,v(0,0,0),v(0,0,FOREARM_MM),81,true);
+  lower.finish();
+  arm.anchor('elbow',0,0,FOREARM_MM);
+  const sleeve = arm.moving('upper-arm',0,0,FOREARM_MM);
+  const m = new HandMesh(sleeve,1);
+  const band = (z: number, r: number, finish: Finish): Span =>
+    [v(0,0,z),v(r,0,0),v(0,r*0.95,0),finish];
+  const cloth = m.loft([
+    band(-129,33,coat), band(-104,88,coat), band(-66,122,cuff), band(-21,140,coat),
+    band(43,142,coat), band(68,134,cut), band(87,147,cuff), band(116,153,coat),
+    band(185,142,coat), band(225,151,cuff), band(259,155,coat), band(389,163,coat),
+    band(537,164,coat), band(587,169,cuff), band(672,162,coat), band(UPPER_ARM_MM,155,coat),
+  ],22,0.96,(p,a,i) => {
+    if (i < 4 || p.z === UPPER_ARM_MM) return;
+    p.z += Math.sin(a*3+i*0.67)*7 + Math.cos(a+0.45*i)*19;
+    p.y += 5*Math.sin(a*5+i*0.34);
+  });
+  for (let i=4; i<14; i++) {
+    m.stroke(cuff,cloth.at(i,0.64,2),cloth.at(i+1,0.64,2),3.4);
+    m.stroke(fray,cloth.at(i,0.68,3),cloth.at(i+0.31,0.68,3),1.3);
+  }
+  m.finish();
+  sleeve.anchor('shoulder',0,0,UPPER_ARM_MM);
+}
+
+// Draw both palms from the thumb side towards the little-finger edge, in
+// section around the actual tube. A left hand mirrors X only: the index and
+// thumb of either hand lead along -Z. Undo the frame's resting roll here so
+// the five-degree change of grip for the solo stance is still relative to it.
+function spearCradle(k: ScrapKit, side: -1 | 1) {
+  const m = new HandMesh(k,side), rear = side > 0;
+  const r = rear ? 65 : 56;
+  const axis = v(0,0,1);
+  const orient = (p: Vector3) => rear ? p.applyAxisAngle(axis,-rearRoll) : p;
+  const radial = (angle: number, radius: number, z = 0) => {
+    const a = angle*Math.PI/180;
+    return orient(v(radius*Math.cos(a),radius*Math.sin(a),z));
+  };
+  const at = (angle: number, lift: number, z: number) => radial(angle,r+lift,z);
+  const band = (angle: number, lift: number, z: number, depth: number, width: number, finish: Finish): Span =>
+    [at(angle,lift,z), radial(angle,depth), v(0,0,width), finish];
+  const mark = (name: string, p: Vector3) => k.anchor(name,side*p.x,p.y,p.z);
+  const wrist = orient(rear ? v(103,-135,24) : v(119,-89,38));
+  mark('wrist',wrist);
+  spearSleeve(k,v(side*wrist.x,wrist.y,wrist.z));
+
+  const body = palm(m, [
+    band(-18,42,17,24,50,cut), band(-36,44,14,41,73,suede),
+    band(-54,42,9,44,90,hide), band(-73,36,4,39,96,hide),
+    band(-91,33,2,36,94,suede), band(-109,30,0,31,87,hide),
+    band(-124,27,0,22,76,cut),
+  ]);
+  mark('palm',body.at(4,0));
+  web(m, [
+    band(-55,43,20,24,-39,cut), band(-36,40,12,42,-65,suede),
+    band(-14,40,5,42,-65,hide), band(5,38,rear ? 8 : -14,38,-54,hide),
+    band(22,32,rear ? -2 : -29,29,-36,suede),
+  ]);
+  // The lead glove cups the tube from below. The back hand closes on the
+  // near side, leaving a channel above the first knuckle for the thumb.
+  const names = ['index','middle','ring','little'];
+  for (let i=0; i<4; i++) {
+    const z = [-65,-20,25,66][i], width = [23,24,22.5,20.5][i];
+    const end = rear ? [-218,-227,-221,-207][i] : [-262,-274,-269,-248][i];
+    const finger = [at(-100+3*i,31,z),at(-133+2*i,27,z-2),at(-169,23,z-4),
+      at((end-169)*0.5,width*(rear ? 0.74 : 0.86),z-(rear ? 1 : 3)),at(end,width*(rear ? 0.43 : 0.62),z)];
+    if (!i) mark('indexBase',finger[0]);
+    mark(names[i]+'Tip',finger[4]);
+    digit(m,finger,axis,width);
+  }
+  const thumb = rear
+    ? [at(-4,30,21),at(32,34,-2),at(61,27,-34),at(87,20.5,-63),at(104,16,-98)]
+    : [v(87,-47,14),v(88,-7,-6),v(76,27,-29),v(59,53,-54),v(46,93,-77)];
+  mark('thumbBase',thumb[0]);
+  mark('thumbTip',thumb[4]);
+  digit(m,thumb,orient(rear ? v(0.67,0.06,-1) : v(0.38,-0.44,-0.78)),29,true);
   return m.finish();
 }

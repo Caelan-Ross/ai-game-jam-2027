@@ -131,14 +131,30 @@ const shots = {
     ...heavy(185), band(194, 125, 1100, 0.075, 24), ...latch(225, 720, 0.21), ...latch(390, 419, 0.24),
   ],
   pileShot: () => [
-    ...heavy(220), steel(2, 142, 285, 0.23), band(108, 365, 4250, 0.097, 42), ...latch(362, 310, 0.19),
+    // The die strikes, both press rails ring, then the relief valve spits
+    // and exhales until the return spring takes the load.
+    ...heavy(244), band(0, 5, 5300, 0.74, 0.09, 1.4), steel(1, 99, 343, 0.36),
+    steel(3, 187, 669, 0.26), steel(7, 72, 1920, 0.19), punch(5, 144, 86, 56, 0.093),
+    band(49, 47, 5800, 0.2, 3), band(55, 372, 3250, 0.14, 27), band(83, 353, 775, 0.084, 61), band(274, 126, 4770, 0.077, 49),
+    ...latch(362, 310, 0.21),
   ],
-  slag_three: () => [...heavy(160), steel(7, 188, 460, 0.21), ...latch(262, 568, 0.24)],
+  slag_three: () => [
+    // Broad, short iron fracture over a slower chamber bloom. The cylinder
+    // locks back into its detent well after the recoil has peaked.
+    ...heavy(190), band(0, 7, 3670, 0.65, 0.12, 1.7), steel(1, 69, 908, 0.405),
+    body(243, 149, 0.275, 2.4), steel(7, 188, 460, 0.26), ...latch(262, 568, 0.25),
+  ],
   gate_six: () => [
     band(0, 20, 4350, 0.61), body(490, 92, 0.33, 1.1), punch(1, 122, 310, 91, 0.43),
     steel(2, 134, 1170, 0.21), ...latch(96, 907, 0.21),
   ],
-  ratchetShot: () => rapid(360, 65, 2200, 18),
+  ratchetShot: () => [
+    ...rapid(360, 65, 2200, 18),
+    // The pawl clears the tooth, then snaps back before the next 50 ms pulse.
+    band(0, 6, 4600, 0.42, 0.13), steel(3, 22, 1620, 0.4),
+    band(10, 32, 6300, 0.22, 3), steel(22, 18, 3420, 0.33),
+    band(29, 8, 3540, 0.41), punch(30, 13, 1870, 743, 0.14),
+  ],
   fan_wheel: () => [...rapid(510, 76, 2400, 22), ...latch(34, 1340, 0.23)],
   flash_drum: () => [
     ...rapid(415, 85, 2300, 25), ...latch(27, 1030, 0.23), ...latch(63, 810, 0.19), ...latch(106, 654, 0.15),
@@ -156,9 +172,9 @@ interface Gun {
 const guns: Record<ShotId, Gun> = {
   boltShot: { peak: 0.7, drive: 1.18, slapMs: 375 },
   pileShot: { peak: 0.72, drive: 1.28, slapMs: 400 },
-  slag_three: { peak: 0.69, drive: 1.1, slapMs: 350 },
+  slag_three: { peak: 0.708, drive: 1.27, slapMs: 412 },
   gate_six: { peak: 0.58, drive: 1.15 },
-  ratchetShot: { peak: 0.465, drive: 0.92, highpassHz: 140 },
+  ratchetShot: { peak: 0.465, drive: 0.92, highpassHz: 137 },
   fan_wheel: { peak: 0.58, drive: 1.02, highpassHz: 120 },
   flash_drum: { peak: 0.55, drive: 0.95, highpassHz: 130 },
 };
@@ -221,10 +237,18 @@ const cues = {
   flamePulse: () => [band(0, 178, 310, 0.21, 18), band(0, 153, 2160, 0.12, 26)],
   ratchetVent: () => [...latch(0, 720, 0.22), band(4, 264, 4700, 0.24, 12), band(17, 227, 1040, 0.13, 28)],
   ratchetJam: () => [
-    band(0, 313, 825, 0.32, 38, 3),
-    ...[0, 14, 32, 56, 88, 133, 198].map((at, i) => steel(at, 65, 920 - i * 95, 0.39)),
-    punch(0, 287, 219, 51, 0.27), ...latch(218, 263, 0.56), punch(218, 91, 142, 63, 0.4),
+    band(0, 8, 4550, 1.08, 0.08), steel(0, 133, 427, 0.71),
+    punch(0, 211, 194, 54, 0.7), steel(2, 90, 1325, 0.49),
+    // A broken tooth chatters against its neighbours at falling speed.
+    ...[4, 11, 21, 36, 56, 84, 122].map((at, i) => steel(at, 39, 1635 - i * 173, 0.53 - 0.044*i)),
+    band(6, 137, 2180, 0.41, 11, 6), band(18, 301, 5310, 0.24, 13),
+    ...latch(218, 263, 0.71), punch(218, 91, 142, 63, 0.41),
   ],
+  brassClink: () => [steel(0, 113, 3180, 0.13), steel(2, 71, 4360, 0.083), band(0, 8, 5600, 0.099, 0.1)],
+  brassSpill: () => [0, 19, 44, 82].flatMap((at, i) =>
+    [steel(at, 101, 2570 + i*327, 0.14), band(at, 7, 4700, 0.087, 0.09)]),
+  clampStrain: () => [band(0, 164, 937, 0.16, 26, 5), punch(4, 176, 640, 311, 0.09),
+    steel(85, 92, 460, 0.19), ...latch(123, 975, 0.11)],
   spearSwing: () => [airCut(), band(0, 120, 390, 0.13, 54)],
   spearHit: () => [punch(0, 134, 247, 68, 0.4), ...latch(0, 596, 0.37), steel(4, 210, 1460, 0.27)],
   spearGuard: () => [band(0, 32, 2810, 0.34), steel(0, 386, 861, 0.46), steel(4, 292, 1421, 0.38)],
@@ -304,12 +328,16 @@ function render(context: BaseAudioContext, id: RangeSoundId, zingPeak: number) {
         const tail = new Float32Array(data.length);
         const lp = filter('low', 2800);
         const diffuse = band(at, slap, 950, 1, 0.8);
-        add(tail, { ...diffuse, decayDb: 42, sample: i => lp(diffuse.sample(i)) });
+        // The short cannon reflects off both walls past the last detent.
+        // Let that stereo return survive the 380–412 ms window.
+        add(tail, { ...diffuse, decayDb: id === 'slag_three' ? 29 : 42, sample: i => lp(diffuse.sample(i)) });
         normalize(tail, gun.peak * RETURN_GAIN);
         const out = buffer.getChannelData(channel);
         for (let i = 0; i < data.length; i++) out[i] += tail[i];
       }
     }
+  } else if (id === 'ratchetJam') {
+    normalize(data, 0.638);
   } else if (id === 'reloadStart' || id === 'reloadSeat' || id === 'roundSeat') {
     const hp = filter('high', 250);
     const presence = filter('peak', 3350, 1.67, 4);
@@ -317,8 +345,7 @@ function render(context: BaseAudioContext, id: RangeSoundId, zingPeak: number) {
     normalize(data, 0.42);
   } else {
     // Maintain the authored relative levels, leaving room for simultaneous hits.
-    const level = id === 'ratchetJam' ? 0.5 : 0.57;
-    for (let i = 0; i < data.length; i++) data[i] *= level;
+    for (let i = 0; i < data.length; i++) data[i] *= 0.57;
     if (zingPeak) add(data, ricochet(zingPeak));
   }
   // Release the last millisecond of filter memory to silence.
@@ -353,11 +380,16 @@ export class RangeMix {
   warmShots() {
     if (!window.requestIdleCallback) return;
     for (const id of ['boltShot', 'pileShot', 'slag_three'] as const) {
-      window.requestIdleCallback(deadline => {
-        if (this.context.state === 'running' && deadline.timeRemaining() >= 12 && !this.buffers.has(id)) {
+      // The first idle deadline often coincides with pointer lock and
+      // audio unlock. Retry briefly without stealing time from a busy frame.
+      let tries = 12;
+      const prepare = (deadline: IdleDeadline) => {
+        if (this.context.state === 'closed' || this.buffers.has(id)) return;
+        if (this.context.state === 'running' && deadline.timeRemaining() >= 12) {
           this.buffers.set(id, render(this.context, id, 0));
-        }
-      });
+        } else if (--tries) window.requestIdleCallback(prepare);
+      };
+      window.requestIdleCallback(prepare);
     }
   }
 
@@ -383,6 +415,9 @@ export class RangeMix {
       when = Math.max(this.nextContact, when);
       this.nextContact = when + 0.016;
     }
+    // The wheel hits its stop just after the last shot clears the chamber.
+    // Leave that crack intact instead of summing both attacks on one sample.
+    if (id === 'ratchetJam') when += 0.019;
     voice.start(when);
     this.voices.add(voice);
     if (gun) this.shotPeak = gun.peak;

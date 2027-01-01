@@ -12,6 +12,12 @@ const scenes = {};
 for (const id of [...heavy, ...rapid, 'gate_six']) scenes[id] = { ms: 500, events: [[0, id]] };
 scenes.reload = { ms: 1650, events: [[0, 'reloadStart'], [1200, 'reloadSeat']] };
 scenes.cylinder = { ms: 1250, events: [[0, 'reloadStart'], [400, 'roundSeat'], [800, 'reloadSeat']] };
+scenes.jam = { ms: 500, events: [[0, 'ratchetJam']] };
+scenes.press = { ms: 1050, events: [[0,'pileShot'],[0,'metalHit'],[488,'brassClink'],[667,'pileShot']] };
+scenes.seizure = { ms: 1160, events: [
+  ...Array.from({ length: 12 }, (_, i) => [[50 * i, 'ratchetShot'], [50 * i, 'metalHit']]).flat(),
+  [550, 'ratchetJam'], [512, 'brassClink'], [639, 'brassClink'], [770, 'brassClink'],
+] };
 scenes.spread = { ms: 1300, events: [
   [0, 'pileShot'], [0, 'canHit'], [0, 'canHit'], [0, 'canHit'], [0, 'metalHit'],
   [668, 'pileShot'], [668, 'metalHit'], [668, 'canHit'], [668, 'canHit'],
@@ -27,7 +33,7 @@ scenes.audition = { ms: 9800, events: [
   [0, 'uiDetent'], [95, 'weaponSwitch'], [240, 'boltShot'], [240, 'metalHit'],
   [850, 'reloadStart'], [2050, 'reloadSeat'], [2540, 'pileShot'], [2540, 'canHit'],
   [3210, 'slag_three'], [3210, 'metalHit'], [3750, 'gate_six'], [3750, 'canHit'],
-  [4130, 'reloadStart'], [4530, 'roundSeat'], [4930, 'reloadSeat'],
+  [4130, 'reloadStart'], [4297, 'brassSpill'], [4530, 'roundSeat'], [4930, 'reloadSeat'],
   ...Array.from({ length: 6 }, (_, i) => [5400 + 150 * i, 'fan_wheel']),
   [6320, 'flash_drum'], [6620, 'flash_drum'], [6920, 'flash_drum'],
   [7150, 'footstep'], [7460, 'footstep'], [7570, 'spearSwing'], [7640, 'spearHit'], [7890, 'spearGuard'],

@@ -11,7 +11,10 @@ function build<W extends WeaponId>(weapon: W, ids: readonly PartId[]): Plans[W] 
 
 const emptyQueue = () => ({ primary: -1, reload: -1, alt: -1, draw: -1, target: null as WeaponId | null });
 const remaining = (end: number, tick: number) => Math.max(0, end - tick);
-type Reload = { weapon: Firearm; seatAt: number; seated: number };
+// The last ejector click (170 ms) releases the spent cases, even if the
+// player subsequently cancels before a single new round is seated.
+export const EJECT_TICKS = 10;
+type Reload = { weapon: Firearm; seatAt: number; seated: number; ejected: number };
 type Kick = { tick: number; yaw: number; pitch: number };
 type Wheel = { config: Heat; heat: number; jam: number; vent: number; idle: number };
 type Tank = { config: Flame; fuel: number; idle: number };
@@ -30,6 +33,7 @@ export class WeaponSim {
     [this.plans.rifle.feedId]: 18, [this.plans.revolver.feedId]: 6,
   });
   private reserve = { rifle: 54, revolver: 24 };
+  private readonly spent: Record<PartId, number> = Object.create(null);
   private active: WeaponId = 'rifle';
   private nextShot = { rifle: 0, revolver: 0, spear: 0 };
   private toolReady: Record<PartId, number> = Object.create(null);
@@ -57,6 +61,8 @@ export class WeaponSim {
 
   get plan(): WeaponPlan { return this.plans[this.active]; }
   get clamped() { return !!this.anchor; }
+  get ripTicks() { return remaining(this.anchor?.ripUntil ?? 0, this.tick); }
+  get thrustContact() { return this.thrust?.contact; }
   get aiming() { return this.ads; }
   get rifle() { return this.plans.rifle; }
   get movementLocked() { return this.clamped || this.rooted || (this.planted && !!this.rifle.plantOnGroundedAds?.lockMovement); }
@@ -130,10 +136,13 @@ export class WeaponSim {
       drawTicks: remaining(this.drawUntil, this.tick), lockTicks: remaining(this.lockedUntil, this.tick),
       cycleTicks: remaining(this.nextShot[this.active], this.tick), toolCooldowns,
       reloadTicks: this.reload ? this.reload.seatAt - this.tick : 0,
+      reloadSeated: this.reload?.seated ?? 0,
+      reloadEjected: this.reload?.ejected ?? 0,
+      spentCases: this.spent[plans.revolver.feedId] ?? 0,
       fit: this.fit && { ...this.fit, ticks: this.fit.ends - this.tick },
       heat, warning: !!wheel && heat >= wheel.config.warning && heat < wheel.config.jam,
       jamTicks: remaining(wheel?.jam ?? 0, this.tick), ventTicks: remaining(wheel?.vent ?? 0, this.tick),
-      clamped: this.clamped, ripTicks: remaining(this.anchor?.ripUntil ?? 0, this.tick),
+      clamped: this.clamped, ripTicks: this.ripTicks,
       planted: this.planted, rooted: this.rooted, palmLatched: this.palm, fuel,
       settledTicks: this.settledTicks, effectiveRange: this.effectiveRange,
     };
@@ -176,6 +185,13 @@ export class WeaponSim {
   }
 
   private seat(events: SimEvent[]) {
+    if (this.reload?.weapon === 'revolver' && !this.reload.seated) {
+      const { feedId, reloadTicks } = this.plans.revolver;
+      if (this.tick === this.reload.seatAt - reloadTicks + Math.min(EJECT_TICKS, reloadTicks)) {
+        this.reload.ejected = this.spent[feedId] ?? 0;
+        this.spent[feedId] = 0;
+      }
+    }
     if (!this.reload || this.reload.seatAt > this.tick) return;
     const { weapon } = this.reload;
     const { feedId, reservePerRound: cost, capacity, roundsPerSeat, reloadTicks } = this.plans[weapon];
@@ -227,6 +243,7 @@ export class WeaponSim {
     }
     this.cancelReload(events);
     this.ammo[feedId]--;
+    if (weapon === 'revolver') this.spent[feedId] = (this.spent[feedId] ?? 0) + 1;
     const palm = this.palm && plan.alt?.action === 'palmBrake' ? plan.alt : null;
     this.palm = false;
     const scale = this.anchor?.config.recoilScale ?? palm?.recoilScale ?? 1;
@@ -260,7 +277,7 @@ export class WeaponSim {
       const attack = {
         type: 'spearThrust', weapon: 'spear', yaw, pitch, shotId: ++this.shotId, partIds: plan.partIds,
         heavy, damage: heavy ? plan.heavyDamage : plan.lightDamage, range: this.effectiveRange,
-        width: plan.width, rust: plan.rust, pull: heavy ? undefined : plan.lightPull, guardBreak: heavy && !!plan.heavyGuardBreak,
+        width: plan.width, rust: plan.rust, pull: heavy ? undefined : plan.lightPull, guardBreak: heavy,
       } as const;
       events.push({ ...attack, tick: this.tick, source: 'player' });
       return attack;
@@ -419,7 +436,7 @@ export class WeaponSim {
     if (q.reload >= tick && plan.manualReload && !this.reload && this.ammo[feedId] < plan.capacity &&
         this.reserve[weapon] >= plan.reservePerRound) {
       q.reload = -1;
-      this.reload = { weapon, seatAt: tick + plan.reloadTicks, seated: 0 };
+      this.reload = { weapon, seatAt: tick + plan.reloadTicks, seated: 0, ejected: 0 };
       events.push({ type: 'reloadStart', source: 'player', weapon, tick });
       return;
     }

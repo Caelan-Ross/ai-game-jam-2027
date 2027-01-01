@@ -36,6 +36,8 @@ export class GameSim {
   inputCount = 0;
   hitStopTicks = 0;
   reducedShake: boolean;
+  get clamped() { return this.weapons.clamped; }
+  get ripTicks() { return this.weapons.ripTicks; }
 
   constructor(options: SimOptions = {}) {
     this.range = new CanSim(options.autoResetEnabled);
@@ -133,9 +135,10 @@ export class GameSim {
     const player = this.player;
     player.yaw = this.weapons.constrainYaw(player.yaw);
     const { position: pos, yaw, pitch, velocity } = player;
+    const railDistance = biteDistance(pos, yaw, pitch);
     const intent = this.weapons.beginStep(actions, tick, yaw, pitch, events, {
       grounded: player.grounded, sprinting: player.sprinting,
-      railDistance: biteDistance(pos, yaw, pitch),
+      railDistance,
       stationary: player.grounded && !actions.moveX && !actions.moveZ && !actions.jumpHeld && !actions.jumpPressed &&
         !velocity.x && !velocity.z && pos.x === player.previousPosition.x && pos.z === player.previousPosition.z,
     });
@@ -148,6 +151,7 @@ export class GameSim {
     const movementEvents: SimEvent[] = [];
     const eye = this.player.step(actions, tick, movementEvents, {
       deferImpulse: true, ads: this.weapons.aiming, rooted: this.weapons.movementLocked || this.docked,
+      clampDistance: this.weapons.clamped ? railDistance : undefined,
       fullAdsSpeed: plan.weapon !== 'spear' && plan.fullAdsSpeed,
       sprintFire, blockSprint: this.weapons.reloading || firing,
     });
@@ -164,6 +168,9 @@ export class GameSim {
     }
     this.player.applyImpulse();
     this.range.sight(eye, yaw, pitch, this.weapons.aiming && plan.weapon === 'rifle' ? plan : null, tick);
+    const contact = this.weapons.thrustContact;
+    this.range.guideThrust(eye,yaw,pitch,contact === undefined ? undefined : contact-tick,
+      this.weapons.effectiveRange,plan.weapon === 'spear' ? plan.width : 0);
     if (this.docked && !nearVise(this.player.position)) this.undockVise();
     if (attack) {
       const before = this.range.knockedCount;

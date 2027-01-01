@@ -1,150 +1,162 @@
 import * as T from 'three';
+import { DEG, TABLE, VISE, direction, solidDistance, type SimEvent, type Vec3 } from '../sim';
+import { Ballistics, launch } from './ballistics';
+import { Combustion } from './combustion';
+import { LauncherFx } from './launcherFx';
 import { COLOR_ONLY } from './post/rangeComposer';
-import { DEG, direction, solidDistance, type SimEvent, type Vec3 } from '../sim';
+import type { RangeScene } from './rangeScene';
+import type { ViewmodelRenderer } from './viewmodelRenderer';
 
-const up = new T.Vector3(0, 1, 0);
-
-function pool(scene: T.Scene, count: number, geometry: T.BufferGeometry) {
-  return Array.from({ length: count }, () => {
-    const mesh = new T.Mesh(geometry, new T.MeshBasicMaterial({ transparent: true, depthWrite: false }));
-    mesh.visible = false;
-    mesh.layers.set(COLOR_ONLY);
-    scene.add(mesh);
-    return { mesh, velocity: new T.Vector3(), remaining: 0, life: 0 };
-  });
-}
-
-type Particle = ReturnType<typeof pool>[number];
+const up = new T.Vector3(0,1,0);
+type Impact = { kind:string; shotId:number; position:number[]; canId:number | null; age:number };
 
 export class FxRenderer {
-  private beams: Particle[];
-  private chips: Particle[];
-  private flash: Particle[];
-  private flame: Particle[];
-  private brass: Particle[];
-  private puff = 0;
-  get flameParticles() { return this.flame.filter(p => p.mesh.visible).length; }
-  private beam = 0;
-  private chip = 0;
-  private origin = new T.Vector3();
-  private end = new T.Vector3();
-  private delta = new T.Vector3();
+  private readonly rounds;
+  private readonly tools;
+  private readonly fire;
+  private readonly impacts: Impact[] = [];
+  private readonly contacts: Extract<SimEvent,{type:'canHit'}>[] = [];
+  private readonly pickups;
+  private readonly delta = new T.Vector3();
   private lastFlash = -Infinity;
 
-  constructor(scene: T.Scene) {
-    this.beams = pool(scene, 20, new T.CylinderGeometry(0.004, 0.009, 1, 5));
-    this.chips = pool(scene, 90, new T.BoxGeometry(0.015, 0.045, 0.014));
-    this.brass = pool(scene, 6, new T.CylinderGeometry(0.017, 0.025, 0.13, 6));
-    this.flame = pool(scene, 36, new T.IcosahedronGeometry(1));
-    this.flash = pool(scene, 3, new T.OctahedronGeometry(1));
+  constructor(world: RangeScene, private weapon: ViewmodelRenderer, private camera: T.PerspectiveCamera,
+    private play: (cue: 'canHit' | 'brassClink' | 'metalHit') => void) {
+    this.rounds = new Ballistics(world.scene);
+    this.tools = new LauncherFx(world,weapon,camera);
+    this.fire = new Combustion(world.scene);
+    const geometry = new T.CylinderGeometry(0.017,0.025,0.13,6);
+    this.pickups = Array.from({length:6},() => {
+      const mesh = new T.Mesh(geometry,new T.MeshBasicMaterial({color:0xffca49,transparent:true,depthWrite:false}));
+      mesh.visible = false;
+      mesh.layers.set(COLOR_ONLY);
+      world.scene.add(mesh);
+      return { mesh, velocity:new T.Vector3(), remaining:0 };
+    });
   }
 
-  private light(p: Particle, time: number, color: number) {
-    p.life = p.remaining = time;
-    p.mesh.visible = true;
-    p.mesh.material.opacity = 1;
-    p.mesh.material.color.setHex(color);
+  get active() {
+    return this.rounds.active || this.tools.active || this.fire.active || this.pickups.some(p => p.mesh.visible);
+  }
+  get flameParticles() { return this.fire.flameParticles; }
+
+  snapshot() {
+    return { active:this.active, ...this.rounds.snapshot(this.camera), ...this.tools.snapshot(),
+      impacts:this.impacts, bursts:this.fire.snapshot(this.camera) };
   }
 
-  private sparks(point: Vec3, count: number) {
-    for (let i = 0; i < count; i++) {
-      const p = this.chips[this.chip++ % this.chips.length];
-      this.light(p, 0.16 + i * 0.019, i % 2 ? 0xffc556 : 0xfff9cf);
-      p.mesh.position.copy(point);
-      p.velocity.set(2.4 * Math.sin(i * 2.4), 1 + (i % 4) * 0.86, 1.6 * Math.cos(i * 2.4));
-    }
+  private impact(kind: string, shotId: number, point: Vec3, canId: number | null = null) {
+    this.impacts.push({kind,shotId,position:[point.x,point.y,point.z],canId,age:0});
+    if (this.impacts.length > 24) this.impacts.shift();
+    this.fire.spray(point,canId === null ? 5 : 10);
   }
 
-  emit(events: SimEvent[], eye: Vec3, camera: T.PerspectiveCamera, muzzle: T.Vector3, reduced: boolean) {
-    camera.updateMatrixWorld();
-    this.origin.set(muzzle.x, muzzle.y, 0).unproject(camera).sub(camera.position)
-      .normalize().multiplyScalar(0.9).add(camera.position);
+  private emit(events: SimEvent[], eye: T.Vector3) {
+    const { camera, weapon, fire } = this;
+    const { assembly: kit, camera: gun } = weapon;
+    const receiver = kit.parts.get(1)?.root;
+    const launcher = events.find(e => e.type === 'altFire' && (e.action === 'impale' || e.action === 'pull'));
     for (const e of events) {
-      if (e.type === 'ammoPickup' && e.magnet && !reduced) {
-        const feed = new T.Vector3(0.28, -0.34, -0.65).applyQuaternion(camera.quaternion).add(camera.position);
+      if (e.type === 'cansReset') {
+        this.tools.reset();
+        this.rounds.clearFlight();
+        this.impacts.length = 0;
+        this.contacts.length = 0;
+      }
+      if (e.type === 'ammoPickup' && e.magnet && !fire.reduced) {
+        const feed = new T.Vector3(0.28,-0.34,-0.65).applyQuaternion(camera.quaternion).add(camera.position);
         for (const point of e.points) {
-          const p = this.brass.find(b => !b.mesh.visible);
+          const p = this.pickups.find(b => !b.mesh.visible);
           if (!p) break;
-          this.light(p, 0.22, 0xffca49);
+          p.mesh.visible = true;
+          p.mesh.material.opacity = 1;
+          p.remaining = 0.22;
           p.mesh.position.copy(point);
-          p.velocity.subVectors(feed, point).divideScalar(p.life);
-          p.mesh.quaternion.setFromUnitVectors(up, this.delta.copy(p.velocity).normalize());
+          p.velocity.subVectors(feed,point).divideScalar(p.remaining);
+          p.mesh.quaternion.setFromUnitVectors(up,this.delta.copy(p.velocity).normalize());
         }
       }
-      if (e.type === 'canHit') this.sparks(e.point, 8);
-      if (e.type !== 'shot' && e.type !== 'altFire') continue;
-      if (e.type === 'altFire' && e.action === 'shove') continue;
-      if (e.type === 'altFire' && e.action === 'flameCone') {
-        const forward = direction(e.yaw, e.pitch);
-        const length = Math.min(e.range, solidDistance(eye, forward));
-        const base = new T.Vector3(-0.035, -0.18, -0.9).applyQuaternion(camera.quaternion).add(camera.position);
-        for (let i = 0; i < (reduced ? 4 : 12); i++) {
-          const p = this.flame[this.puff++ % this.flame.length];
-          const t = ((i + 1) / (reduced ? 5 : 13)) ** 1.6;
-          const angle = i * 2.4 + e.shotId;
-          const spread = t * length * Math.tan(e.coneDeg * DEG / 2);
-          const radius = e.coneDeg * DEG / 4;
-          const dir = direction(e.yaw + Math.sin(angle) * radius, e.pitch + Math.cos(angle) * radius);
-          this.light(p, 0.21, i % 3 ? 0xff580a : 0xffbe37);
-          p.mesh.position.copy(base).lerp(this.end.copy(eye).addScaledVector(dir, length), t);
-          p.mesh.scale.setScalar(0.045 + spread * 0.32);
-          p.mesh.material.opacity = reduced ? 0.25 : 0.52;
-          p.velocity.copy(dir).multiplyScalar(reduced ? 0 : (1 - t) * length * 3);
-          p.velocity.y += reduced ? 0 : 0.6;
+      if (e.type === 'guardHit') fire.spray(e.point,16);
+      if (e.type === 'canHit' && !launcher) {
+        if ((e.contactTick ?? e.tick) > e.tick) this.contacts.push(e);
+        else this.impact('can',e.shotId,e.point,e.canId);
+      }
+      if (e.type === 'ratchetJam') {
+        const vent = receiver?.getObjectByName('ratchet-vent');
+        if (vent) fire.burst(launch(vent,gun,camera),'jam',events.find(a => a.type === 'shot')?.shotId ?? 0);
+      }
+      if (e.type === 'shot') {
+        const port = e.weapon === 'rifle' && receiver?.getObjectByName('ejection-port');
+        if (port) this.rounds.eject(launch(port,gun,camera), e.shotId,fire.reduced);
+        let clearance = Infinity;
+        for (const trace of e.traces ?? []) {
+          if (!trace.start) clearance = Math.min(clearance, this.delta.copy(trace.end).distanceTo(camera.position));
         }
-        continue;
+        const muzzle = launch(kit.muzzleTip,gun,camera,clearance*0.82);
+        this.rounds.shoot(muzzle,e,camera);
+        if (e.audioCue === 'slag_three') {
+          fire.burst(muzzle,'slag',e.shotId);
+          const gap = kit.frame.sockets.get(2);
+          if (gap) fire.burst(launch(gap,gun,camera),'gap',e.shotId);
+        } else if (!fire.reduced && e.tick - this.lastFlash >= 20) {
+          this.lastFlash = e.tick;
+          fire.burst(muzzle,'flash',e.shotId);
+        }
       }
-      const pull = e.type === 'altFire' && e.action === 'pull';
-      if (e.type === 'shot' && !reduced && e.tick - this.lastFlash >= 20) {
-        this.lastFlash = e.tick;
-        this.flash.forEach((p, i) => {
-          this.light(p, 0.064, i ? 0xffd475 : 0xfff5cb);
-          p.mesh.position.copy(this.origin);
-          p.mesh.scale.set(0.013, 0.073, 0.013);
-          p.mesh.quaternion.copy(camera.quaternion);
-          p.mesh.rotateZ(i * Math.PI / 3);
-        });
-      }
-      const traces = e.type === 'shot' ? e.traces : undefined;
-      const dir = direction(e.yaw, e.pitch);
-      const wall = solidDistance(eye, dir);
-      const target = events.find(event => event.type === 'canHit' && event.shotId === e.shotId);
-      const end = target?.type === 'canHit' ? target.point : this.end.copy(eye).addScaledVector(dir, Math.min(wall, e.range));
-      for (const trace of traces ?? [{ end, wall: !target && wall <= e.range }]) {
-        const start = trace.start ?? this.origin;
-        this.end.copy(trace.end);
-        if (trace.wall) this.sparks(this.end, 4);
-        const p = this.beams[this.beam++ % this.beams.length];
-        this.light(p, pull ? 0.32 : e.type === 'shot' ? 0.093 : 0.18,
-          pull ? 0xd8a53b : e.type === 'shot' ? 0xffedab : 0xff8048);
-        p.mesh.position.lerpVectors(start, this.end, 0.5);
-        this.delta.subVectors(this.end, start);
-        const radius = e.type === 'shot' ? 1 : 2.5;
-        p.mesh.scale.set(radius, this.delta.length(), radius);
-        p.mesh.quaternion.setFromUnitVectors(up, this.delta.normalize());
+      if (e.type !== 'altFire' || e.action === 'shove') continue;
+      if (e.action === 'flameCone') {
+        const tip = kit.parts.get(7)?.root.getObjectByName('launch-tip');
+        if (!tip) continue;
+        const dir = direction(e.yaw,e.pitch);
+        const length = Math.min(e.range,solidDistance(eye,dir));
+        const end = eye.clone().addScaledVector(dir,length);
+        fire.burst(launch(tip,gun,camera,length*0.84),'flameCone',e.shotId,end,
+          length*Math.tan(e.coneDeg*DEG/2));
+      } else {
+        const hit = events.find(h => (h.type === 'canHit' || h.type === 'trayHooked') && h.shotId === e.shotId);
+        this.tools.fire(e,eye,hit?.type === 'canHit' || hit?.type === 'trayHooked' ? hit : undefined);
       }
     }
   }
 
-  update(dt: number) {
-    for (const entries of [this.beams, this.chips, this.flash, this.flame, this.brass]) {
-      for (const p of entries) {
-        if (!p.mesh.visible) continue;
-        p.remaining -= dt;
-        p.mesh.visible = p.remaining > 0;
-        p.mesh.material.opacity = Math.max(0, p.remaining / p.life);
-        if (entries === this.brass) p.mesh.position.addScaledVector(p.velocity, dt);
-        if (entries === this.flame) {
-          p.mesh.position.addScaledVector(p.velocity, dt);
-          p.mesh.material.opacity *= p.velocity.lengthSq() ? 0.52 : 0.25;
-        }
-        if (entries === this.chips) {
-          p.velocity.y -= 14 * dt;
-          p.mesh.position.addScaledVector(p.velocity, dt);
-          p.mesh.rotation.x += dt * 12;
-          p.mesh.rotation.z += dt * 17;
-        }
-      }
+  update(dt: number, tick: number, reduced: boolean, effects: { events:SimEvent[]; eye:T.Vector3 }[]) {
+    this.camera.updateMatrixWorld();
+    this.fire.reduced = reduced;
+    for (const hit of this.impacts) hit.age += dt;
+    for (const p of this.pickups) {
+      if (!p.mesh.visible) continue;
+      p.remaining -= dt;
+      p.mesh.visible = p.remaining > 0;
+      p.mesh.position.addScaledVector(p.velocity,dt);
+      p.mesh.material.opacity = Math.max(0,p.remaining/0.22);
     }
+    // Existing brass advances continuously. Age every shot, including new
+    // ones, against its firing tick before submitting any visible jackets.
+    // A close shot can have landed within a single long browser frame.
+    this.rounds.advanceCases(dt, () => this.play('brassClink'));
+    for (const {events,eye} of effects) this.emit(events,eye);
+    this.rounds.advanceFlight(tick, b => {
+      if (!b.wall) return;
+      // Ring once per volley. Sand and the two wooden worktops stay dry.
+      const { x,y,z } = b.end;
+      const steel = y > 0.001 && ![TABLE, VISE].some(({ min,max }) =>
+        x >= min.x && x <= max.x && z >= min.z && z <= max.z && y >= max.y-0.05);
+      if (steel && !this.impacts.some(i => i.kind === 'wall' && i.shotId === b.shotId)) this.play('metalHit');
+      this.impact('wall',b.shotId,b.end);
+    });
+    for (let i=this.contacts.length-1; i>=0; i--) {
+      const hit = this.contacts[i];
+      if (tick < hit.contactTick!) continue;
+      this.contacts.splice(i,1);
+      this.impact('can',hit.shotId,hit.point,hit.canId);
+      this.play('canHit');
+    }
+    this.tools.update(tick,dt,d => {
+      this.impact(d.kind,d.shotId,d.end,d.canId);
+      if (d.canId !== null) this.play('canHit');
+      else if (d.trayId !== null) this.play('metalHit');
+    });
+    this.rounds.submit();
+    this.fire.update(dt);
   }
 }

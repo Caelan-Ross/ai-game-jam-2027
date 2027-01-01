@@ -17,7 +17,6 @@ export class RangeHud {
   private root = document.createElement('div');
   private feedbackUntil = 0;
   private message = '';
-  private hitUntil = 0;
   private currentParts = '';
   selected: WeaponId = 'rifle';
   private overlayKey = '';
@@ -81,15 +80,22 @@ export class RangeHud {
     this.root.classList.toggle('inspecting', active);
   }
 
+  setSightBlend(blend: number, tube: boolean) {
+    // Use the actual pose fraction even on a reversal halfway to the sights.
+    this.node('.reticle').style.opacity = String(1 - blend);
+    this.node('.optic-mark').hidden = !tube || blend < 1;
+  }
+
   notify(events: SimEvent[]) {
     for (const e of events) {
       if (e.type === 'shot' || e.type === 'altFire' || e.type === 'spearThrust') this.feedbackUntil = 0;
-      if (e.type === 'canHit') {
-        this.hitUntil = e.tick + 11;
-        if (e.interrupted || e.guardBroken) {
-          this.feedbackUntil = e.tick + 36;
-          this.message = e.interrupted ? 'Interrupted' : 'Guard broken';
-        }
+      if (e.type === 'guardHit') {
+        this.feedbackUntil = e.tick + 42;
+        this.message = 'Guarded · hold to pierce';
+      }
+      if (e.type === 'canHit' && (e.interrupted || e.guardBroken)) {
+        this.feedbackUntil = e.tick + 36;
+        this.message = e.interrupted ? 'Interrupted' : 'Guard broken';
       }
       if (e.type === 'ammoPickup' || e.type === 'anchorChange') {
         this.feedbackUntil = e.tick + 30;
@@ -154,25 +160,27 @@ export class RangeHud {
     const { player: p, range, weapon: w } = s;
     this.menu(s, mode, muted);
     this.node('.lock-hint').classList.toggle('hidden', locked || !!mode);
-    const clear = range.knockedCount === range.cans.length;
-    label(this.node('.hud-pill strong'), `CANS: ${range.knockedCount} / ${range.cans.length}`);
+    let knocked = 0, recentHit = false;
+    for (const can of range.cans) {
+      if (can.standing || can.contactTick > s.tick) continue;
+      knocked++;
+      if (s.tick - can.contactTick < 11) recentHit = true;
+    }
+    const clear = knocked === range.cans.length;
+    label(this.node('.hud-pill strong'), `CANS: ${knocked} / ${range.cans.length}`);
     this.node('.hud-pill').classList.toggle('cans-clear', clear);
     const timer = this.node('.badge-tag');
     timer.hidden = !clear;
     label(timer, !clear ? '' : range.autoResetEnabled ? (range.resetTimerTicks / FIXED_HZ).toFixed(1) + 's' : '[T] RESET');
     this.node('.vise-near').style.display = s.nearVise && !mode ? '' : 'none';
     const reticle = this.node('.reticle');
-    reticle.classList.toggle('hit', this.hitUntil > s.tick);
-    reticle.classList.toggle('ads', w.active === 'rifle' && w.ads);
-    this.node('.optic-mark').hidden = !(w.active === 'rifle' && w.ads && w.plan.partIds[4] === 'tube_sight');
+    reticle.classList.toggle('hit', recentHit);
     reticle.classList.toggle('spread-fan', w.plan.weapon !== 'spear' &&
       (w.plan.lanesDeg.length > 1 || (w.plan.weapon === 'rifle' && !!w.plan.guideDeg)));
-    const tool = w.plans.rifle.alt;
     const tags: string[] = [];
     if (w.active === 'rifle') {
-      if (w.clamped) tags.push(w.ripTicks ? 'Releasing · ' + (w.ripTicks / FIXED_HZ).toFixed(1) + ' s' : 'Clamped · F to release');
+      if (w.clamped && !w.ripTicks) tags.push('Clamped · F to release');
       if (w.planted) tags.push('Planted · +' + w.plans.rifle.plantOnGroundedAds?.pierceExtra + ' pierce');
-      if (tool.action === 'flameCone') tags.push('Fuel ' + w.fuel + ' / ' + tool.maxFuel);
       if (!w.plans.rifle.manualReload) tags.push('Move to collect');
       if (range.mirror) tags.push(range.mirror === 'left' ? '◀ Rear left' : 'Rear right ▶');
     }
@@ -197,10 +205,7 @@ export class RangeHud {
     const jam = w.active === 'rifle' && w.jamTicks > 0;
     const heat = w.active === 'rifle' && w.plans.rifle.heat;
     let status = '', progress = 0;
-    if (w.ripTicks && tool.action === 'barrierClamp') {
-      status = 'Releasing';
-      progress = 1 - w.ripTicks / tool.ripTicks;
-    } else if (jam && heat) {
+    if (jam && heat) {
       status = 'Jammed';
       progress = w.jamTicks / heat.jamTicks;
     } else if (w.fit) {

@@ -73,6 +73,17 @@ export function pawlMask(k: ScrapKit) {
 }
 
 export function ramDetails(k: ScrapKit, ram: ScrapKit) {
+  // Two split saddles bridge the jacket to the receiver. The relief line
+  // terminates in the top of each saddle, never on the travelling piston.
+  for (const z of [-113,46]) {
+    billet(k, P.darkSteel, [-117,17,z], 103,94,36,9);
+    k.ring(gunmetal,-202,17,z,67,60,28,24);
+    screw(k,[-108,64,z],12,up);
+    screw(k,[-152,60,z],9,up);
+    k.anchor('ram-saddle-'+z, -117,17,z);
+  }
+  turned(k,[-202,17,95],32,[[46,-6],[61,-6],[61,1,nickel],[59,4],[48,4],[46,2],[46,-6]],
+    brass,undefined,surface.polished);
   ferrule(k, P.steel, [-202,17,-121], 65, 24);
   ferrule(ram, P.darkSteel, [0,0,123], 76, 22);
   screw(ram, [0,0,170], 17, undefined, brass);
@@ -85,6 +96,7 @@ export function ramDetails(k: ScrapKit, ram: ScrapKit) {
   }
   for (const z of [-113, 46]) {
     k.rod(P.steel, [-202,44,z], [-245,69,z], 13,13,6);
+    k.rod(brass, [-245,58,z], [-245,77,z], 15,15,6);
     screw(k, [-245,70,z], 9, up);
   }
   const hose: [number,number,number][] = [[-244,64,-113],[-254,82,-92],[-263,83,-25],[-257,78,21],[-244,64,46]];

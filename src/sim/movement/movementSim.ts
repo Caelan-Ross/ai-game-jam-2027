@@ -2,6 +2,8 @@ import { BUFFER_TICKS, DEG, FIXED_DT, type SimEvent, type SimInput, type Vec3 } 
 
 export const PLAYER_RADIUS = 0.38;
 export const EYE_HEIGHT = 1.65;
+const BRACE_TICKS = 22;
+const BRACED_EYE = 1.355;
 export const STANDING_HEIGHT = 1.8;
 // Gravity also drives loose cans. Set the player's apex with launch speed alone.
 export const GRAVITY = 2 * 1.25 / 0.36 ** 2;
@@ -12,7 +14,7 @@ const ADS_SPEED = 2.4;
 const STOCK_ADS_SPEED = 3.1;
 const ACCEL_TICKS = 8;
 const AIR_CONTROL = 0.22;
-const WALK_RADIANS_PER_METRE = 2.08;
+export const WALK_RADIANS_PER_METRE = 2.08;
 export const VISE_DISTANCE = 2.4;
 export const RANGE = { left: -10, right: 10, back: 6, front: -14, floor: 0 } as const;
 export interface Box { id: string; min: Vec3; max: Vec3 }
@@ -94,6 +96,8 @@ export interface MoveContext {
   blockSprint?: boolean;
   rooted?: boolean;
   deferImpulse?: boolean;
+  /** Set while locked. Only the first contact establishes the swivel point. */
+  clampDistance?: number;
 }
 
 export class MovementSim {
@@ -105,12 +109,23 @@ export class MovementSim {
   pitch = 0;
   sprinting = false;
   private walkPhase = 0;
+  private braceTicks = 0;
+  private railContact?: Vec3;
   private coyote = 0;
   private jumpBuffer = 0;
   private shortJump = false;
   private held = false;
   private suppressHeld = false;
   private impulse = { x: 0, z: 0, ticks: 0, forced: false };
+
+  private get brace() {
+    const t = this.braceTicks / BRACE_TICKS;
+    return t*t*(3-2*t);
+  }
+
+  private eye() {
+    return { ...this.position, y: this.position.y + EYE_HEIGHT - this.brace*(EYE_HEIGHT-BRACED_EYE) };
+  }
 
   constructor(position: Vec3 = { x: 0, y: 0, z: 0 }) {
     this.position = { ...position };
@@ -123,7 +138,7 @@ export class MovementSim {
       position: { ...this.position }, previousPosition: { ...this.previousPosition },
       velocity: { ...this.velocity }, grounded: this.grounded, sprinting: this.sprinting, walkPhase: this.walkPhase,
       yaw: this.yaw, pitch: this.pitch, coyoteTicks: this.coyote, jumpBufferTicks: this.jumpBuffer,
-      eye: { ...this.position, y: this.position.y + EYE_HEIGHT },
+      eye: this.eye(), brace: this.brace, railContact: this.railContact && { ...this.railContact },
     };
   }
 
@@ -266,8 +281,24 @@ export class MovementSim {
       }
     }
     if (this.jumpBuffer) this.jumpBuffer--;
+    if (context.clampDistance !== undefined) {
+      if (!this.railContact) {
+        // The jaws reach the lip from the left of the bore. Leave room
+        // for the teeth at either end, then keep this contact while aiming.
+        const { min, max } = BITE_RAIL;
+        const side = cos > 0 ? 1 : -1;
+        this.railContact = {
+          x: clamp(this.position.x-sin*context.clampDistance-0.335*side, min.x+0.07, max.x-0.07),
+          y: max.y, z: side > 0 ? max.z : min.z,
+        };
+      }
+      this.braceTicks = Math.min(BRACE_TICKS, this.braceTicks+1);
+    } else {
+      this.railContact = undefined;
+      this.braceTicks = Math.max(0, this.braceTicks-1);
+    }
     // Resolve fire from the moved eye before this tick's backward kick.
-    const eye = { ...this.position, y: this.position.y + EYE_HEIGHT };
+    const eye = this.eye();
     if (!context.deferImpulse) this.applyImpulse();
     return eye;
   }

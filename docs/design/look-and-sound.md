@@ -37,7 +37,11 @@ Crew, class and status display names remain TBD. Leave plot, lines and consequen
 - Put brown rust under bolt heads and below drains. Put soot above hot outlets. Rub only the thumb latch, grips and step noses bright.
   Run a short bead across one tally, leaving at least three strokes intact. Tape must end in a visible torn flap.
 - Allow one deadpan joke per sight. Weld teeth up on the Sawblade Wide Sight and scrawl “KILL THIS WAY” toward the player.
-  Stamp “NEXT OF KIN” on the cracked spoon of Widow’s Mirror. Tip the spoon mechanically. Never render a second view.
+  Etch translucent “NEXT OF KIN” lettering into the cracked spoon of Widow’s Mirror.
+  Its hinge tips a live rear view into the player's sightline. At the hip it catches the yard,
+  and in aim it frames a goggle and the ground behind the left shoulder. Render the reflection
+  only while the player carries the rifle with this sight in view. The 320² reflection
+  updates at 30 Hz. The main camera cannot see the face or cap.
 
 ### Never do
 
@@ -203,6 +207,25 @@ Keep the latch outside the part contour. Color and lettering can vanish without 
 - Keep rifle [6] on [2]’s final straight 40 mm × 50 mm diameter boss. Keep [7] on the chassis with 5 mm moving clearance.
   Share anchors across all 43 parts. Never scale a mount, slide a grip or point the barrel away from the reticle to fix clipping.
 
+### Shooting range · hands, sights and contact
+
+- Match the bootfalls to the hips and the hands. Walk with the rifle shouldered, tuck the Six-Shooter on a run and
+  lower the spear into a forward drive. On a spear thrust, the left palm faces up and guides the sliding shaft.
+  Keep the rear thumb forward. Let the elbow open under load with both arm segments at their resting lengths.
+- Bring either gun up from the hip in 150 ms. Fade the white crosshair with the same motion and leave only the
+  physical sight at full aim. Keep firing recoil in the hands. Only the Pile Driver shakes the camera, and only
+  with reduced shake off. Keep the hydraulic housing fixed while the inner rod travels.
+- Fire the jacket from the fitted muzzle and eject one case from the right side of the rifle per volley.
+  The Six-Shooter holds its spent cases until the cylinder swings out. Its open chambers show which rounds
+  have seated if the player interrupts the reload. The Magnet accepts loose rounds on the ground.
+- Start the spike, cable and flame at their respective fittings. Read the next spike on the rail, cable on
+  the moving spool and fuel in the sight glass. The impact tick drives the can's visible motion, sparks,
+  sound and score together. A spike stays in the struck surface as the player moves around it.
+  The hook drags a loose can or cartridge tray, then reels free. Fixed steel holds its ground.
+  A hauled tray keeps its rounds until the player reaches it.
+- Lower the eye with the Barrier Clamp until the jaws seat on the striped rail. Show the two-second release
+  through three pulls on the cam, flying sparks and the final snap. Keep the sightline free of a countdown.
+
 ### Three motion tests · 60 ticks per second
 
 - **Rust** stays stuck as a jagged wedge. Every 30 ticks for 180 ticks drop three chips ≥10 px. Heavy B1 folds them inward
@@ -298,9 +321,9 @@ Unlock audio on input. Pause on focus loss. Discard stale tails on restore. Keep
 | Event | Attack, body and release |
 | --- | --- |
 | Bolt | One hard rifle crack, lever scrape across the thumb, then a dry double stop within the 54-tick cycle. |
-| Ratchet Core | One short tooth every 3 ticks. Accent 10 and 11. Clean release vents for 6 ticks. Shot 12 lands with a dead jam knock and 48 ticks of locked wheel. |
-| Pile Driver | Low anvil blow every 40 ticks, piston wheeze on return. Leave clear air before the next planted blow. |
-| Six-shooter | Gate Six snaps, Fan Wheel slaps, Slag Three booms and Flash Drum rattles. Click on each actual seat or one batch lock. Dry press gets one dull click. |
+| Ratchet Core | One short tooth every 3 ticks. Clean release vents for 6 ticks. Shot 12 stops the wheel for 48 ticks with a steel crash, a short grind and a burst of escaping steam. |
+| Pile Driver | A steel die slams against the anvil every 40 ticks. Follow the low impact and iron ring with a pressure release on the return stroke. |
+| Six-shooter | Gate Six snaps, Fan Wheel slaps, Slag Three adds a deep impact and a wide 412 ms return, and Flash Drum rattles. Let the brass fall before the first seat. |
 | Spear | Swish at release, metallic crunch on contact and a sharp steel clank when the guard comes up. No contact thunk on a miss. |
 | Open-Bottom Magnet | Rising metal clink through the hole on accepted collection. Cluster pickups within 60 ms. No hand reload sound. |
 | Barrier Clamp | Opposed teeth bite once on latch. Two-second tearing scrape on detach, release clunk at tick 120. |

@@ -4,13 +4,27 @@ import type { ScrapKit } from '../frames';
 import type { PartRegistrar } from '../types';
 import { boltLever, pawlMask, ramDetails, ratchetDetails } from './action';
 import { billet, blade, brass, ferrule, gunmetal, knurl, left, nickel, plate, rag, screw, spring, turned, up, weld, wire } from '../machining';
+import { harpoon, towHook } from './launchers';
+import { BarrierClamp } from './barrierClamp';
+import { flameLance } from './flameLance';
 import { registerSights } from './optics';
+import { jamShock } from '../recoil';
 
 const copper = P.copper;
 const quarter = Math.PI / 2;
 const sides = [-1, 1];
 
 function receiver(k: ScrapKit, color: number) {
+  // The charging linkage occupies the left cheek. The opposite side has a
+  // recessed extraction slot and a sloped deflector just aft of the port.
+  k.anchor('ejection-port', 87, 25, 66);
+  if (k.enhanced) {
+    billet(k, gunmetal, [75,24,56], 15,56,166,7);
+    billet(k, P.oil, [83,25,56], 5,42,133,4);
+    billet(k, nickel, [85,3,54], 6,4,126,1);
+    billet(k, P.darkSteel, [89,24,135], 23,59,18,5,[0,-0.51,0]);
+    for (const z of [-18,129]) screw(k, [82,39,z], 5, [0,quarter,0]);
+  }
   k.box(P.oil, 0, 24, 0, 124, 48, 402);
   k.box(color, 0, 31, 19, 144, 30, 300);
   k.forging(P.steel, -86, 7, 35, 38, 73, 243, 7);
@@ -56,7 +70,8 @@ export function registerRifleParts(part: PartRegistrar) {
       lever.box(P.tape, -183, 49, 58, 6, 38, 17, [0, 0, -0.35]);
       lever.pipe(P.oldOxide, -146, 58, 93, 22, 10, 6);
     }
-    return { hooks: { update(w) {
+    const chargingHandle = k.machined ? lever.anchor('bolt-grip', -146,58,42) : undefined;
+    return { hooks: { chargingHandle, update(w) {
       const t = 1 - w.cycleTicks / w.plans.rifle.cycleTicks;
       const ease = T.MathUtils.smoothstep;
       lever.root.rotation.z = -0.89 * (ease(t, 0.07, 0.2) - ease(t, 0.78, 0.87));
@@ -79,17 +94,19 @@ export function registerRifleParts(part: PartRegistrar) {
     k.add(new T.BoxGeometry(24,75,30), copper, -120,96,85,[0,0,-0.58],surface.plain);
     if (k.enhanced) ratchetDetails(k, wheel);
     pawlMask(k);
-    let heat = 0, angle = 0, time = 0;
-    return { hooks: { update(w, dt) {
-      time += dt;
+    wheel.anchor('ratchet-vent', -46, 49, 64);
+    let heat = 0, angle = 0;
+    const chargingHandle = k.machined ? wheel.anchor('ratchet-grip', 0,0,54) : undefined;
+    return { hooks: { chargingHandle, update(w, _dt, reduced) {
       if (!w.jamTicks) {
         angle += Math.max(0, w.heat - heat) * Math.PI / 5;
         wheel.root.rotation.z = angle + (w.cycleTicks ? 0.09 * w.cycleTicks : 0);
-      }
+      } else angle = wheel.root.rotation.z;
       heat = w.heat;
-      wheel.root.rotation.y = w.jamTicks ? 0.23 + Math.sin(time * 91) * 0.06 : 0;
-      wheel.root.position.x = -0.192 + (w.jamTicks ? Math.sin(time * 137) * 0.009 : 0);
-      wheel.root.position.z = 0.095 + 0.046 * Math.sin(w.ventTicks * Math.PI / 6);
+      const slam = reduced ? 0 : jamShock(w);
+      wheel.root.rotation.y = (w.jamTicks ? 0.116 : 0) + 0.18*slam;
+      wheel.root.position.x = -0.192 - 0.015*slam;
+      wheel.root.position.z = 0.095 + 0.046 * Math.sin(w.ventTicks * Math.PI / 6) + 0.036*slam;
       k.material.emissive.setHex(w.jamTicks ? P.danger : P.flame);
       k.material.emissiveIntensity = w.ventTicks ? w.ventTicks / 3 : w.warning || w.jamTicks ? 2 : 0;
     } } };
@@ -98,19 +115,25 @@ export function registerRifleParts(part: PartRegistrar) {
   part(1, 'pile_driver', 'Rail', k => {
     receiver(k, P.rail);
     k.box(P.steel, -138, 10, -40, 93, 71, 157);
-    k.pipe(P.oil, -202, 17, -31, 61, 260, 8);
+    k.ring(P.oil, -202, 17, -31, 61, 46, 260, 12);
+    k.anchor('ram-gland', -202, 17, 99);
     k.box(P.rail, -202, 94, -123, 24, 80, 100, [-0.18, 0, 0]);
-    k.pipe(P.rail, -202, 17, 74, 66, 35, 8);
+    k.ring(P.rail, -202, 17, 74, 66, 46, 35);
     const ram = k.moving('cheek-piston', -202, 17, 99);
-    ram.pipe(P.wornEdge, 0, 0, 0, 45, 208);
+    // Rod runs from -251 to +112 mm. The rear travel limit is +279 mm,
+    // leaving 71 mm engaged in the fixed gland even at full extension.
+    ram.pipe(P.wornEdge, 0, 0, -69.5, 45, 363);
+    ram.anchor('ram-heel', 0, 0, -251);
     ram.pipe(P.darkSteel, 0, 0, 111, 74, 56, 8);
     ram.pipe(P.rail, 0, 0, 142, 57, 12, 8);
     ram.pipe(P.steel, 0, 0, 157, 29, 26, 6);
     if (k.enhanced) ramDetails(k, ram);
-    return { hooks: { update(w) {
+    const chargingHandle = k.machined ? ram.anchor('ram-grip', 0,0,131) : undefined;
+    return { hooks: { chargingHandle, update(w) {
       const t = 1 - Math.min(1, w.cycleTicks / w.plans.rifle.cycleTicks);
       const pressure = 1 - T.MathUtils.smoothstep(t, 0.23, 0.95);
       const lock = 0.013 * T.MathUtils.smoothstep(t, 0.91, 0.97);
+      ram.root.rotation.z = 0;
       ram.root.position.z = 0.099 + 0.167 * pressure + (t < 0.94 ? 0.013 : 0.013 - lock);
     } } };
   });
@@ -214,13 +237,15 @@ export function registerRifleParts(part: PartRegistrar) {
         }
       }
       if (k.machined) {
+        for (const s of sides) billet(k,nickel,[s*40,12,0],10,28,116,4);
+        billet(k,P.darkSteel,[0,1,0],64,9,110,4);
         weld(k, [-54,-63,-34], [-54,-65,45], 3, 12);
         screw(k, [-57,-189,77], 7, left);
         billet(k, P.darkSteel, [0,-139,80], 65,152,12,5,[-0.13,0,0]);
       }
     }
     return { hooks: { update(w) {
-      k.root.position.y = -0.16 * Math.sin(Math.PI * w.reloadTicks / w.plans.rifle.reloadTicks);
+      if (!k.machined) k.root.position.y = -0.16 * Math.sin(Math.PI * w.reloadTicks / w.plans.rifle.reloadTicks);
     } } };
   });
 
@@ -262,13 +287,14 @@ export function registerRifleParts(part: PartRegistrar) {
           screw(k, [105*Math.cos(a),-159+105*Math.sin(a),73], 8);
         }
         if (k.machined) {
+          for (const s of sides) billet(k,nickel,[s*40,12,0],10,28,96,4);
           knurl(k,[0,-159,81],89,10,56);
           spring(k, brass,[0,-159,90],17,11,2,2);
         }
       }
     }
     return { hooks: { update(w) {
-      key.root.rotation.z = w.reloadTicks * Math.PI / 15;
+      key.root.rotation.z = k.machined ? 0 : w.reloadTicks * Math.PI / 15;
     } } };
   });
 
@@ -426,6 +452,7 @@ function registerMuzzles(part: PartRegistrar) {
 
 function registerTools(part: PartRegistrar) {
   part(7, 'rusted_harpoon', 'Salvage', k => {
+    if (k.machined) return harpoon(k);
     k.forging(P.darkSteel, -21, 0, -49, 55, 84, 207, 9);
     for (const s of sides) {
       const y = s * 29;
@@ -435,10 +462,6 @@ function registerTools(part: PartRegistrar) {
         blade(k, P.rust, [[[-31,y,z+5],23,18], [[-31,y,z-12],37,37]], [-31,y,z-95]);
         if (k.detailed) {
           ferrule(k, P.darkSteel, [-31,y,z+17],21,16,12);
-          if (k.machined) {
-            weld(k, [-47,y+8,z],[-33,y+18,z+2],3.7,5);
-            spring(k, brass, [-31,y,z+32],19,40,3,2.5);
-          }
         }
       } else k.pipe(P.rust, -31, y, z - 45, 37, 100, 6, 0);
       k.rod(P.oldOxide, [-31, y, z - 18], [-83, y, z + 48], 21, 0);
@@ -450,15 +473,12 @@ function registerTools(part: PartRegistrar) {
         screw(k, [-23,46,-130],9,up);
         weld(k, [-49,19,-123], [-49,-29,-123],3,6);
       }
-      if (k.machined) {
-        knurl(k, [-31,29,-72], 26,9,19);
-        wire(k, P.oil,[[-50,12,27],[-60,30,11],[-61,31,-83],[-42,35,-136]],5,14);
-      }
     }
     for (let i = 0; i < 3; i++) k.pipe(P.steel, -31, 29, -47 - i * 25, 26, 12, 8);
   });
 
   part(7, 'tow_hook', 'Pipe', k => {
+    if (k.machined) return towHook(k);
     k.box(P.steel, -34, 0, -98, 70, 68, 247);
     const reel = k.moving('cable-reel', -34, 0, -6);
     reel.pipe(P.darkSteel, 0, 0, 0, 72, 86, 8);
@@ -478,11 +498,6 @@ function registerTools(part: PartRegistrar) {
       if (k.detailed) {
         spring(reel,gunmetal,[0,0,-33],74,66,5,6);
         for (let i=0; i<5; i++) screw(reel,[71*Math.sin(i*1.257),71*Math.cos(i*1.257),52],8);
-        if (k.machined) {
-          spring(k, nickel,[-77,22,-313],12,75,7,2);
-          spring(k, nickel,[-77,22,-197],12,134,11,2);
-          weld(k, [-152,39,-379], [-184,40,-347], 5,7);
-        }
       }
     }
     return { hooks: { update(w, dt) {
@@ -491,6 +506,7 @@ function registerTools(part: PartRegistrar) {
   });
 
   part(7, 'flame_lance', 'Flame', k => {
+    if (k.machined) return flameLance(k);
     k.box(P.flame, -42, 0, -99, 99, 171, 54);
     for (const s of sides) {
       k.pipe(P.oil, -58, 64 * s, -65, 57, 262, 8);
@@ -513,15 +529,11 @@ function registerTools(part: PartRegistrar) {
           ferrule(k, copper,[-58,64*s,-138],60,19);
         }
       }
-      if (k.machined) {
-        spring(k, copper,[-58,0,-432],34,200,9,4);
-        spring(k, nickel,[-165,-46,141],15,93,10,2,up);
-        for (let i=0; i<6; i++) ferrule(k,P.steel,[-58,0,-455-i*13],44+i*4,8);
-      }
     }
   });
 
   part(7, 'barrier_clamp', 'Rail', k => {
+    if (k.machined) return { hooks: new BarrierClamp(k) };
     k.forging(P.steel, -46, -74, -51, 107, 197, 95, 19);
     const lever = k.moving('clamp-lever', -42, 10, -14);
     lever.box(P.rail, -18, 54, 0, 39, 197, 48, [0, 0, 0.53]);
@@ -542,11 +554,6 @@ function registerTools(part: PartRegistrar) {
           billet(k, P.steel, [-113,-111+70*s,-180],22,42,204,7);
           weld(k, [-123,-111+70*s,-92], [-123,-111+70*s,-132],4,8);
         }
-      }
-      if (k.machined) {
-        k.rod(nickel, [-96,-161,-44],[-96,1,-44],12,12,24);
-        spring(k,gunmetal,[-96,-136,-44],16,111,7,4,up);
-        screw(lever, [-56,119,26], 10);
       }
     }
     return { hooks: { update(w) {

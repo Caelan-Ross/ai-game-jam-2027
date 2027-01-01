@@ -2,9 +2,15 @@ import * as T from 'three';
 import { FixedTimestepLoop } from '@toolkit/loop/FixedTimestepLoop';
 import { InputManager } from '@toolkit/input/InputManager';
 import { FirstPersonCamera3D } from '@toolkit/camera/FirstPersonCamera3D';
+import { CameraShake } from '@toolkit/camera/CameraShake';
+import { spearGripSnapshot } from '../render/weapons/hands';
+import { instrumentSnapshot } from '../render/weapons/instrumentSnapshot';
+import { firingTrauma } from '../render/weapons/recoil';
 import { PerfOverlay } from '@toolkit/debug/PerfOverlay';
 import { RangeAudio, type RangeSoundId } from '../audio/rangeAudio';
 import { RangeScene } from '../render/rangeScene';
+import { PlayerBody } from '../render/playerBody';
+import { RearMirror } from '../render/rearMirror';
 import { ViewmodelRenderer } from '../render/viewmodelRenderer';
 import { FxRenderer } from '../render/fxRenderer';
 import type { DetailTier } from '../render/weapons';
@@ -12,8 +18,8 @@ import { initialDetail, isDetailTier } from '../render/detailTier';
 import { RangeComposer } from '../render/post/rangeComposer';
 import { bakeSky } from '../render/post/environment';
 import { RenderMetrics } from '../render/renderMetrics';
-import { CAN_HEIGHT, EYE_HEIGHT, FIXED_HZ, GameSim, PARTS, PRESETS, TABLE, VISE,
-  type Preset, type SimEvent, type SimInput, type Trace } from '../sim';
+import { CAN_HEIGHT, EYE_HEIGHT, FIXED_HZ, GameSim, PARTS, PRESETS, TABLE,
+  type Preset, type SimEvent, type SimInput } from '../sim';
 import { RangeHud, choices, slots, type Overlay } from '../ui/hud';
 
 const BASE_FOV = 82;
@@ -24,25 +30,19 @@ const sounds: Partial<Record<SimEvent['type'], RangeSoundId>> = {
   playerJump: 'jump', playerLand: 'land', playerStep: 'footstep', reloadStart: 'reloadStart',
   dryClick: 'dryClick', weaponSwitch: 'weaponSwitch', ammoPickup: 'ammoPickup', cansReset: 'cansReset',
   ratchetJam: 'ratchetJam', ratchetVent: 'ratchetVent', spearSwing: 'spearSwing', spearGuard: 'spearGuard',
+  guardHit: 'spearGuard',
 };
 
 function sound(e: SimEvent) {
   switch (e.type) {
     case 'shot': return e.audioCue ?? (e.weapon === 'revolver' ? 'gate_six' : 'boltShot');
-    case 'anchorChange': return e.state === 'miss' ? 'dryClick' : e.state === 'ripping' ? 'altTowHook' : 'benchClamp';
+    case 'anchorChange': return e.state === 'miss' ? 'dryClick' : e.state === 'ripping' ? 'clampStrain' : 'benchClamp';
     case 'reloadSeat': return e.final ? 'reloadSeat' : 'roundSeat';
     case 'altFire': return e.action === 'flameCone' ? 'flamePulse' : e.action === 'pull' ? 'altTowHook' : e.action === 'impale' ? 'altHarpoon' : 'spearSwing';
     case 'partSwapped': return PARTS[e.partId].mode === 'bench' ? 'benchClamp' : 'fieldFit';
     case 'canHit': return e.weapon === 'spear' ? 'spearHit' : 'canHit';
     default: return sounds[e.type];
   }
-}
-
-// A split volley can hit several steel surfaces. Play one clank per volley,
-// avoiding the sand and the two wooden worktops.
-function hitsSteel({ wall, end }: Trace) {
-  return wall && end.y > 0.001 && ![TABLE, VISE].some(({ min, max }) =>
-    end.x >= min.x && end.x <= max.x && end.z >= min.z && end.z <= max.z && end.y >= max.y - 0.05);
 }
 
 function bind(canvas: HTMLCanvasElement) {
@@ -76,14 +76,20 @@ export class GameApp {
   private tier = initialDetail(location.search);
   private readonly sim = new GameSim({ reducedShake: matchMedia('(prefers-reduced-motion: reduce)').matches });
   private readonly world = new RangeScene(this.tier);
+  private readonly body = new PlayerBody();
+  private mirror?: RearMirror;
   private readonly weapon = new ViewmodelRenderer(this.tier);
-  private readonly fx = new FxRenderer(this.world.scene);
   private readonly metrics = new RenderMetrics();
   private readonly composer: RangeComposer;
   private readonly sky: T.WebGLRenderTarget;
   private readonly audio = new RangeAudio();
   private readonly camera = new T.PerspectiveCamera(BASE_FOV, 1, 0.025, 80);
-  private readonly fps = new FirstPersonCamera3D(this.camera);
+  private readonly fx = new FxRenderer(this.world,this.weapon,this.camera,id => this.audio.play(id));
+  private readonly fps = new FirstPersonCamera3D(this.camera, { shake: new CameraShake({
+    seed: 'hydraulic-press', frequency: 28, decayRate: 4.3,
+    maxOffset: { x: 0.052, y: 0.067, z: 0.058 },
+    maxRotation: { pitch: 0.044, yaw: 0.017, roll: 0.032 },
+  }) });
   private readonly perf = new PerfOverlay();
   private readonly eye = new T.Vector3();
   private readonly renderer: T.WebGLRenderer;
@@ -104,6 +110,8 @@ export class GameApp {
   private effects: { events: SimEvent[]; eye: T.Vector3 }[] = [];
 
   constructor(private readonly canvas: HTMLCanvasElement, environment: T.DataTexture) {
+    this.weapon.onBrassClink = count => this.audio.play(count > 1 ? 'brassSpill' : 'brassClink');
+    this.world.scene.add(this.body.rig.root);
     this.renderer = createWebGLRenderer(canvas);
     this.renderer.autoClear = false;
     this.renderer.info.autoReset = false;
@@ -151,8 +159,16 @@ export class GameApp {
   readonly debug = {
     getSnapshot: () => ({ ...this.sim.getSnapshot(), engaged: this.engaged, locked: this.locked,
       detailTier: this.tier, idle: this.weapon.getIdleSnapshot(),
+      adsBlend: this.weapon.adsBlend, pose: this.weapon.getPose(),
+      spearGrip: spearGripSnapshot(this.weapon.assembly.frame),
+      instruments: instrumentSnapshot(this.weapon.assembly,this.weapon.camera),
+      reload: this.weapon.getReloadSnapshot(),
+      body: this.body.snapshot(),
+      mirror: this.mirror?.snapshot() ?? null,
+      camera: { position: this.camera.position.toArray(), orientation: this.camera.quaternion.toArray() },
       lastSound: this.audio.lastPlayed, lastShot: this.audio.lastShot,
-      flameParticles: this.fx.flameParticles, overlay: this.overlay, muted: this.audio.isMuted, fov: this.camera.fov }),
+      fx: this.fx.snapshot(), flameParticles: this.fx.flameParticles,
+      overlay: this.overlay, muted: this.audio.isMuted, fov: this.camera.fov }),
     jumpToState: (preset: Preset) => this.jump(preset),
     triggerIdleFlourish: () => {
       if (!this.overlay && !this.sim.reducedShake) this.weapon.triggerIdleFlourish();
@@ -385,6 +401,8 @@ export class GameApp {
       this.look = undefined;
     }
     const { events } = this.sim.step(input);
+    const remaining = this.sim.ripTicks;
+    if (remaining === 96 || remaining === 54 || remaining === 9) this.audio.play('clampStrain');
     if (this.overlay === 'vise') {
       const s = this.sim.getSnapshot();
       if (!s.docked && !s.weapon.fit && !this.sim.dockVise()) this.overlay = null;
@@ -392,12 +410,18 @@ export class GameApp {
     if (input.lookYaw || input.lookPitch || events.length) this.redrawUntil = this.sim.ticks + 30;
     if (!events.length) return;
     for (const e of events) {
+      if (e.type === 'shot') {
+        const trauma = firingTrauma(e, this.sim.reducedShake, this.sim.clamped);
+        if (trauma) this.fps.addTrauma(trauma);
+      }
+      // Delayed contacts play alongside the physical impact.
+      if (e.type === 'canHit' && (e.contactTick ?? e.tick) > e.tick) continue;
       const id = sound(e);
       if (id) this.audio.play(id);
-      if (e.type === 'shot' && e.traces?.some(hitsSteel)) this.audio.play('metalHit');
     }
     this.hud.notify(events);
-    if (events.some(e => e.type === 'shot' || e.type === 'altFire' || e.type === 'canHit' || e.type === 'ammoPickup')) {
+    if (events.some(e => e.type === 'shot' || e.type === 'altFire' || e.type === 'canHit' || e.type === 'ammoPickup'
+      || e.type === 'guardHit' || e.type === 'ratchetJam' || e.type === 'cansReset')) {
       const { player } = this.sim.getSnapshot();
       this.effects.push({ events, eye: new T.Vector3().copy(player.eye) });
     }
@@ -413,6 +437,8 @@ export class GameApp {
     // and lets the compositor retain the frame once all actions have settled.
     if (this.lastZoom !== w.zoom || this.lastGuard !== w.guarding || this.lastAds !== w.ads ||
       Math.abs(this.camera.fov - BASE_FOV/w.zoom) > 0.02 || w.charging || w.lockTicks ||
+      w.active === 'rifle' && (w.toolCooldowns[w.plan.partIds[6]] ||
+        w.plans.rifle.alt.action === 'flameCone' && w.fuel < w.plans.rifle.alt.maxFuel) ||
       w.ripTicks || w.fit || w.drawTicks || w.reloadTicks || w.cycleTicks || w.jamTicks || w.heat ||
       p.velocity.x || p.velocity.z || !p.grounded || s.range.cans.some(c => !c.standing && !c.settled || c.markedUntil >= s.tick || c.scorchUntil >= s.tick || c.rustUntil >= s.tick)) {
       this.redrawUntil = s.tick + 30;
@@ -420,7 +446,7 @@ export class GameApp {
     this.lastZoom = w.zoom;
     this.lastGuard = w.guarding;
     this.lastAds = w.ads;
-    const stationary = !this.resizePending && s.tick > this.redrawUntil && !this.effects.length;
+    const stationary = !this.resizePending && s.tick > this.redrawUntil && !this.effects.length && !this.fx.active;
     if ((!this.resizePending && s.paused) || (s.reducedShake && stationary && !this.composer.needsRefinement)) {
       this.metrics.pause();
       this.perf.end();
@@ -428,23 +454,30 @@ export class GameApp {
     }
     this.resizePending = false;
     this.eye.copy(p.previousPosition).lerp(p.position, alpha);
-    this.eye.y += EYE_HEIGHT;
-    this.fps.yaw = p.yaw + w.recoil.yaw;
-    this.fps.pitch = p.pitch + w.recoil.pitch;
+    this.eye.y += p.eye.y - p.position.y;
+    const press = !s.reducedShake && w.active === 'rifle' && w.plan.partIds[0] === 'pile_driver';
+    if (!press) this.fps.shake.reset();
+    this.fps.yaw = p.yaw;
+    this.fps.pitch = p.pitch + (press ? w.recoil.pitch : 0);
     this.fps.update(dt, this.eye);
     const widen = p.sprinting && !s.reducedShake && !w.ads ? SPRINT_FOV_BONUS : 0;
     this.camera.fov = T.MathUtils.damp(this.camera.fov, (BASE_FOV + widen) / w.zoom, 16, dt);
     this.camera.updateProjectionMatrix();
     this.world.update(s.range, alpha, s.tick);
+    if (this.body.update(s, alpha, dt)) this.world.sun.shadow.needsUpdate = true;
     this.weapon.lightFrom(this.camera);
     this.weapon.update(s, this.camera.aspect, dt, this.interruptIdle || !!this.overlay);
+    this.hud.setSightBlend(this.weapon.adsBlend, w.active === 'rifle' && w.plan.partIds[4] === 'tube_sight');
     this.interruptIdle = false;
-    this.fx.update(dt);
-    for (const { events, eye } of this.effects) {
-      this.fx.emit(events, eye, this.camera, this.weapon.muzzle, s.reducedShake);
-    }
+    this.fx.update(dt,s.tick,s.reducedShake,this.effects);
     this.effects.length = 0;
     this.renderer.info.reset();
+    const mirror = this.weapon.assembly.sight?.rearMirror;
+    if (mirror !== this.mirror?.mount) {
+      this.mirror?.dispose();
+      this.mirror = mirror && new RearMirror(mirror,this.world.scene,this.weapon.scene);
+    }
+    this.mirror?.render(this.renderer,this.world.scene,this.camera,this.weapon.camera,dt);
     const animateHands = !s.reducedShake && !w.ads && !this.overlay && this.weapon.inspect < 1;
     this.composer.render(dt, stationary, s.reducedShake, animateHands);
     if (dt > 0) this.metrics.record(Number(document.timeline.currentTime ?? performance.now()));
@@ -460,6 +493,7 @@ export class GameApp {
     this.composer.dispose();
     this.sky.dispose();
     this.world.dispose();
+    this.mirror?.dispose();
     this.weapon.dispose();
     this.renderer.dispose();
     this.audio.dispose();

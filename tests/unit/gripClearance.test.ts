@@ -74,9 +74,11 @@ describe.each(['2x','3x','10x'] as const)('%s hand and tool clearance', tier => 
       kit.fit([id,'rusted_spike']);
       kit.frame.root.updateMatrixWorld(true);
       const shaft = kit.parts.get(1)!.root;
-      // Opposing rays measure the gap at two points under the index pad.
-      // The pad may compress into the wrap up to half its local thickness.
-      for (const [x, offset] of [[0.21,0.061],[0.32,0.054]]) {
+      // The opposed thumb takes the original pair of pressure points at
+      // 10×. Also sample both edges of the new index pad on the near side.
+      const points = [[0.21,0.061],[0.32,0.054]];
+      if (tier === '10x') points.push([-1.88,0.061],[-2,0.054]);
+      for (const [x, offset] of points) {
         const start = new T.Vector3(0,0,hand.position.z - offset);
         const outward = new T.Vector3(x,1,0).normalize();
         const [skin] = new T.Raycaster(start,outward).intersectObject(hand);
@@ -163,6 +165,9 @@ describe.each(['2x','3x','10x'] as const)('%s hand and tool clearance', tier => 
     // The gloved palm encloses a 75 mm radius. This also keeps the pressure
     // hose out of the thumb and the steel rail under the canvas bindings.
     const radius = gripRadius(part.root,-0.57,-0.4);
+    // The 10× hand slides back 238 mm from the carry seat. No rings or
+    // hoses may enter this section, even where the hand is just passing.
+    if (tier === '10x') expect(gripRadius(part.root,-0.57,-0.155)).toBeLessThan(0.064);
     expect(radius).toBeGreaterThan(0.055);
     expect(radius).toBeLessThan(0.075);
     if (part.tipCarrier) expect(gripRadius(part.tipCarrier,-1.06,0)).toBeLessThan(0.061);
@@ -217,19 +222,49 @@ function checkContact(hand: T.Object3D, handle: T.Object3D, start: T.Vector3, ou
   expect(compression, label).toBeLessThan(0.015);
 }
 
+// Unlike the soft palm pads, neither wrist buckle can compress into a haft.
+// Probe the rigid cuffs and forearms in shaft space, allowing for the wider
+// band around the butt and the thinner guide on the other side of the grip.
+function cuffClearance(hand: T.Object3D) {
+  const arm = hand.getObjectByName('forearm')!;
+  const mesh = arm.children.find(node => node instanceof T.Mesh) as T.Mesh;
+  const p = mesh.geometry.attributes.position, v = new T.Vector3();
+  const toShaft = hand.parent!.matrixWorld.clone().invert().multiply(mesh.matrixWorld);
+  let clearance = Infinity;
+  for (let i=0; i<p.count; i++) {
+    v.fromBufferAttribute(p,i).applyMatrix4(toShaft);
+    if (v.z > 0.75) continue;
+    const radius = v.z < -0.15 ? 0.064 : v.z < 0.315 ? 0.076 : 0.094;
+    clearance = Math.min(clearance, Math.hypot(v.x,v.y)-radius);
+  }
+  return clearance;
+}
+
 // Project the entire sleeve end after deformation. Cache only the fixed
 // indices since the same hand is checked on every frame of a stroke.
 function sleeveTop(hand: T.Object3D, camera: T.Camera) {
-  const mesh = hand.children.find(node => node instanceof T.Mesh) as T.Mesh;
-  const blend = mesh.geometry.morphAttributes.position![0];
+  const upper = hand.getObjectByName('upper-arm');
+  const mesh = (upper ?? hand).children.find(node => node instanceof T.Mesh) as T.Mesh;
   const rim: number[] = [];
-  for (let i = 0; i < blend.count; i++) if (blend.getX(i) >= 0.99999) rim.push(i);
+  if (upper) {
+    // A rigid articulated arm ends at the shoulder, not at the hinge.
+    const end = upper.getObjectByName('shoulder')!.position.z;
+    const p = mesh.geometry.attributes.position;
+    for (let i=0; i<p.count; i++) if (Math.abs(p.getZ(i)-end) < 1e-6) rim.push(i);
+  } else {
+    const blend = mesh.geometry.morphAttributes.position![0];
+    for (let i = 0; i < blend.count; i++) if (blend.getX(i) >= 0.99999) rim.push(i);
+  }
   expect(rim.length).toBeGreaterThan(3);
   const vertex = new T.Vector3();
   return () => {
     let highest = -Infinity;
     for (const i of rim) {
-      mesh.getVertexPosition(i,vertex).applyMatrix4(mesh.matrixWorld).project(camera);
+      mesh.getVertexPosition(i,vertex).applyMatrix4(mesh.matrixWorld);
+      // The trailing shoulder is behind the eye. Its cap is clipped by
+      // the near plane before perspective division on the GPU.
+      if (vertex.z >= 0) continue;
+      vertex.project(camera);
       highest = Math.max(highest,vertex.y);
     }
     return highest;
@@ -318,12 +353,16 @@ describe.each(['1x','2x','3x','10x'] as const)('%s fitted grips', tier => {
           expect(hand.visible).toBe(rear || !solo);
           if (!hand.visible) continue;
           expect(sleeveTop(hand,view.camera)(), [id,pose,solo,hand.name].join(' ')).toBeLessThan(-1);
-          // Index through little finger on the upper arc, opposed thumb on
-          // the far cheek. The lead hand closes in the other axial direction.
-          for (const [angle,mm] of [[71,-65],[63,-20],[67,25],[79,66],[3,-67]]) {
+          if (tier === '10x') expect(cuffClearance(hand),[id,pose,solo,hand.name].join(' ')).toBeGreaterThan(0);
+          // Sample the pad of each finger and thumb, including both edge
+          // fingers. The 10× palms face up and both index fingers lead.
+          const pads = tier !== '10x' ? [[71,-65],[63,-20],[67,25],[79,66],[3,-67]]
+            : rear ? [[157,-65],[154,-20],[155,25],[161,66],[96,-83]]
+            : [[67,-65],[73,-20],[71,25],[54,66],[145,-45]];
+          for (const [angle,mm] of pads) {
             const a = (angle - (solo ? 5 : 0))*Math.PI/180;
             const out = new T.Vector3(Math.cos(a),Math.sin(a),0).applyQuaternion(root.quaternion);
-            const start = new T.Vector3(0,0,hand.position.z + (rear ? mm : -mm)/1000).applyMatrix4(root.matrixWorld);
+            const start = new T.Vector3(0,0,hand.position.z + (rear || tier === '10x' ? mm : -mm)/1000).applyMatrix4(root.matrixWorld);
             checkContact(hand,shaft,start,out,[id,pose,solo,hand.name,mm].join(' '));
           }
         }

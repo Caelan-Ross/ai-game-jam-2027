@@ -116,5 +116,5 @@ export const builtins: PartDefinition[] = [
   { id: 'crook_barb', weapon: 'spear', socket: 2, name: 'Crook Barb', origin: 'Pipe', tier: 'C',
     summary: 'Light pulls 1.2 m · heavy pins', stats: { width: 0, rust: false, lightPull: { distance: 1.2, ticks: 12, separation: 1 } } },
   { id: 'breaker_wedge', weapon: 'spear', socket: 2, name: 'Breaker Wedge', origin: 'Rail', tier: 'C',
-    summary: 'Heavy breaks guard · 0.2 s recovery cost', stats: { width: 0, rust: false, heavyGuardBreak: { extraRecoveryTicks: 12 } } },
+    summary: 'Broad cleaving edge · 0.2 s heavy recovery cost', stats: { width: 0.48, rust: false, heavyGuardBreak: { extraRecoveryTicks: 12 } } },
 ];

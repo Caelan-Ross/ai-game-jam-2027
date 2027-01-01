@@ -29,7 +29,10 @@ export interface PartModelContext {
 }
 
 export interface PartAnimHooks {
-  update?(state: SimSnapshot['weapon'], dt: number): void;
+  update?(state: SimSnapshot['weapon'], dt: number, reducedShake?: boolean): void;
+  /** Working surfaces relative to the fixed receiver and cylinder socket. */
+  chargingHandle?: T.Object3D;
+  cylinder?: { yoke: T.Group; drum: T.Group };
   /** Temporary viewmodel offset applied after the ammo/cycle update. */
   rollCylinder?(radians: number): void;
   dispose?(): void;
@@ -39,6 +42,8 @@ export interface PartMounts {
   /** Sight axis in local coordinates, at the rear eye-relief datum. */
   adsEyeAnchor?: T.Object3D;
   adsFov?: number;
+  /** Reflective face and its hinge, supplied by the optic alone. */
+  rearMirror?: { face: T.Object3D; hinge: T.Group; atlas: T.Texture | null };
   frontCollar?: T.Object3D;
   /** Local identity at rest. Carries the existing tip socket during extension. */
   tipCarrier?: T.Object3D;

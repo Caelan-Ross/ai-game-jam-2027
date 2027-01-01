@@ -149,23 +149,29 @@ export function registerSights(part: PartRegistrar) {
     const spoon = k.moving('spoon-pivot', -78, 58, -11);
     spoon.pipe(P.darkSteel, -44, 45, 0, 72, 16, 8);
     spoon.pipe(P.wornEdge, -44, 45, 10, 65, 8, 8);
-    spoon.rod(P.oil, [-71, 101, 14], [-48, 77, 14], 3);
-    spoon.rod(P.oil, [-48, 77, 14], [-65, 39, 14], 3);
-    spoon.rod(P.oil, [-48, 77, 14], [-17, 84, 14], 2);
+    if (!k.machined) {
+      spoon.rod(P.oil, [-71, 101, 14], [-48, 77, 14], 3);
+      spoon.rod(P.oil, [-48, 77, 14], [-65, 39, 14], 3);
+      spoon.rod(P.oil, [-48, 77, 14], [-17, 84, 14], 2);
+    }
     if (k.enhanced) {
       screw(k, [-78,58,12], 14, undefined, brass);
       ferrule(spoon, P.darkSteel, [-44,45,7], 72, 15);
       if (k.detailed) {
-        spoon.rod(P.oil, [-17,84,14], [0,72,14], 1.8);
-        spoon.rod(P.oil, [-48,77,14], [-35,67,14], 1.3);
-        spoon.rod(P.oil, [-71,101,14], [-82,98,14], 1.6);
-        for (const s of sides) screw(spoon, [-44+s*47,59,14], 4);
+        if (!k.machined) {
+          spoon.rod(P.oil, [-17,84,14], [0,72,14], 1.8);
+          spoon.rod(P.oil, [-48,77,14], [-35,67,14], 1.3);
+          spoon.rod(P.oil, [-71,101,14], [-82,98,14], 1.6);
+        }
+        for (const s of sides) screw(spoon, [-44+s*(k.machined ? 61 : 47),59,14], 4);
         if (k.machined) knurl(spoon, [-44,45,6], 72, 9, 40);
       }
     }
-    spoon.add(new T.PlaneGeometry(110,41), 0xffffff, -44,36,18,undefined,surface.kin);
+    const rearMirror = k.machined
+      ? { face: spoon.anchor('reflector',-44,45,15), hinge: spoon.root, atlas: spoon.material.map } : undefined;
+    if (!rearMirror) spoon.add(new T.PlaneGeometry(110,41), 0xffffff, -44,36,18,undefined,surface.kin);
     k.box(P.darkSteel, 0, 47, 0, 10, 46, 18);
     k.box(P.pipe, 0, 75, 0, 7, 14, 12);
-    return { adsEyeAnchor: k.anchor('ads-eye', 0, 82, 866), adsFov: 38 };
+    return { adsEyeAnchor: k.anchor('ads-eye', 0, 82, 866), adsFov: 38, rearMirror };
   });
 }
