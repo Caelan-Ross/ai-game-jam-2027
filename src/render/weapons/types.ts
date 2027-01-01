@@ -1,0 +1,53 @@
+import type * as T from 'three';
+import type { SimSnapshot, WeaponId } from '../../sim';
+import type { ScrapKit } from './frames';
+
+export type SocketAnchorMap = Map<number, T.Object3D>;
+
+export interface WeaponFrame {
+  weapon: WeaponId;
+  root: T.Group;
+  sockets: SocketAnchorMap;
+}
+
+export interface PartModelMeta {
+  weapon: WeaponId;
+  socket: number;
+  origin: 'Pipe' | 'Flame' | 'Rail' | 'Salvage';
+  triangleCount: number;
+  localBounds: T.Box3;
+}
+
+export interface PartModelContext {
+  id: string;
+  kit: ScrapKit;
+}
+
+export interface PartAnimHooks {
+  update?(state: SimSnapshot['weapon'], dt: number): void;
+  dispose?(): void;
+}
+
+export interface PartMounts {
+  frontCollar?: T.Object3D;
+  muzzleTip?: T.Object3D;
+  hooks?: PartAnimHooks;
+}
+
+export interface BuiltPartModel extends PartMounts {
+  id: string;
+  root: T.Group;
+  meta: PartModelMeta;
+  dispose(): void;
+}
+
+// A new factory only supplies its own hardware and mating interface. The
+// registry computes bounds and cost once, before the model acquires children.
+export type PartModelFactory = (context: PartModelContext) =>
+  Pick<PartModelMeta, 'weapon' | 'socket' | 'origin'> & PartMounts;
+
+export type RegisterPartModel = (id: string, builder: PartModelFactory) => void;
+
+/** Groups registrations by weapon without coupling builders to the global registry. */
+export type PartRegistrar = (socket: number, id: string, origin: PartModelMeta['origin'],
+  draw: (kit: ScrapKit) => PartMounts | void) => void;

@@ -1,0 +1,293 @@
+import * as T from 'three';
+import { describe, expect, it, vi } from 'vitest';
+import { GameSim, PARTS, STARTERS, type WeaponId } from '../../src/sim';
+import { ViewmodelRenderer } from '../../src/render/viewmodelRenderer';
+import {
+  buildPartModel, countTriangles, createRevolverFrame, createRifleFrame, createSpearFrame,
+  ensureDefaultPartModelsRegistered, getPartModelFactory, listRegisteredPartModels, registerPartModel,
+  WeaponAssembly,
+} from '../../src/render/weapons';
+
+const barrels = ['welded_pipe', 'split_chute', 'survey_barrel'];
+const muzzles = ['whistle_cap', 'scrap_brake', 'choke_cone'];
+const tools = ['rusted_harpoon', 'tow_hook', 'flame_lance', 'barrier_clamp'];
+const catalog = {
+  rifle: [
+    ['bolt', 'ratchet', 'pile_driver'], barrels, ['box_mag', 'magnet_mag', 'drum_feed'],
+    ['tubular_stock', 'spade_stock', 'spring_sling'],
+    ['tube_sight', 'wire_cage', 'sawblade_sight', 'widows_mirror'], muzzles, tools,
+  ],
+  revolver: [
+    ['gate_six', 'fan_wheel', 'slag_three', 'flash_drum'],
+    ['stub_iron', 'ticket_punch', 'scrap_bell', 'counterweight'],
+    ['rag_grip', 'knuckle_bow', 'palm_brake', 'ripcord_grip'],
+  ],
+  spear: [
+    ['track_haft', 'piston_haft', 'slide_pole', 'dock_haft'],
+    ['rusted_spike', 'stove_fork', 'crook_barb', 'breaker_wedge'],
+  ],
+};
+const frames = { rifle: createRifleFrame, revolver: createRevolverFrame, spear: createSpearFrame };
+const weapons = Object.keys(frames) as WeaponId[];
+const models = weapons.flatMap(weapon => catalog[weapon].flatMap((ids, i) =>
+  ids.map(id => ({ weapon, id, socket: i + 1 }))));
+
+function meshes(root: T.Object3D) {
+  const list: T.Mesh[] = [];
+  root.traverse(node => { if (node instanceof T.Mesh) list.push(node); });
+  return list;
+}
+
+describe('procedural weapon library', () => {
+  it('registers the 43 designs once and matches all playable socket assignments', () => {
+    ensureDefaultPartModelsRegistered();
+    expect(listRegisteredPartModels().sort()).toEqual(models.map(m => m.id).sort());
+    expect(models).toHaveLength(43);
+    for (const [id, { weapon, socket }] of Object.entries(PARTS)) {
+      expect(models).toContainEqual({ id, weapon, socket });
+    }
+  });
+
+  it.each(models)('$id has a finite, correctly budgeted standalone mesh', ({ id, socket, weapon }) => {
+    const part = buildPartModel(id);
+    const { meta, root } = part;
+    expect(meta).toMatchObject({ weapon, socket });
+    expect(['Pipe', 'Rail', 'Flame', 'Salvage']).toContain(meta.origin);
+    expect(meta.triangleCount).toBe(countTriangles(root));
+    expect(meta.triangleCount).toBeGreaterThan(0);
+    expect(meta.triangleCount).toBeLessThanOrEqual(weapon === 'rifle' ? 1600 : 1200);
+    const size = meta.localBounds.getSize(new T.Vector3());
+    expect(Math.min(...size.toArray())).toBeGreaterThan(0);
+    expect(size.length()).toBeLessThan(2);
+    expect(meshes(root).length).toBeLessThanOrEqual(2);
+    expect(new Set(meshes(root).map(m => m.material)).size).toBe(1);
+    for (const mesh of meshes(root)) {
+      expect(mesh.material).toMatchObject({ flatShading: true, roughness: 0.75, vertexColors: true });
+      for (const attribute of Object.values(mesh.geometry.attributes)) {
+        expect(attribute.array.every(Number.isFinite)).toBe(true);
+      }
+    }
+    part.dispose();
+  });
+
+  it.each(weapons)('%s has only named mounts and stays under budget for any tuple', weapon => {
+    const frame = frames[weapon]();
+    const kit = new WeaponAssembly(frame);
+    expect(frame.sockets.size).toBe(catalog[weapon].length);
+    expect(countTriangles(frame.root)).toBeLessThanOrEqual(8000);
+    let maxTriangles = countTriangles(frame.root);
+    let maxCalls = meshes(frame.root).length;
+    const heaviest = catalog[weapon].map((ids, i) => {
+      const socket = frame.sockets.get(i + 1)!;
+      expect(socket.name).toBe('socket_' + (i + 1));
+      expect(socket.parent).toBe(frame.root);
+      expect(socket.children).toHaveLength(0);
+      const variants = ids.map(id => buildPartModel(id));
+      variants.sort((a, b) => b.meta.triangleCount - a.meta.triangleCount);
+      maxTriangles += variants[0].meta.triangleCount;
+      maxCalls += Math.max(...variants.map(v => meshes(v.root).length));
+      for (const v of variants) v.dispose();
+      return variants[0].id;
+    });
+    kit.fit(heaviest);
+    expect(countTriangles(frame.root)).toBe(maxTriangles);
+    expect(maxTriangles).toBeLessThanOrEqual(20_000);
+    expect(maxCalls).toBeLessThanOrEqual(18);
+    frame.root.traverse(node => expect(node.scale.toArray()).toEqual([1, 1, 1]));
+    kit.dispose();
+  });
+
+  it('counts both indexed and unindexed geometry', () => {
+    const g = new T.BoxGeometry();
+    const root = new T.Group().add(new T.Mesh(g), new T.Mesh(g.toNonIndexed()));
+    expect(countTriangles(root)).toBe(24);
+  });
+});
+
+describe('mating faces and clearances', () => {
+  it.each(barrels)('%s ends in a straight 40 × Ø50 mm boss on the bore axis', id => {
+    const part = buildPartModel(id);
+    const collar = part.frontCollar!;
+    expect(collar.parent).toBe(part.root);
+    expect(collar.position.x).toBeCloseTo(0, 5);
+    expect(collar.position.y).toBeCloseTo(0, 5);
+    expect(collar.position.z).toBeCloseTo(part.meta.localBounds.min.z, 5);
+    expect(collar.quaternion.equals(new T.Quaternion())).toBe(true);
+    const atFace = new Set<string>();
+    const atShoulder = new Set<string>();
+    let radius = 0;
+    for (const mesh of meshes(part.root)) {
+      const pos = mesh.geometry.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const z = pos.getZ(i) - collar.position.z;
+        if (z > 0.040001) continue;
+        const x = pos.getX(i), y = pos.getY(i);
+        const r = Math.hypot(x, y);
+        radius = Math.max(radius, r);
+        if (r < 0.024999) continue;
+        const key = Math.round(x * 1e5) + ',' + Math.round(y * 1e5);
+        if (Math.abs(z) < 1e-6) atFace.add(key);
+        if (Math.abs(z - 0.04) < 1e-6) atShoulder.add(key);
+      }
+    }
+    expect(radius).toBeCloseTo(0.025, 6);
+    expect(atFace.size).toBe(12);
+    expect(atShoulder).toEqual(atFace);
+    part.dispose();
+  });
+
+  it.each([...muzzles, ...catalog.revolver[1]])('%s sits flush and reports its actual leading edge', id => {
+    const part = buildPartModel(id);
+    expect(part.meta.localBounds.max.z).toBeCloseTo(0, 6);
+    expect(part.muzzleTip!.position.z).toBeCloseTo(part.meta.localBounds.min.z, 6);
+    expect(part.muzzleTip!.position.x).toBe(0);
+    expect(part.muzzleTip!.position.y).toBe(0);
+    part.dispose();
+  });
+
+  it.each(tools)('%s clears every barrel/muzzle by at least 5 mm on its own rail', tool => {
+    const kit = new WeaponAssembly(createRifleFrame());
+    const rail = kit.frame.sockets.get(7)!;
+    const original = rail.position.clone();
+    for (const barrel of barrels) for (const muzzle of muzzles) {
+      const ids: string[] = [...STARTERS.rifle];
+      ids[1] = barrel;
+      ids[5] = muzzle;
+      ids[6] = tool;
+      kit.fit(ids);
+      const bore = kit.parts.get(2)!;
+      const tip = kit.parts.get(6)!;
+      expect(rail.parent).toBe(kit.frame.root);
+      expect(rail.position).toEqual(original);
+      expect(kit.parts.get(7)!.root.parent).toBe(rail);
+      expect(tip.root.parent?.parent).toBe(bore.frontCollar);
+      kit.frame.root.updateMatrixWorld();
+      expect(tip.root.matrixWorld).toEqual(bore.frontCollar!.matrixWorld);
+      expect(kit.muzzleTip).toBe(tip.muzzleTip);
+      const envelope = new T.Box3().setFromObject(bore.root, true);
+      const auxiliary = new T.Box3().setFromObject(rail, true);
+      expect(envelope.min.x - auxiliary.max.x).toBeGreaterThanOrEqual(0.005);
+    }
+    kit.dispose();
+  });
+
+  it('leaves daylight through the magnet and solid material around its opening', () => {
+    const part = buildPartModel('magnet_mag');
+    const hits = (x: number) => new T.Raycaster(new T.Vector3(x, -1, 0), new T.Vector3(0, 1, 0))
+      .intersectObject(part.root);
+    expect(hits(0)).toHaveLength(0);
+    expect(hits(0.04)).toHaveLength(0);
+    expect(hits(0.07).length).toBeGreaterThan(0);
+    part.dispose();
+  });
+});
+
+describe('runtime assembly', () => {
+  it('reparents a custom muzzle atomically, retaining its resources until removal', () => {
+    const kit = new WeaponAssembly(createRifleFrame());
+    const id = 'test_custom_muzzle';
+    const onDispose = vi.fn();
+    registerPartModel(id, ({ kit: k }) => {
+      k.pipe(0x333333, 0, 0, -50, 25, 100);
+      return { weapon: 'rifle', socket: 6, origin: 'Rail', muzzleTip: k.anchor('muzzleTip', 0, 0, -100),
+        hooks: { dispose: onDispose } };
+    });
+    expect(() => registerPartModel(id, getPartModelFactory(id)!)).toThrow(/Duplicate/);
+    const ids: string[] = [...STARTERS.rifle];
+    ids[5] = id;
+    kit.fit(ids);
+    const custom = kit.parts.get(6)!;
+    const geometry = vi.spyOn(meshes(custom.root)[0].geometry, 'dispose');
+    for (const barrel of barrels) {
+      ids[1] = barrel;
+      kit.fit(ids);
+      expect(kit.parts.get(6)).toBe(custom);
+      expect(custom.root.parent?.parent).toBe(kit.parts.get(2)!.frontCollar);
+      expect(geometry).not.toHaveBeenCalled();
+    }
+    kit.fit(STARTERS.rifle);
+    kit.dispose();
+    expect(onDispose).toHaveBeenCalledTimes(1);
+    expect(geometry).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects bad tuples before disturbing mounted hardware', () => {
+    const kit = new WeaponAssembly(createRifleFrame());
+    kit.fit(STARTERS.rifle);
+    const old = [...kit.parts.values()];
+    expect(() => kit.fit([])).toThrow(/Incomplete/);
+    for (const id of ['bogus', 'bolt', 'stub_iron']) {
+      expect(() => kit.fit(['ratchet', id, ...STARTERS.rifle.slice(2)])).toThrow();
+      expect([...kit.parts.values()].every((model, i) => model === old[i])).toBe(true);
+    }
+    registerPartModel('missing_collar', () => ({ weapon: 'rifle', socket: 2, origin: 'Rail' }));
+    expect(() => kit.fit(['bolt', 'missing_collar', ...STARTERS.rifle.slice(2)])).toThrow(/frontCollar/);
+    expect(kit.parts.get(6)!.root.parent?.parent).toBe(old[1].frontCollar);
+    kit.dispose();
+  });
+
+  it.each([['sawblade_sight', 'KILL THIS WAY'], ['widows_mirror', 'NEXT OF KIN']])(
+    'keeps the %s stencil on the baked material and releases maps once', (id, text) => {
+      const ctx = { fillRect: vi.fn(), fillText: vi.fn(), getImageData: vi.fn(), putImageData: vi.fn() };
+      vi.stubGlobal('document', { createElement: () => ({ getContext: () => ctx }) });
+      const model = buildPartModel(id);
+      expect(ctx.fillText).toHaveBeenCalledWith(text, expect.any(Number), expect.any(Number));
+      const material = meshes(model.root)[0].material as T.MeshStandardMaterial;
+      const map = vi.spyOn(material.map!, 'dispose');
+      const mask = vi.spyOn(material.roughnessMap!, 'dispose');
+      const paint = vi.spyOn(material, 'dispose');
+      model.dispose();
+      model.dispose();
+      for (const release of [map, mask, paint]) expect(release).toHaveBeenCalledTimes(1);
+    });
+
+  it.each([['bolt', 'elbow'], ['pile_driver', 'cheek-piston']])(
+    'cycles the %s mechanism without disturbing the mount', (id, node) => {
+      const part = buildPartModel(id);
+      const mechanism = part.root.getObjectByName(node)!;
+      const start = mechanism.position.clone();
+      const state = new GameSim().getSnapshot().weapon;
+      state.cycleTicks = state.plans.rifle.cycleTicks / 2;
+      part.hooks!.update!(state, 1 / 60);
+      expect(mechanism.position.z).toBeGreaterThan(start.z + 0.1);
+      expect(part.root.position.length()).toBe(0);
+      state.cycleTicks = 0;
+      part.hooks!.update!(state, 1 / 60);
+      expect(mechanism.position.z).toBeCloseTo(start.z);
+      part.dispose();
+    });
+
+  it('stops spinning the hot ratchet during a jam', () => {
+    const part = buildPartModel('ratchet');
+    const wheel = part.root.getObjectByName('ratchet-wheel')!;
+    const state = new GameSim().getSnapshot().weapon;
+    state.cycleTicks = 1;
+    part.hooks!.update!(state, 1 / 60);
+    const angle = wheel.rotation.z;
+    expect(angle).toBeGreaterThan(0);
+    state.jamTicks = 48;
+    part.hooks!.update!(state, 1 / 60);
+    expect(wheel.rotation.z).toBe(angle);
+    expect((meshes(wheel)[0].material as T.MeshStandardMaterial).emissiveIntensity).toBeGreaterThan(0);
+    part.dispose();
+  });
+
+  it('uses the fitted tip in the renderer, including mid-fit preview and cancellation', () => {
+    const renderer = new ViewmodelRenderer();
+    const s = new GameSim().getSnapshot();
+    renderer.update(s, 16 / 9, 0);
+    const initial = renderer.muzzle.clone();
+    s.weapon.fit = { weapon: 'rifle', socket: 6, partId: 'scrap_brake', ends: 18, ticks: 9 };
+    renderer.update(s, 16 / 9, 0);
+    const preview = renderer.muzzle.clone();
+    s.weapon.fit.partId = 'whistle_cap';
+    renderer.update(s, 16 / 9, 0);
+    expect(renderer.muzzle.x).not.toBeCloseTo(preview.x, 5);
+    s.weapon.fit = null;
+    renderer.update(s, 16 / 9, 0);
+    expect(renderer.muzzle).toEqual(initial);
+    const release = vi.spyOn(T.BufferGeometry.prototype, 'dispose');
+    renderer.dispose();
+    expect(release).toHaveBeenCalledTimes(11); // three frames, seven parts, moving lever
+  });
+});
