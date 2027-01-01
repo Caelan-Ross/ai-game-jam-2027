@@ -1,4 +1,4 @@
-import type { PartId } from './weapons/catalog';
+import type { PartId, Burst, SocketStats } from './weapons/catalog';
 
 export const FIXED_HZ = 60;
 export const FIXED_DT = 1 / FIXED_HZ;
@@ -7,7 +7,7 @@ export const BUFFER_TICKS = 8;
 export type Vec3 = { x: number; y: number; z: number };
 export type WeaponId = 'rifle' | 'revolver' | 'spear';
 export type Firearm = Exclude<WeaponId, 'spear'>;
-export type Preset = 'firing-line' | 'at-vise' | 'at-ramp' | 'close-to-table';
+export type Preset = 'firing-line' | 'at-vise' | 'at-ramp' | 'close-to-table' | 'at-bite-rail' | 'fan-line' | 'spear-line';
 export type Fit = { weapon: WeaponId; socket: number; partId: PartId };
 export type FitError = 'unknown-part' | 'wrong-socket' | 'wrong-mode' | 'not-docked'
   | 'out-of-range' | 'busy' | 'already-mounted' | 'invalid-loadout';
@@ -33,6 +33,7 @@ export interface SimInput {
   primaryReleased?: boolean;
   reloadPressed?: boolean;
   altPressed?: boolean;
+  altHeld?: boolean;
   switchTo?: WeaponId;
   cancel?: boolean;
   resetRange?: boolean;
@@ -47,10 +48,16 @@ export type Attack = {
   yaw: number;
   pitch: number;
 } & (
-  | { type: 'shot'; weapon: Firearm; lanesDeg: readonly number[]; alertRadius: number }
+  | { type: 'shot'; weapon: Firearm; lanesDeg: readonly number[]; alertRadius: number;
+      chokeBurst?: Burst; pierceExtra?: number; scorch?: boolean; interrupt?: boolean;
+      audioCue?: SocketStats['rifle'][1]['audioCue']; traces?: Trace[] }
   | { type: 'altFire'; action: 'impale' | 'pull' | 'shove'; travel: number; separation: number }
-  | { type: 'spearThrust'; weapon: 'spear'; heavy: boolean; width: number; rust: boolean }
+  | { type: 'altFire'; action: 'flameCone'; coneDeg: number }
+  | { type: 'spearThrust'; weapon: 'spear'; heavy: boolean; width: number; rust: boolean;
+      pull?: SocketStats['spear'][2]['lightPull']; guardBreak?: boolean }
 );
+
+export type Trace = { start?: Vec3; end: Vec3; wall: boolean };
 
 type Kind<T extends string> = { [K in T]: { type: K } }[T];
 
@@ -62,7 +69,9 @@ export type SimEvent = { tick: number; source: 'player' | 'range' } & (
   | ({ type: 'partSwapped' } & Fit)
   | (Kind<'ratchetVent' | 'ratchetJam'> & { weapon: 'rifle'; duration: number })
   | (Kind<'canHit' | 'canKnocked'> & { canId: number; shotId: number; weapon: WeaponId;
-      partIds: readonly PartId[]; damage: number; rust: boolean; point: Vec3; weakPoint: false })
+      partIds: readonly PartId[]; damage: number; rust: boolean; scorch: boolean; interrupted: boolean; guardBroken: boolean; point: Vec3; weakPoint: false })
+  | { type: 'anchorChange'; state: 'clamped' | 'ripping' | 'released' | 'miss' }
+  | { type: 'ammoPickup'; rounds: number; magnet: boolean; points: Vec3[] }
   | { type: 'cansReset'; automatic: boolean }
   | Kind<'playerJump' | 'playerLand'>
 );

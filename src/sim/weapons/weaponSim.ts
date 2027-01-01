@@ -1,6 +1,6 @@
 import { BUFFER_TICKS, DEG, type Attack, type Firearm, type Fit, type Result, type SimEvent,
   type SimInput, type WeaponId } from '../types';
-import { FIELD_SWAP_TICKS, PARTS, STARTERS, type PartId } from './catalog';
+import { FIELD_SWAP_TICKS, STARTERS, type Clamp, type Flame, type Heat, type PartId, type Travel } from './catalog';
 import { resolveWeapon, validatePart, type Plans, type WeaponPlan } from './resolver';
 
 function build<W extends WeaponId>(weapon: W, ids: readonly PartId[]): Plans[W] {
@@ -9,11 +9,15 @@ function build<W extends WeaponId>(weapon: W, ids: readonly PartId[]): Plans[W] 
   return result.value;
 }
 
-const RATCHET_HEAT = PARTS.ratchet.stats.heat;
 const emptyQueue = () => ({ primary: -1, reload: -1, alt: -1, draw: -1, target: null as WeaponId | null });
 const remaining = (end: number, tick: number) => Math.max(0, end - tick);
 type Reload = { weapon: Firearm; seatAt: number; seated: number };
 type Kick = { tick: number; yaw: number; pitch: number };
+type Wheel = { config: Heat; heat: number; jam: number; vent: number; idle: number };
+type Tank = { config: Flame; fuel: number; idle: number };
+type Intent = Attack | { type: 'trigger'; plan: Plans[Firearm]; yaw: number; pitch: number } | undefined;
+type Pose = { grounded: boolean; sprinting: boolean; railDistance: number; stationary: boolean };
+const still: Pose = { grounded: true, sprinting: false, railDistance: Infinity, stationary: true };
 
 export class WeaponSim {
   private tick = 0;
@@ -22,22 +26,24 @@ export class WeaponSim {
     rifle: build('rifle', STARTERS.rifle), revolver: build('revolver', STARTERS.revolver),
     spear: build('spear', STARTERS.spear),
   };
-  // Ammo lives on the feed/cylinder, independently of draw and refit state.
-  private ammo = { box_mag: 18, gate_six: 6 };
+  private ammo: Record<PartId, number> = Object.assign(Object.create(null), {
+    [this.plans.rifle.feedId]: 18, [this.plans.revolver.feedId]: 6,
+  });
   private reserve = { rifle: 54, revolver: 24 };
   private active: WeaponId = 'rifle';
   private nextShot = { rifle: 0, revolver: 0, spear: 0 };
-  private toolReady: Partial<Record<PartId, number>> = {};
+  private toolReady: Record<PartId, number> = Object.create(null);
   private reload: Reload | null = null;
   private fit: (Fit & { ends: number }) | null = null;
   private drawUntil = 0;
   private lockedUntil = 0;
-  private jamUntil = 0;
-  private ventUntil = 0;
-  private heat = 0;
-  private idleSince: number | null = null;
+  private wheels = new Map<PartId, Wheel>();
+  private tanks = new Map<PartId, Tank>();
+  private anchor?: { yaw: number; config: Clamp; ripUntil: number };
+  private palm = false;
+  private settledTicks = 0;
   private kicks: Kick[] = [];
-  private yawSign = -1; // Camera yaw is positive left. First kick goes right.
+  private yawSign = -1;
   private queue = emptyQueue();
   private held = false;
   private suppressHeld = false;
@@ -45,8 +51,42 @@ export class WeaponSim {
   private thrust: { heavy: boolean; contact: number } | null = null;
   private guarding = false;
   private ads = false;
+  private planted = false;
+  private rooted = false;
+  travel?: Travel & { yaw: number };
 
   get plan(): WeaponPlan { return this.plans[this.active]; }
+  get clamped() { return !!this.anchor; }
+  get aiming() { return this.ads; }
+  get rifle() { return this.plans.rifle; }
+  get movementLocked() { return this.clamped || this.rooted || (this.planted && !!this.rifle.plantOnGroundedAds?.lockMovement); }
+  get winding() { return this.reload?.weapon === 'rifle' && !!this.rifle.blockSprintWhileReloading; }
+  get absorbsBrake() { return this.clamped || this.planted || !this.rifle.retainBrake; }
+  get busy() { return !!this.fit || this.tick < this.lockedUntil || this.tick < this.drawUntil; }
+  get effectiveRange() {
+    const plan = this.plan;
+    if (plan.weapon === 'spear') return plan.range;
+    if (plan.weapon === 'revolver' && this.ads && plan.interruptWindupRange) return plan.interruptWindupRange;
+    return this.settledTicks < plan.settleTicks ? plan.unsettledRange ?? plan.range : plan.range;
+  }
+
+  constrainYaw(yaw: number) {
+    if (!this.anchor) return yaw;
+    const limit = this.anchor.config.pivotHalfDeg * DEG;
+    return this.anchor.yaw + Math.max(-limit, Math.min(limit, yaw - this.anchor.yaw));
+  }
+
+  releaseAnchor() { this.anchor = undefined; }
+
+  collect(rounds: number) {
+    const { feedId, capacity, magnetPickup, manualReload } = this.rifle;
+    if (manualReload) this.reserve.rifle += rounds;
+    else if (magnetPickup && this.active === 'rifle') {
+      rounds = Math.min(rounds, capacity - this.ammo[feedId]);
+      this.ammo[feedId] += rounds;
+    } else return 0;
+    return rounds;
+  }
 
   private recoil() {
     let yaw = 0;
@@ -63,25 +103,31 @@ export class WeaponSim {
     const plan = this.plan;
     const plans = structuredClone(this.plans);
     const chargeTicks = this.chargeStart === null ? 0 : this.tick - this.chargeStart + 1;
-    const toolCooldowns: Partial<Record<PartId, number>> = {};
-    for (const id of Object.keys(this.toolReady) as PartId[]) {
-      toolCooldowns[id] = remaining(this.toolReady[id]!, this.tick);
-    }
+    const toolCooldowns = Object.fromEntries(Object.entries(this.toolReady).map(([id, end]) => [id, remaining(end, this.tick)]));
+    const wheel = this.wheels.get(this.rifle.partIds[0]);
+    const heat = wheel?.heat ?? 0;
+    const alt = this.rifle.alt;
+    const fuel = alt.action === 'flameCone' ? this.tanks.get(this.rifle.partIds[6])?.fuel ?? alt.maxFuel : 0;
     return {
       active: this.active, plan: plans[this.active], plans,
       ammo: {
-        rifle: { loaded: this.ammo.box_mag, reserve: this.reserve.rifle },
-        revolver: { loaded: this.ammo.gate_six, reserve: this.reserve.revolver },
+        rifle: { loaded: this.ammo[this.rifle.feedId], reserve: this.reserve.rifle },
+        revolver: { loaded: this.ammo[plans.revolver.feedId], reserve: this.reserve.revolver },
       },
       recoil: this.recoil(), ads: this.ads, zoom: this.ads && plan.weapon !== 'spear' ? plan.zoom : 1,
       guarding: this.guarding, charging: this.chargeStart !== null, chargeTicks,
-      heavy: chargeTicks >= this.plans.spear.chargeTicks, thrust: this.thrust && { ...this.thrust },
+      heavy: chargeTicks >= this.plans.spear.chargeTicks, thrust: this.thrust && {
+        ...this.thrust, progress: 1 - (this.thrust.contact - this.tick) / plans.spear.contactTicks,
+      },
       drawTicks: remaining(this.drawUntil, this.tick), lockTicks: remaining(this.lockedUntil, this.tick),
       cycleTicks: remaining(this.nextShot[this.active], this.tick), toolCooldowns,
       reloadTicks: this.reload ? this.reload.seatAt - this.tick : 0,
       fit: this.fit && { ...this.fit, ticks: this.fit.ends - this.tick },
-      heat: this.heat, warning: this.heat >= RATCHET_HEAT.warning && this.heat < RATCHET_HEAT.jam,
-      jamTicks: remaining(this.jamUntil, this.tick), ventTicks: remaining(this.ventUntil, this.tick),
+      heat, warning: !!wheel && heat >= wheel.config.warning && heat < wheel.config.jam,
+      jamTicks: remaining(wheel?.jam ?? 0, this.tick), ventTicks: remaining(wheel?.vent ?? 0, this.tick),
+      clamped: this.clamped, ripTicks: remaining(this.anchor?.ripUntil ?? 0, this.tick),
+      planted: this.planted, rooted: this.rooted, palmLatched: this.palm, fuel,
+      settledTicks: this.settledTicks, effectiveRange: this.effectiveRange,
     };
   }
 
@@ -89,7 +135,8 @@ export class WeaponSim {
     this.queue = emptyQueue();
     this.chargeStart = null;
     this.suppressHeld ||= this.held;
-    this.ads = this.guarding = this.held = false;
+    this.ads = this.guarding = this.held = this.planted = false;
+    this.settledTicks = 0;
   }
 
   private cancelReload(events: SimEvent[]) {
@@ -98,16 +145,13 @@ export class WeaponSim {
     this.reload = null;
   }
 
-  get busy() {
-    return !!this.fit || this.tick < this.lockedUntil || this.tick < this.drawUntil;
-  }
-
   equip(weapon: WeaponId, socket: number, id: string, mode: 'field' | 'bench', events: SimEvent[]): Result<Fit> {
     const result = validatePart(weapon, socket, id, mode);
     if (!result.ok) return result;
-    if (this.busy) return { ok: false, error: 'busy' };
+    if (this.busy || this.clamped) return { ok: false, error: 'busy' };
     if (this.plans[weapon].partIds[socket - 1] === id) return { ok: false, error: 'already-mounted' };
     this.clearInput();
+    this.palm = false;
     this.cancelReload(events);
     if (mode === 'bench') this.install(result.value, events);
     else this.fit = { ...result.value, ends: this.tick + FIELD_SWAP_TICKS };
@@ -117,69 +161,83 @@ export class WeaponSim {
   private install({ weapon, socket, partId }: Fit, events: SimEvent[]) {
     const ids = [...this.plans[weapon].partIds];
     ids[socket - 1] = partId;
-    this.plans = { ...this.plans, [weapon]: build(weapon, ids) };
+    const plan = build(weapon, ids);
+    if (plan.weapon !== 'spear') this.ammo[plan.feedId] ??= 0;
+    this.plans = { ...this.plans, [weapon]: plan };
     events.push({ type: 'partSwapped', tick: this.tick, source: 'player', weapon, socket, partId });
   }
 
   private seat(events: SimEvent[]) {
     if (!this.reload || this.reload.seatAt > this.tick) return;
     const { weapon } = this.reload;
-    const plan = this.plans[weapon];
-    const feed = weapon === 'rifle' ? 'box_mag' : 'gate_six';
-    const rounds = Math.min(plan.roundsPerSeat, plan.capacity - this.ammo[feed], this.reserve[weapon]);
-    this.reserve[weapon] -= rounds;
-    this.ammo[feed] += rounds;
+    const { feedId, reservePerRound: cost, capacity, roundsPerSeat, reloadTicks } = this.plans[weapon];
+    const rounds = Math.min(roundsPerSeat, capacity - this.ammo[feedId], Math.floor(this.reserve[weapon] / cost));
+    this.reserve[weapon] -= rounds * cost;
+    this.ammo[feedId] += rounds;
     this.reload.seated += rounds;
     events.push({ type: 'reloadSeat', tick: this.tick, source: 'player', weapon, rounds });
-    if (!this.reserve[weapon] || this.ammo[feed] === plan.capacity) this.reload = null;
-    else this.reload.seatAt += plan.reloadTicks;
+    if (this.reserve[weapon] < cost || this.ammo[feedId] === capacity) this.reload = null;
+    else this.reload.seatAt += reloadTicks;
   }
 
-  private heatStep(triggerDown: boolean, events: SimEvent[]) {
-    if (this.jamUntil === this.tick || this.ventUntil === this.tick) this.heat = 0;
-    if (!this.heat || this.jamUntil > this.tick || this.ventUntil > this.tick) return;
-    const heat = this.plans.rifle.heat;
-    if (triggerDown && this.active === 'rifle' && heat && !this.reload) {
-      this.idleSince = null;
-      return;
+  private resources(down: boolean, flame: boolean, events: SimEvent[]) {
+    for (const [id, tank] of this.tanks) {
+      if (flame && id === this.rifle.partIds[6]) tank.idle = 0;
+      else if (tank.fuel < tank.config.maxFuel && ++tank.idle >= tank.config.regenTicks) {
+        tank.fuel++;
+        tank.idle = 0;
+      }
     }
-    this.idleSince ??= this.tick;
-    const config = heat ?? RATCHET_HEAT;
-    if (this.heat >= config.warning) {
-      this.ventUntil = this.tick + config.ventTicks;
-      events.push({ type: 'ratchetVent', tick: this.tick, source: 'player', weapon: 'rifle', duration: config.ventTicks });
-    } else if (this.tick - this.idleSince + 1 >= config.idleTicks) {
-      this.heat = 0;
+    for (const [id, wheel] of this.wheels) {
+      const { config } = wheel;
+      if (wheel.jam === this.tick || wheel.vent === this.tick) wheel.heat = 0;
+      if (!wheel.heat || wheel.jam > this.tick || wheel.vent > this.tick) continue;
+      if (down && this.active === 'rifle' && id === this.rifle.partIds[0] && !this.reload) {
+        wheel.idle = 0;
+      } else if (wheel.heat >= config.warning) {
+        wheel.vent = this.tick + config.ventTicks;
+        events.push({ type: 'ratchetVent', tick: this.tick, source: 'player', weapon: 'rifle', duration: config.ventTicks });
+      } else if (++wheel.idle >= config.idleTicks) wheel.heat = 0;
     }
   }
 
-  private fire(plan: Plans[Firearm], yaw: number, pitch: number, events: SimEvent[]): Attack | undefined {
-    const { weapon } = plan;
-    const feed = weapon === 'rifle' ? 'box_mag' : 'gate_six';
-    if (this.tick < this.nextShot[weapon] || (weapon === 'rifle' && this.tick < Math.max(this.jamUntil, this.ventUntil))) return;
-    if (this.reload?.weapon === 'revolver' && !this.reload.seated) return;
+  // The world moves the player and collects loose rounds before debiting a volley.
+  finishStep(intent: Intent, events: SimEvent[]): Attack | undefined {
+    if (intent?.type !== 'trigger') return intent;
+    const { plan, yaw, pitch } = intent;
+    const { weapon, feedId } = plan;
+    const wheel = plan.heat ? this.wheels.get(plan.partIds[0]) ??
+      { heat: 0, config: plan.heat, jam: 0, vent: 0, idle: 0 } : null;
+    if (this.tick < this.nextShot[weapon] || (wheel && this.tick < Math.max(wheel.jam, wheel.vent))) return;
+    if (this.reload && plan.weapon === 'revolver' && !plan.cancelLosesUnseated && !this.reload.seated) return;
     const pressed = this.queue.primary >= this.tick;
-    if (!pressed && !(this.held && plan.trigger === 'hold')) return;
     this.queue.primary = -1;
-    if (!this.ammo[feed]) {
+    if (!this.ammo[feedId]) {
       if (pressed) events.push({ type: 'dryClick', source: 'player', weapon, tick: this.tick });
       return;
     }
     this.cancelReload(events);
-    this.ammo[feed]--;
-    this.nextShot[weapon] = this.tick + plan.cycleTicks;
+    this.ammo[feedId]--;
+    const palm = this.palm && plan.alt?.action === 'palmBrake' ? plan.alt : null;
+    this.palm = false;
+    const scale = this.anchor?.config.recoilScale ?? palm?.recoilScale ?? 1;
+    this.nextShot[weapon] = this.tick + plan.cycleTicks + (palm?.extraCycleTicks ?? 0);
     const shot = {
       type: 'shot', weapon, yaw, pitch, shotId: ++this.shotId, partIds: plan.partIds,
-      damage: plan.damage, range: plan.range, lanesDeg: plan.lanesDeg, alertRadius: plan.alertRadius,
-    } as const;
+      damage: plan.damage, range: this.effectiveRange, lanesDeg: plan.lanesDeg, alertRadius: plan.alertRadius,
+      audioCue: plan.audioCue, traces: [],
+      ...(plan.weapon === 'rifle' ? { chokeBurst: plan.chokeBurst, pierceExtra: this.planted ? plan.plantOnGroundedAds?.pierceExtra : 0 }
+        : { scorch: plan.scorch, interrupt: !!plan.interruptWindupRange && this.ads }),
+    } satisfies Attack;
     events.push({ ...shot, tick: this.tick, source: 'player' });
-    this.kicks.push({ tick: this.tick, pitch: plan.pitchDeg * DEG, yaw: plan.yawDeg * DEG * this.yawSign });
+    this.kicks.push({ tick: this.tick, pitch: plan.pitchDeg * DEG * scale, yaw: plan.yawDeg * DEG * this.yawSign * scale });
     if (plan.yawDeg) this.yawSign *= -1;
-    if (plan.heat) {
-      this.idleSince = null;
-      if (++this.heat === plan.heat.jam) {
-        this.jamUntil = this.tick + plan.heat.jamTicks;
-        events.push({ type: 'ratchetJam', tick: this.tick, source: 'player', weapon: 'rifle', duration: plan.heat.jamTicks });
+    if (wheel) {
+      this.wheels.set(plan.partIds[0], wheel);
+      wheel.idle = 0;
+      if (++wheel.heat === wheel.config.jam) {
+        wheel.jam = this.tick + wheel.config.jamTicks;
+        events.push({ type: 'ratchetJam', tick: this.tick, source: 'player', weapon: 'rifle', duration: wheel.config.jamTicks });
       }
     }
     return shot;
@@ -190,9 +248,11 @@ export class WeaponSim {
     if (this.thrust && this.thrust.contact === this.tick) {
       const { heavy } = this.thrust;
       this.thrust = null;
+      if (heavy && plan.heavyRecoilBack) this.travel = { ...plan.heavyRecoilBack, yaw: yaw + Math.PI };
       const attack = {
         type: 'spearThrust', weapon: 'spear', yaw, pitch, shotId: ++this.shotId, partIds: plan.partIds,
-        heavy, damage: heavy ? plan.heavyDamage : plan.lightDamage, range: plan.range, width: plan.width, rust: plan.rust,
+        heavy, damage: heavy ? plan.heavyDamage : plan.lightDamage, range: heavy ? plan.heavyRange ?? plan.range : plan.range,
+        width: plan.width, rust: plan.rust, pull: heavy ? undefined : plan.lightPull, guardBreak: heavy && !!plan.heavyGuardBreak,
       } as const;
       events.push({ ...attack, tick: this.tick, source: 'player' });
       return attack;
@@ -208,17 +268,82 @@ export class WeaponSim {
     const heavy = this.tick - this.chargeStart >= plan.chargeTicks;
     this.chargeStart = null;
     this.thrust = { heavy, contact: this.tick + plan.contactTicks };
-    this.nextShot.spear = this.lockedUntil = this.tick + (heavy ? plan.heavyTicks : plan.lightTicks);
+    this.rooted = heavy && !!plan.heavyRoot;
+    if (heavy && plan.heavyLunge) this.travel = { ...plan.heavyLunge, yaw };
+    this.nextShot.spear = this.lockedUntil = this.tick +
+      (heavy ? plan.heavyTicks + (plan.heavyGuardBreak?.extraRecoveryTicks ?? 0) : plan.lightTicks);
+  }
+
+  private alternate(plan: Plans[Firearm], input: SimInput, pose: Pose, yaw: number, pitch: number,
+    events: SimEvent[]): Attack | undefined {
+    const { weapon, alt, partIds } = plan;
+    const tool = partIds[partIds.length - 1];
+    const tick = this.tick;
+    if (!alt || tick < (this.toolReady[tool] ?? 0)) return;
+    this.queue.alt = -1;
+    if (alt.action === 'barrierClamp') {
+      if (this.anchor) {
+        this.cancelReload(events);
+        this.anchor.ripUntil = tick + alt.ripTicks;
+        this.clearInput();
+        events.push({ type: 'anchorChange', source: 'player', tick, state: 'ripping' });
+      } else {
+        if (pose.grounded && pose.railDistance <= alt.maxDistance) this.anchor = { yaw, config: alt, ripUntil: 0 };
+        events.push({ type: 'anchorChange', source: 'player', tick, state: this.anchor ? 'clamped' : 'miss' });
+      }
+      return;
+    }
+    if (alt.action === 'palmBrake') {
+      this.palm = !this.palm;
+      return;
+    }
+    if (alt.action === 'flameCone') {
+      const tank = this.tanks.get(tool) ?? { fuel: alt.maxFuel, idle: 0, config: alt };
+      if (!tank.fuel) return;
+      tank.fuel--;
+      tank.idle = 0;
+      this.tanks.set(tool, tank);
+      this.toolReady[tool] = tick + alt.tickInterval;
+      const pulse = { type: 'altFire', weapon, yaw, pitch, shotId: ++this.shotId, partIds,
+        action: alt.action, range: alt.range, damage: alt.damage, coneDeg: alt.coneDeg } as const;
+      events.push({ ...pulse, tick, source: 'player' });
+      return pulse;
+    }
+    if (alt.action === 'ripcordSidestep' && !pose.grounded) return;
+    this.toolReady[tool] = tick + alt.resetTicks;
+    this.lockedUntil = tick + alt.lockTicks;
+    if (alt.action === 'ripcordSidestep') {
+      this.travel = { ...alt, yaw: yaw + ((input.moveX ?? 0) < 0 ? 1 : -1) * Math.PI / 2 };
+      return;
+    }
+    const attack = { type: 'altFire', weapon, yaw, pitch, shotId: ++this.shotId, partIds,
+      action: alt.action, range: alt.range, damage: alt.damage, travel: alt.travel, separation: alt.separation } as const;
+    events.push({ ...attack, tick, source: 'player' });
+    return attack;
   }
 
   /** Deadlines are absolute. A duration N begun at T is ready before requests at T + N. */
-  step(input: SimInput, tick: number, baseYaw: number, basePitch: number, events: SimEvent[]): Attack | undefined {
+  step(input: SimInput, tick: number, baseYaw: number, basePitch: number, events: SimEvent[], pose = still): Attack | undefined {
+    return this.finishStep(this.beginStep(input, tick, baseYaw, basePitch, events, pose), events);
+  }
+
+  beginStep(input: SimInput, tick: number, baseYaw: number, basePitch: number, events: SimEvent[], pose: Pose): Intent {
     this.tick = tick;
+    this.travel = undefined;
+    this.rooted = !!(this.thrust?.heavy && this.plans.spear.heavyRoot);
+    this.planted = false;
     this.kicks = this.kicks.filter(k => tick - k.tick < 24);
     this.seat(events);
     if (this.fit && tick >= this.fit.ends) {
       this.install(this.fit, events);
       this.fit = null;
+    }
+    if (this.anchor?.ripUntil) {
+      if (tick < this.anchor.ripUntil) input = {};
+      else {
+        this.releaseAnchor();
+        events.push({ type: 'anchorChange', source: 'player', tick, state: 'released' });
+      }
     }
     if (input.cancel) {
       this.cancelReload(events);
@@ -234,21 +359,27 @@ export class WeaponSim {
     this.held = down;
     if (input.reloadPressed) q.reload = expires;
     if (input.altPressed) q.alt = expires;
-    if (input.switchTo) {
+    if (input.switchTo && !this.clamped) {
       q.target = input.switchTo;
       q.draw = Math.max(expires, this.fit?.ends ?? 0);
     }
-    this.heatStep(down, events);
+    const flame = this.active === 'rifle' && this.rifle.alt.action === 'flameCone' && !!input.altHeld;
+    this.resources(down, flame, events);
+    const wasAiming = this.ads;
     this.ads = this.guarding = false;
     const recoil = this.recoil();
-    const yaw = baseYaw + recoil.yaw;
+    const yaw = this.constrainYaw(baseYaw + recoil.yaw);
     const pitch = basePitch + recoil.pitch;
     if (this.thrust) return this.spear(yaw, pitch, events);
-    if (this.busy) return;
-    if (q.draw >= tick && q.target && q.target !== this.active) {
+    if (this.busy || this.anchor?.ripUntil) {
+      this.settledTicks = 0;
+      return;
+    }
+    if (q.draw >= tick && q.target && q.target !== this.active && !this.clamped) {
       this.cancelReload(events);
       const from = this.active;
       this.active = q.target;
+      this.palm = false;
       this.drawUntil = tick + this.plan.drawTicks;
       this.clearInput();
       events.push({ type: 'weaponSwitch', tick, source: 'player', from, weapon: this.active });
@@ -260,27 +391,30 @@ export class WeaponSim {
       return this.spear(yaw, pitch, events);
     }
     this.ads = !!input.ads;
-    const weapon = plan.weapon;
-    const feed = weapon === 'rifle' ? 'box_mag' : 'gate_six';
-    if (q.reload >= tick && !this.reload && this.ammo[feed] < plan.capacity && this.reserve[weapon]) {
+    if (plan.weapon === 'rifle' && this.ads && pose.grounded) {
+      this.planted = !!plan.plantOnGroundedAds;
+      const slide = plan.sprintAdsSlide;
+      const stock = plan.partIds[3];
+      if (slide && !wasAiming && pose.sprinting && !this.clamped && tick >= (this.toolReady[stock] ?? 0)) {
+        this.travel = { ...slide, yaw: baseYaw };
+        this.toolReady[stock] = tick + slide.resetTicks;
+      }
+    }
+    this.settledTicks = this.ads && (this.movementLocked || pose.stationary) ?
+      Math.min(plan.settleTicks, this.settledTicks + 1) : 0;
+    const { weapon, feedId } = plan;
+    if (q.reload >= tick && plan.manualReload && !this.reload && this.ammo[feedId] < plan.capacity &&
+        this.reserve[weapon] >= plan.reservePerRound) {
       q.reload = -1;
       this.reload = { weapon, seatAt: tick + plan.reloadTicks, seated: 0 };
       events.push({ type: 'reloadStart', source: 'player', weapon, tick });
       return;
     }
-    const tool = plan.partIds[plan.partIds.length - 1];
-    const alt = plan.alt;
-    if (q.alt >= tick && alt && !this.reload && tick >= (this.toolReady[tool] ?? 0)) {
-      q.alt = -1;
-      this.toolReady[tool] = tick + alt.resetTicks;
-      this.lockedUntil = tick + alt.lockTicks;
-      const attack = {
-        type: 'altFire', weapon, yaw, pitch, shotId: ++this.shotId, partIds: plan.partIds,
-        action: alt.action, range: alt.range, damage: alt.damage, travel: alt.travel, separation: alt.separation,
-      } as const;
-      events.push({ ...attack, tick, source: 'player' });
-      return attack;
+    const ready = tick >= (this.toolReady[plan.partIds.at(-1)!] ?? 0);
+    if (flame || (q.alt >= tick && plan.alt && ready && (!this.reload || this.clamped))) {
+      if (!this.reload || this.clamped) return this.alternate(plan, input, pose, yaw, pitch, events);
+      return;
     }
-    return this.fire(plan, yaw, pitch, events);
+    if (q.primary >= tick || (this.held && plan.trigger === 'hold')) return { type: 'trigger', plan, yaw, pitch };
   }
 }

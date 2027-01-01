@@ -18,6 +18,10 @@ export class FxRenderer {
   private beams: Particle[];
   private chips: Particle[];
   private flash: Particle[];
+  private flame: Particle[];
+  private brass: Particle[];
+  private puff = 0;
+  get flameParticles() { return this.flame.filter(p => p.mesh.visible).length; }
   private beam = 0;
   private chip = 0;
   private origin = new T.Vector3();
@@ -28,6 +32,8 @@ export class FxRenderer {
   constructor(scene: T.Scene) {
     this.beams = pool(scene, 20, new T.CylinderGeometry(0.004, 0.009, 1, 5));
     this.chips = pool(scene, 90, new T.BoxGeometry(0.015, 0.045, 0.014));
+    this.brass = pool(scene, 6, new T.CylinderGeometry(0.017, 0.025, 0.13, 6));
+    this.flame = pool(scene, 36, new T.IcosahedronGeometry(1));
     this.flash = pool(scene, 3, new T.OctahedronGeometry(1));
   }
 
@@ -52,9 +58,40 @@ export class FxRenderer {
     this.origin.set(muzzle.x, muzzle.y, 0).unproject(camera).sub(camera.position)
       .normalize().multiplyScalar(0.9).add(camera.position);
     for (const e of events) {
+      if (e.type === 'ammoPickup' && e.magnet && !reduced) {
+        const feed = new T.Vector3(0.28, -0.34, -0.65).applyQuaternion(camera.quaternion).add(camera.position);
+        for (const point of e.points) {
+          const p = this.brass.find(b => !b.mesh.visible);
+          if (!p) break;
+          this.light(p, 0.22, 0xffca49);
+          p.mesh.position.copy(point);
+          p.velocity.subVectors(feed, point).divideScalar(p.life);
+          p.mesh.quaternion.setFromUnitVectors(up, this.delta.copy(p.velocity).normalize());
+        }
+      }
       if (e.type === 'canHit') this.sparks(e.point, 8);
       if (e.type !== 'shot' && e.type !== 'altFire') continue;
       if (e.type === 'altFire' && e.action === 'shove') continue;
+      if (e.type === 'altFire' && e.action === 'flameCone') {
+        const forward = direction(e.yaw, e.pitch);
+        const length = Math.min(e.range, solidDistance(eye, forward));
+        const base = new T.Vector3(-0.035, -0.18, -0.9).applyQuaternion(camera.quaternion).add(camera.position);
+        for (let i = 0; i < (reduced ? 4 : 12); i++) {
+          const p = this.flame[this.puff++ % this.flame.length];
+          const t = ((i + 1) / (reduced ? 5 : 13)) ** 1.6;
+          const angle = i * 2.4 + e.shotId;
+          const spread = t * length * Math.tan(e.coneDeg * DEG / 2);
+          const radius = e.coneDeg * DEG / 4;
+          const dir = direction(e.yaw + Math.sin(angle) * radius, e.pitch + Math.cos(angle) * radius);
+          this.light(p, 0.21, i % 3 ? 0xff580a : 0xffbe37);
+          p.mesh.position.copy(base).lerp(this.end.copy(eye).addScaledVector(dir, length), t);
+          p.mesh.scale.setScalar(0.045 + spread * 0.32);
+          p.mesh.material.opacity = reduced ? 0.25 : 0.52;
+          p.velocity.copy(dir).multiplyScalar(reduced ? 0 : (1 - t) * length * 3);
+          p.velocity.y += reduced ? 0 : 0.6;
+        }
+        continue;
+      }
       const pull = e.type === 'altFire' && e.action === 'pull';
       if (e.type === 'shot' && !reduced && e.tick - this.lastFlash >= 20) {
         this.lastFlash = e.tick;
@@ -66,26 +103,20 @@ export class FxRenderer {
           p.mesh.rotateZ(i * Math.PI / 3);
         });
       }
-      for (const lane of e.type === 'shot' ? e.lanesDeg : [0]) {
-        const dir = direction(e.yaw - lane * DEG, e.pitch);
-        const wall = solidDistance(eye, dir);
-        this.end.copy(eye).addScaledVector(dir, Math.min(e.range, wall));
-        let hit = false;
-        for (const event of events) {
-          if (event.type !== 'canHit' || event.shotId !== e.shotId) continue;
-          const yaw = Math.atan2(eye.x - event.point.x, eye.z - event.point.z);
-          if (Math.cos(yaw - e.yaw + lane * DEG) > Math.cos(3 * DEG)) {
-            this.end.copy(event.point);
-            hit = true;
-            break;
-          }
-        }
-        if (!hit && wall <= e.range) this.sparks(this.end, 4);
+      const traces = e.type === 'shot' ? e.traces : undefined;
+      const dir = direction(e.yaw, e.pitch);
+      const wall = solidDistance(eye, dir);
+      const target = events.find(event => event.type === 'canHit' && event.shotId === e.shotId);
+      const end = target?.type === 'canHit' ? target.point : this.end.copy(eye).addScaledVector(dir, Math.min(wall, e.range));
+      for (const trace of traces ?? [{ end, wall: !target && wall <= e.range }]) {
+        const start = trace.start ?? this.origin;
+        this.end.copy(trace.end);
+        if (trace.wall) this.sparks(this.end, 4);
         const p = this.beams[this.beam++ % this.beams.length];
         this.light(p, pull ? 0.32 : e.type === 'shot' ? 0.093 : 0.18,
           pull ? 0xd8a53b : e.type === 'shot' ? 0xffedab : 0xff8048);
-        p.mesh.position.lerpVectors(this.origin, this.end, 0.5);
-        this.delta.subVectors(this.end, this.origin);
+        p.mesh.position.lerpVectors(start, this.end, 0.5);
+        this.delta.subVectors(this.end, start);
         const radius = e.type === 'shot' ? 1 : 2.5;
         p.mesh.scale.set(radius, this.delta.length(), radius);
         p.mesh.quaternion.setFromUnitVectors(up, this.delta.normalize());
@@ -94,12 +125,17 @@ export class FxRenderer {
   }
 
   update(dt: number) {
-    for (const entries of [this.beams, this.chips, this.flash]) {
+    for (const entries of [this.beams, this.chips, this.flash, this.flame, this.brass]) {
       for (const p of entries) {
         if (!p.mesh.visible) continue;
         p.remaining -= dt;
         p.mesh.visible = p.remaining > 0;
         p.mesh.material.opacity = Math.max(0, p.remaining / p.life);
+        if (entries === this.brass) p.mesh.position.addScaledVector(p.velocity, dt);
+        if (entries === this.flame) {
+          p.mesh.position.addScaledVector(p.velocity, dt);
+          p.mesh.material.opacity *= p.velocity.lengthSq() ? 0.52 : 0.25;
+        }
         if (entries === this.chips) {
           p.velocity.y -= 14 * dt;
           p.mesh.position.addScaledVector(p.velocity, dt);

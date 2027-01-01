@@ -30,6 +30,8 @@ export interface PartAnimHooks {
 
 export interface PartMounts {
   frontCollar?: T.Object3D;
+  /** Local identity at rest. Carries the existing tip socket during extension. */
+  tipCarrier?: T.Object3D;
   muzzleTip?: T.Object3D;
   hooks?: PartAnimHooks;
 }

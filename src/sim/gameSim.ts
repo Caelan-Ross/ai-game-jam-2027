@@ -1,10 +1,14 @@
 import { MovementSim, WALK_RAMP, nearVise } from './movement/movementSim';
-import { AUTO_RESET_TICKS, CanSim } from './range/canSim';
+import { AUTO_RESET_TICKS, CanSim, biteDistance } from './range/canSim';
+import { FIXED_HZ } from './types';
 import type { Fit, Preset, Result, SimEvent, SimInput, Vec3, WeaponId } from './types';
 import { WeaponSim } from './weapons/weaponSim';
 
 export const PRESETS: Record<Preset, Vec3> = {
   'firing-line': { x: 0, y: 0, z: 0 },
+  'at-bite-rail': { x: 2, y: 0, z: -0.4 },
+  'fan-line': { x: 0, y: 0, z: -2.7 },
+  'spear-line': { x: 0, y: 0, z: -4.5 },
   'at-vise': { x: -3.4, y: 0, z: -0.4 },
   'at-ramp': { x: (WALK_RAMP.min.x + WALK_RAMP.max.x) / 2, y: 0, z: -1 },
   'close-to-table': { x: 0, y: 0, z: -6.5 },
@@ -83,12 +87,13 @@ export class GameSim {
 
   jumpToState(preset: Preset) {
     this.player = new MovementSim(PRESETS[preset]);
+    this.weapons.releaseAnchor();
     this.docked = false;
     this.clearInput();
   }
 
   dockVise() {
-    if (this.paused || this.weapons.busy || !nearVise(this.player.position)) return false;
+    if (this.paused || this.weapons.clamped || this.weapons.busy || !nearVise(this.player.position)) return false;
     this.clearInput();
     this.docked = true;
     return true;
@@ -125,17 +130,39 @@ export class GameSim {
     if (input.cancel) this.player.clearInput();
     const { lookYaw, lookPitch, ...actions } = input;
     this.player.look({ lookYaw, lookPitch });
-    const attack = this.weapons.step(actions, tick, this.player.yaw, this.player.pitch, events);
+    const player = this.player;
+    player.yaw = this.weapons.constrainYaw(player.yaw);
+    const { position: pos, yaw, pitch, velocity } = player;
+    const intent = this.weapons.beginStep(actions, tick, yaw, pitch, events, {
+      grounded: player.grounded, sprinting: player.sprinting,
+      railDistance: biteDistance(pos, yaw, pitch),
+      stationary: player.grounded && !actions.moveX && !actions.moveZ && !actions.jumpHeld && !actions.jumpPressed &&
+        !velocity.x && !velocity.z && pos.x === player.previousPosition.x && pos.z === player.previousPosition.z,
+    });
+    const travel = this.weapons.travel;
+    if (travel) this.player.setImpulse(-Math.sin(travel.yaw) * travel.distance,
+      -Math.cos(travel.yaw) * travel.distance, travel.ticks, true);
     const plan = this.weapons.plan;
-    if (attack?.type === 'shot' && plan.weapon !== 'spear' && plan.brakeTicks) {
+    const movementEvents: SimEvent[] = [];
+    const eye = this.player.step(actions, tick, movementEvents, {
+      deferImpulse: true, ads: this.weapons.aiming, rooted: this.weapons.movementLocked || this.docked,
+      fullAdsSpeed: plan.weapon !== 'spear' && plan.fullAdsSpeed,
+      blockSprint: this.weapons.winding || (plan.weapon === 'spear' ? !!(intent || actions.primaryHeld || actions.primaryPressed)
+        : !plan.sprintFire && !!(intent || (plan.trigger === 'hold' && actions.primaryHeld))),
+    });
+    const speed = Math.hypot(pos.x - player.previousPosition.x, pos.z - player.previousPosition.z) * FIXED_HZ;
+    const magnet = this.weapons.rifle.magnetPickup;
+    if (magnet || (player.grounded && pos.y === 0)) {
+      this.range.collect(eye, speed, magnet, rounds => this.weapons.collect(rounds), tick, events);
+    }
+    const attack = this.weapons.finishStep(intent, events);
+    events.push(...movementEvents);
+    if (attack?.type === 'shot' && plan.weapon !== 'spear' && plan.brakeTicks && !this.weapons.absorbsBrake) {
       this.player.setImpulse(Math.sin(attack.yaw) * plan.brakeDistance,
         Math.cos(attack.yaw) * plan.brakeDistance, plan.brakeTicks);
     }
-    const eye = this.player.step(actions, tick, events, {
-      fullAdsSpeed: plan.weapon !== 'spear' && plan.fullAdsSpeed,
-      blockSprint: plan.weapon === 'spear' ? !!(attack || actions.primaryHeld || actions.primaryPressed)
-        : !plan.sprintFire && !!(attack || (plan.trigger === 'hold' && actions.primaryHeld)),
-    });
+    this.player.applyImpulse();
+    this.range.sight(eye, yaw, pitch, this.weapons.aiming && plan.weapon === 'rifle' ? plan : null, tick);
     if (this.docked && !nearVise(this.player.position)) this.undockVise();
     if (attack) {
       const before = this.range.knockedCount;

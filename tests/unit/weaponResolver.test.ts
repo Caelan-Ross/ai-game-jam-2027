@@ -5,7 +5,7 @@ function combinations(weapon: WeaponId) {
   let tuples: PartId[][] = [[]];
   SOCKETS[weapon].forEach((_, index) => {
     const options = (Object.keys(PARTS) as PartId[]).filter(id =>
-      PARTS[id].weapon === weapon && PARTS[id].socket === index + 1);
+      PARTS[id].tier === 'S' && PARTS[id].weapon === weapon && PARTS[id].socket === index + 1);
     tuples = tuples.flatMap(tuple => options.map(id => [...tuple, id]));
   });
   return tuples;
@@ -14,7 +14,7 @@ function combinations(weapon: WeaponId) {
 describe('socket resolution', () => {
   for (const weapon of ['rifle', 'revolver', 'spear'] as const) {
     const tuples = combinations(weapon);
-    it(`covers every ${weapon} permutation`, () => {
+    it(`covers every original slice ${weapon} permutation`, () => {
       expect(tuples).toHaveLength(weapon === 'rifle' ? 32 : 2);
     });
     for (const ids of tuples) {
@@ -32,7 +32,7 @@ describe('socket resolution', () => {
           expect(plan.lanesDeg.length * plan.damagePerLane).toBeCloseTo(plan.damage);
           expect(plan.zoom).toBe(ids[4] === 'tube_sight' ? 3 : 1);
           expect(plan.brakeTicks).toBe(ids[5] === 'whistle_cap' ? 0 : 6);
-          expect(plan.alt.resetTicks).toBe(ids[6] === 'rusted_harpoon' ? 240 : 180);
+          expect('resetTicks' in plan.alt && plan.alt.resetTicks).toBe(ids[6] === 'rusted_harpoon' ? 240 : 180);
         } else if (plan.weapon === 'revolver') {
           expect(plan.drawTicks).toBe(ids[2] === 'rag_grip' ? 9 : 18);
           expect(plan.sprintFire).toBe(true);

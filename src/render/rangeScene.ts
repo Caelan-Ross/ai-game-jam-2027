@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { CAN_HEIGHT, CAN_OFFSETS, CAN_RADIUS, PLATFORM, RAMPS, RANGE, SOLIDS, TABLE, VISE,
+import { AMMO_POSITIONS, BITE_RAIL, CAN_HEIGHT, CAN_OFFSETS, CAN_RADIUS, PLATFORM, RAMPS, RANGE, SOLIDS, TABLE, VISE,
   WALLS, rampHeight, type Box, type Ramp, type SimSnapshot } from '../sim';
 import { PALETTE as P, createFacetedCylinder, createRangeFloorTexture,
   createScrapMaterial, disposeObjectTree } from './lowPolyFactory';
@@ -28,13 +28,14 @@ class Steelwork {
     this.add(new T.BoxGeometry(w, h, d).rotateX(rx).rotateZ(rz).rotateY(ry).translate(x, y, z), color);
   }
 
-  build(scene: T.Scene, shadows = true) {
+  build(scene: T.Object3D, shadows = true) {
     const mat = createScrapMaterial({ color: 0xffffff, metalness: 0.08 });
     mat.vertexColors = true;
     const mesh = new T.Mesh(mergeGeometries(this.pieces), mat);
     mesh.castShadow = mesh.receiveShadow = shadows;
     scene.add(mesh);
     this.pieces.forEach(g => g.dispose());
+    return mesh;
   }
 }
 
@@ -187,13 +188,35 @@ function makeCan() {
   barb.rotation.x = -1.16;
   barb.position.z = 0.15;
   group.add(barb);
-  return { group, body, stripe, barb };
+  const outline = new T.Mesh(new T.CylinderGeometry(0.127, 0.127, 0.31, 8, 1, true),
+    new T.MeshBasicMaterial({ wireframe: true, color: 0x78ffff, depthTest: false, depthWrite: false }));
+  outline.renderOrder = 10;
+  group.add(outline);
+  const shield = new T.Mesh(new T.BoxGeometry(0.14, 0.15, 0.024), createScrapMaterial({ color: P.steel }));
+  shield.position.z = CAN_RADIUS;
+  const flag = new T.Mesh(new T.BoxGeometry(0.04, 0.09, 0.04), createScrapMaterial({ color: P.pipe }));
+  flag.position.y = 0.18;
+  group.add(shield, flag);
+  return { group, body, stripe, barb, outline, shield, flag };
 }
 
 export class RangeScene {
   readonly scene = new T.Scene();
   readonly sun = new T.DirectionalLight(P.sunKey, 3.1);
   private cans = CAN_OFFSETS.map(makeCan);
+  private pickups = AMMO_POSITIONS.map(({ x, z }) => {
+    const pile = new Steelwork();
+    pile.box(0, 0.022, 0, 0.32, 0.044, 0.21, P.oil);
+    for (let i = 0; i < 6; i++) {
+      const u = (i % 3 - 1) * 0.096, v = i < 3 ? -0.05 : 0.05;
+      pile.add(new T.CylinderGeometry(0.037, 0.042, 0.14, 8).translate(u, 0.11, v), 0xffbd37);
+      pile.add(new T.CylinderGeometry(0.011, 0.036, 0.065, 8).translate(u, 0.21, v), P.wornEdge);
+    }
+    const mesh = pile.build(this.scene, false);
+    mesh.position.set(x, 0, z);
+    return mesh;
+  });
+  private guides = new T.Group();
 
   constructor() {
     const { scene, sun } = this;
@@ -212,6 +235,7 @@ export class RangeScene {
     sun.shadow.needsUpdate = true;
     scene.add(sun, sun.target);
     skyline(scene);
+    scene.add(this.guides);
 
     const ground = createScrapMaterial({ color: 0xffedd6, metalness: 0 });
     ground.map = createRangeFloorTexture();
@@ -223,6 +247,18 @@ export class RangeScene {
     const yard = new Steelwork();
     for (const b of SOLIDS) {
       if (WALLS.includes(b)) wall(yard, b);
+      else if (b === BITE_RAIL) {
+        const x = mid(b, 'x'), z = mid(b, 'z'), w = span(b, 'x');
+        yard.box(x, 0.525, z, w, b.max.y, span(b, 'z'), P.darkSteel);
+        for (const side of [-1, 1]) {
+          const face = z + side * 0.104;
+          yard.box(x, 0.88, face, w, 0.24, 0.01, P.oil);
+          for (let i = -3; i <= 3; i++) yard.box(x + i * 0.21, 0.88, face + side * 0.01,
+            0.105, 0.235, 0.012, P.pipe, 0, 0, -0.48);
+          yard.box(x + side * 0.69, 0.36, z, 0.1, 0.72, 0.23, P.oldOxide);
+        }
+        yard.box(x, 1.026, z, w, 0.048, 0.232, P.wornEdge);
+      }
       else if (b === PLATFORM) yard.box(mid(b, 'x'), b.max.y / 2, mid(b, 'z'), span(b, 'x'), b.max.y, span(b, 'z'), P.concrete);
       else if (b === VISE || b === TABLE) bench(yard, b);
     }
@@ -260,9 +296,18 @@ export class RangeScene {
     for (const can of this.cans) scene.add(can.group);
   }
 
-  update(range: SimSnapshot['range'], alpha: number) {
+  update(range: SimSnapshot['range'], alpha: number, tick: number) {
+    this.pickups.forEach((mesh, i) => { mesh.visible = range.pickups[i] > 0; });
+    while (this.guides.children.length < range.guides.length) {
+      this.guides.add(new T.Mesh(new T.OctahedronGeometry(0.04),
+        new T.MeshBasicMaterial({ color: 0xffdb49, depthTest: false, depthWrite: false })));
+    }
+    this.guides.children.forEach((mark, i) => {
+      mark.visible = !!range.guides[i];
+      if (mark.visible) mark.position.copy(range.guides[i]);
+    });
     for (const c of range.cans) {
-      const { group, body, stripe, barb } = this.cans[c.id];
+      const { group, body, stripe, barb, outline, shield, flag } = this.cans[c.id];
       const { previousPosition: a, position: b, previousRotation: r, rotation: s } = c;
       const mix = T.MathUtils.lerp;
       const y = mix(a.y, b.y, alpha) + (c.settled ? CAN_RADIUS : CAN_HEIGHT / 2);
@@ -274,6 +319,13 @@ export class RangeScene {
       body.color.setHex(c.rust ? P.rust : P.canTin);
       stripe.color.setHex(c.rust ? P.oldOxide : P.canStripe);
       barb.visible = c.rust;
+      shield.visible = c.guard && c.standing;
+      flag.visible = c.windingUp && c.standing;
+      outline.visible = c.markedUntil > tick;
+      body.emissive.setHex(c.scorch ? 0xff5108 : 0);
+      body.emissiveIntensity = c.scorch ? Math.min(1, (c.scorchUntil - tick) / 30) : 0;
+      stripe.emissive.setHex(c.scorch ? 0xff9900 : P.canStripe);
+      stripe.emissiveIntensity = c.scorch ? 1 : 0.28;
     }
   }
 

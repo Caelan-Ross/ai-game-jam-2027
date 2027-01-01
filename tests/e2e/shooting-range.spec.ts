@@ -1,6 +1,6 @@
 import { expect, test as base, type Page } from '@playwright/test';
 import type { GameApp } from '../../src/app/GameApp';
-import type { Preset } from '../../src/sim';
+import { listParts, type Preset, type WeaponId } from '../../src/sim';
 import { monitorPage, restrictOrigin } from './helpers';
 
 type State = ReturnType<GameApp['debug']['getSnapshot']>;
@@ -187,7 +187,7 @@ test('field menu locks cores, fits Sawblade and Scrap Brake, which pushes the pl
   for (const n of [1, 2]) {
     const group = page.locator(`[data-socket="${n}"]`);
     await expect(group).toContainText('AT VISE ONLY');
-    await expect(group.locator('button:disabled')).toHaveCount(2);
+    await expect(group.locator('button:disabled')).toHaveCount(3);
     await key(page, 'Digit' + n);
   }
   await key(page, 'Digit6');
@@ -377,4 +377,239 @@ test('denied pointer lock keeps drag aiming, pause hotkeys and range reset usabl
   await key(page, 'KeyP');
   await until(page, s => !s.paused && !s.weapon.ads, 'resume clears ADS');
   expect((await snapshot(page)).weapon.ammo.rifle.loaded).toBe(17);
+});
+
+const tab = (page: Page, weapon: WeaponId) => page.locator('[data-action="kit:' + weapon + '"]').click();
+async function fit(page: Page, id: string) {
+  const button = page.locator('[data-part="' + id + '"]');
+  await button.click();
+  await expect(button).toHaveAttribute('aria-pressed', 'true');
+  await until(page, s => !s.weapon.fit && Object.values(s.weapon.plans).some(p => p.partIds.includes(id)),
+    id + ' seated');
+}
+
+test('vise and field tabs list the registry and fit all 43 parts, including holstered weapons', async ({ page }) => {
+  test.setTimeout(120_000);
+  await engage(page);
+  await dock(page);
+  const seen = new Set<string>();
+  for (const mode of ['vise', 'field']) {
+    if (mode === 'field') {
+      await undock(page);
+      await key(page, 'KeyQ');
+    }
+    for (const weapon of ['rifle', 'revolver', 'spear'] as const) {
+      await tab(page, weapon);
+      const parts = listParts({ weapon });
+      const buttons = page.locator('[data-part]');
+      expect(await buttons.evaluateAll(nodes => nodes.map(n => n.getAttribute('data-part')))).toEqual(parts.map(p => p.id));
+      await expect(buttons.locator('small')).toHaveText(parts.map(p => p.summary));
+      await expect(buttons.locator('.origin')).toHaveText(parts.map(p => p.origin));
+      if (mode === 'field') {
+        await expect(page.locator('.swap-buttons .core:enabled')).toHaveCount(0);
+        const originalIds = (await snapshot(page)).weapon.plans[weapon].partIds;
+        const ring = parts.find(p => p.mode === 'field' && !originalIds.includes(p.id));
+        if (ring) await fit(page, ring.id);
+        continue;
+      }
+      // All starters are initially seated. Cycle every socket through all its alternatives and back.
+      const original = (await snapshot(page)).weapon.plans[weapon].partIds;
+      for (const part of parts.filter(p => !original.includes(p.id))) {
+        await fit(page, part.id);
+        seen.add(part.id);
+      }
+      for (const id of original) {
+        await fit(page, id);
+        seen.add(id);
+      }
+      expect((await snapshot(page)).docked).toBe(true);
+    }
+    expect(seen.size).toBe(43);
+  }
+  await key(page, 'KeyQ');
+});
+
+test('Magnet loads from loose rounds in motion, ignores R and refills without spending reserve', async ({ page }) => {
+  await engage(page);
+  await key(page, 'KeyQ');
+  await fit(page, 'magnet_mag');
+  await key(page, 'KeyQ');
+  await expect(ammo(page)).toHaveText('0 / 54');
+  await page.keyboard.down('KeyW');
+  await expect(ammo(page)).toHaveText('18 / 54');
+  await page.keyboard.up('KeyW');
+  await until(page, s => !s.player.velocity.z, 'stopped with full magnet');
+  for (let n = 1; n <= 3; n++) {
+    await fire(page);
+    await until(page, s => s.range.totalShots === n && !s.weapon.cycleTicks, 'cycle rifle');
+  }
+  await key(page, 'KeyR');
+  const before = await snapshot(page);
+  await until(page, s => s.tick > before.tick + 72, 'manual reload window elapsed');
+  await expect(ammo(page)).toHaveText('15 / 54');
+  expect((await snapshot(page)).weapon.reloadTicks).toBe(0);
+  await page.keyboard.down('KeyW');
+  await page.keyboard.down('KeyA');
+  await expect(ammo(page)).toHaveText('18 / 54');
+  await page.keyboard.up('KeyA');
+  await page.keyboard.up('KeyW');
+  expect((await snapshot(page)).range.pickups.reduce((sum, n) => sum + n, 0)).toBe(15);
+  await key(page, 'KeyT');
+  await until(page, s => s.range.pickups.every(n => n === 6), 'restore loose rounds');
+});
+
+test.describe('attachment impact frames', () => {
+  test.use({ captureImpact: true });
+  async function freeze(page: Page) {
+    await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 500));
+  }
+
+  test('Pile Driver locks to the bite rail and blocks inputs through the full rip', async ({ page }) => {
+    await engage(page);
+    await dock(page);
+    await fit(page, 'pile_driver');
+    await fit(page, 'barrier_clamp');
+    await undock(page);
+    await jump(page, 'at-bite-rail');
+    await until(page, s => s.player.yaw > 0.2, 'face the center can from the rail');
+    await key(page, 'KeyF');
+    await until(page, s => s.weapon.clamped, 'jaws locked');
+    const pos = (await snapshot(page)).player.position;
+    await page.keyboard.down('KeyW');
+    await freeze(page);
+    await page.mouse.down();
+    await page.mouse.up();
+    await page.clock.runFor(48);
+    const impact = await snapshot(page);
+    expect(impact.range.knockedCount).toBe(1);
+    expect(impact.player.position).toEqual(pos);
+    expect(impact.weapon.recoil.pitch * 180 / Math.PI).toBeGreaterThan(0.3);
+    expect(impact.weapon.recoil.pitch * 180 / Math.PI).toBeLessThanOrEqual(0.5);
+    await expect(page.getByTestId('tool-state')).toContainText('Clamped');
+    await capture(page, '04-barrier-clamp-pile-driver');
+    await key(page, 'KeyF');
+    await page.clock.runFor(48);
+    const ripping = await snapshot(page);
+    expect(ripping.weapon.ripTicks).toBeGreaterThan(110);
+    await page.clock.resume();
+    await until(page, s => s.weapon.ripTicks < 75, 'halfway out');
+    await key(page, 'Digit2');
+    await key(page, 'KeyR');
+    await fire(page);
+    const mid = await snapshot(page);
+    expect(mid.weapon).toMatchObject({ clamped: true, active: 'rifle', reloadTicks: 0 });
+    expect(mid.range.totalShots).toBe(1);
+    expect(mid.player.position).toEqual(pos);
+    await until(page, s => !s.weapon.clamped && s.player.position.z < pos.z, 'move after release');
+    await page.keyboard.up('KeyW');
+    expect((await snapshot(page)).tick).toBeGreaterThanOrEqual(ripping.tick + ripping.weapon.ripTicks);
+  });
+
+  test('Flame Lance renders pulses, scorches visible targets and regenerates while idle', async ({ page }) => {
+    await engage(page);
+    await key(page, 'KeyQ');
+    await fit(page, 'flame_lance');
+    await key(page, 'KeyQ');
+    await jump(page, 'fan-line');
+    await until(page, s => s.player.pitch < -0.09, 'stand 5.3 m from cans');
+    await freeze(page);
+    await page.keyboard.down('KeyF');
+    await page.clock.runFor(160);
+    const s = await snapshot(page);
+    expect(s.weapon.fuel).toBe(18);
+    expect(s.flameParticles).toBeGreaterThan(0);
+    expect(s.range.cans.filter(c => c.scorch && !c.standing)).toHaveLength(3);
+    await capture(page, '05-flame-lance');
+    await page.keyboard.up('KeyF');
+    await page.clock.resume();
+    await until(page, state => state.weapon.fuel === 20, 'regenerate both pulses');
+  });
+
+  test('Slag Three fans Scrap Bell, Ripcord steps, Slide Pole reaches and Dock Haft kicks back', async ({ page }) => {
+    await engage(page);
+    await dock(page);
+    await tab(page, 'revolver');
+    for (const id of ['slag_three', 'scrap_bell', 'ripcord_grip']) await fit(page, id);
+    await tab(page, 'spear');
+    await fit(page, 'slide_pole');
+    await undock(page);
+    await equip(page, 2);
+    await key(page, 'KeyR');
+    await expect(ammo(page)).toHaveText('3 / 18');
+    await jump(page, 'fan-line');
+    await until(page, s => s.player.pitch < -0.09, 'line up three cans');
+    await freeze(page);
+    await page.mouse.down();
+    await page.mouse.up();
+    await page.clock.runFor(48);
+    expect((await snapshot(page)).range.knockedCount).toBe(3);
+    await expect(ammo(page)).toHaveText('2 / 18');
+    await capture(page, '06-revolver-scrap-bell');
+    await page.clock.resume();
+    await key(page, 'KeyF');
+    await until(page, s => s.player.position.x >= 1.19, 'sidestep right');
+    await equip(page, 3);
+    await key(page, 'KeyT');
+    await until(page, s => !s.range.knockedCount, 'reset after the fan volley');
+    await jump(page, 'spear-line');
+    await until(page, s => s.player.pitch < -0.15 && !s.range.knockedCount, 'aim from 3.5 m');
+    await page.mouse.down();
+    await until(page, s => s.weapon.heavy, 'charge Slide Pole');
+    await page.mouse.up();
+    await until(page, s => !s.range.cans[2].standing && !s.weapon.lockTicks, 'extended tip hits the center can');
+    await dock(page);
+    await fit(page, 'dock_haft');
+    await undock(page);
+    await jump(page, 'close-to-table');
+    await page.mouse.down();
+    await until(page, s => s.weapon.heavy, 'charge Dock Haft');
+    await page.mouse.up();
+    await until(page, s => s.player.position.z >= -5.61, 'recoil after contact or miss');
+    expect((await snapshot(page)).player.position.z).toBeCloseTo(-5.6);
+  });
+});
+
+test('sight previews the delayed split on the backstop and the two end cans exercise interrupt and guard break', async ({ page }) => {
+  await engage(page);
+  await dock(page);
+  await fit(page, 'sawblade_sight');
+  await fit(page, 'choke_cone');
+  await tab(page, 'revolver');
+  await fit(page, 'ticket_punch');
+  await tab(page, 'spear');
+  await fit(page, 'breaker_wedge');
+  await undock(page);
+  await page.evaluate(() => window.__RANGE_DEBUG__.setLook(0, 0));
+  await page.mouse.down({ button: 'right' });
+  await until(page, s => s.range.guides.length === 3, 'three fallback paths on the backstop');
+  const [left, center, right] = (await snapshot(page)).range.guides;
+  expect(center.z).toBeCloseTo(-14);
+  expect(right.x - left.x).toBeCloseTo(4 * Math.tan(Math.PI / 45));
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.mouse.up({ button: 'right' });
+  await until(page, s => s.range.totalShots === 1, 'fire split shot');
+  expect((await snapshot(page)).range.knockedCount).toBe(0);
+
+  await equip(page, 2);
+  await page.evaluate(() => window.__RANGE_DEBUG__.setLook(Math.atan2(1.7, 8), Math.atan2(-0.56, Math.hypot(8, 1.7))));
+  await page.mouse.down({ button: 'right' });
+  await until(page, s => s.weapon.ads && s.weapon.effectiveRange === 45 && s.player.yaw > 0.2, 'aim at flagged can');
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.mouse.up({ button: 'right' });
+  await until(page, s => s.range.cans[0].interrupted, 'interrupt the left can');
+  await equip(page, 3);
+  await jump(page, 'close-to-table');
+  await until(page, s => s.player.pitch < -0.3, 'close to guard');
+  await page.evaluate(() => window.__RANGE_DEBUG__.setLook(-Math.atan2(1.7, 1.5), Math.atan2(-0.56, Math.hypot(1.5, 1.7))));
+  await until(page, s => s.player.yaw < -0.8, 'aim at shielded can');
+  await page.mouse.down();
+  await page.mouse.up();
+  await until(page, s => s.range.totalShots === 3 && !s.weapon.lockTicks, 'light thrust blocked');
+  expect((await snapshot(page)).range.cans[4]).toMatchObject({ guard: true, standing: true });
+  await page.mouse.down();
+  await until(page, s => s.weapon.heavy, 'charge Breaker Wedge');
+  await page.mouse.up();
+  await until(page, s => !s.range.cans[4].guard && !s.range.cans[4].standing, 'break guard and hit');
 });

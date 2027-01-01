@@ -1,5 +1,5 @@
 import * as T from 'three';
-import type { WeaponId } from '../../sim';
+import { registerPart, type PartDefinition, type WeaponId } from '../../sim';
 import { ScrapKit, disposeHardware } from './frames';
 import { registerRifleParts } from './parts/rifleParts';
 import { registerRevolverParts } from './parts/revolverParts';
@@ -12,6 +12,16 @@ export const registerPartModel: RegisterPartModel = (id, factory) => {
   if (factories.has(id)) throw new Error('Duplicate part model: ' + id);
   factories.set(id, factory);
 };
+
+export function unregisterPartModel(id: string) { return factories.delete(id); }
+
+/** One call for a new fitting. Keep Three.js out of the headless catalog. */
+export function registerAttachment(def: PartDefinition, draw: Parameters<PartRegistrar>[3]) {
+  if (factories.has(def.id)) throw new Error('Duplicate part model: ' + def.id);
+  const part = registerPart(def);
+  registrar(part.weapon)(part.socket, part.id, part.origin, draw);
+  return part;
+}
 
 export function getPartModelFactory(id: string) { return factories.get(id); }
 export function listRegisteredPartModels() { return [...factories.keys()]; }
@@ -104,6 +114,10 @@ export class WeaponAssembly {
       const adapter = sockets.get(6)!;
       adapter.position.set(0, 0, 0);
       collar.add(adapter);
+    }
+    if (weapon === 'spear' && this.parts.get(1) !== next.get(1)) {
+      const carrier = next.get(1)?.tipCarrier ?? this.frame.root;
+      carrier.add(sockets.get(2)!);
     }
     for (const [socket, model] of next) {
       const previous = this.parts.get(socket);

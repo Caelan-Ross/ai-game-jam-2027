@@ -191,7 +191,7 @@ export function registerRifleParts(part: PartRegistrar) {
     const foot = k.moving('hinged-spade', 0, -32, 315);
     foot.box(P.darkSteel, 0, -49, -118, 84, 44, 255);
     foot.box(P.rail, 0, -75, -245, 179, 95, 32);
-    return { hooks: { update(w) { foot.root.rotation.x = w.ads ? -1.35 : 0; } } };
+    return { hooks: { update(w) { foot.root.rotation.x = w.planted ? -1.35 : 0; } } };
   });
 
   part(4, 'spring_sling', 'Salvage', k => {
@@ -318,7 +318,7 @@ function registerTools(part: PartRegistrar) {
     k.rod(P.pipe, [-203, 22, -327], [-182, 22, -274], 19, 0);
     k.pipe(P.pipe, -64, 0, -218, 62, 32, 8);
     return { hooks: { update(w, dt) {
-      if (w.toolCooldowns.tow_hook) reel.root.rotation.z += dt * 5;
+      if (w.toolCooldowns[w.plans.rifle.partIds[6]]) reel.root.rotation.z += dt * 5;
     } } };
   });
 
@@ -340,7 +340,8 @@ function registerTools(part: PartRegistrar) {
 
   part(7, 'barrier_clamp', 'Rail', k => {
     k.forging(P.steel, -46, -74, -51, 107, 197, 95, 19);
-    k.box(P.rail, -60, 64, -14, 39, 197, 48, [0, 0, 0.53]);
+    const lever = k.moving('clamp-lever', -42, 10, -14);
+    lever.box(P.rail, -18, 54, 0, 39, 197, 48, [0, 0, 0.53]);
     k.pipe(P.wornEdge, -42, 10, 19, 25, 22, 6);
     for (const s of sides) {
       k.box(P.darkSteel, -53, -111 + 70 * s, -185, 137, 33, 251);
@@ -349,5 +350,10 @@ function registerTools(part: PartRegistrar) {
         k.rod(P.wornEdge, [-55, -111 + 55 * s, z], [-55, -111 + 25 * s, z], 19, 2);
       }
     }
+    return { hooks: { update(w) {
+      const alt = w.plans.rifle.alt;
+      const lock = w.ripTicks && alt.action === 'barrierClamp' ? w.ripTicks / alt.ripTicks : Number(w.clamped);
+      lever.root.rotation.z = lock * -1.1;
+    } } };
   });
 }

@@ -15,6 +15,8 @@ import type { AudioManager } from '../../toolkit/src/audio/AudioManager';
 
 const ALL_SOUNDS: RangeSoundId[] = [
   'boltShot',
+  'pileShot',
+  'flamePulse',
   'ratchetShot',
   'ratchetVent',
   'ratchetJam',

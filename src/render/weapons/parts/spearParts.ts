@@ -23,13 +23,22 @@ export function registerSpearParts(part: PartRegistrar) {
   });
 
   part(1, 'slide_pole', 'Pipe', k => {
+    const sleeve = k.moving('telescoping-section', 0, 0, 0);
+    sleeve.pipe(P.wornEdge, 0, 0, -607, 29, 768);
     for (let i = 0; i < 3; i++) {
       const z = 722 - i * 571;
       const radius = 63 - 13 * i;
-      k.pipe(i === 1 ? P.steel : P.darkSteel, 0, 0, z - 285, radius, 570);
-      k.pipe(P.pipe, 0, 0, z - 549, radius + 8, 42);
-      k.pipe(P.wornEdge, 0, 0, z - 501, radius + 3, 12);
+      const segment = i === 2 ? sleeve : k;
+      segment.pipe(i === 1 ? P.steel : P.darkSteel, 0, 0, z - 285, radius, 570);
+      segment.pipe(P.pipe, 0, 0, z - 549, radius + 8, 42);
+      segment.pipe(P.wornEdge, 0, 0, z - 501, radius + 3, 12);
     }
+    return { tipCarrier: sleeve.root, hooks: { update(w, dt) {
+      const plan = w.plans.spear;
+      const extra = (plan.heavyRange ?? plan.range) - plan.range;
+      sleeve.root.position.z = w.thrust?.heavy ? -extra * 0.35 * w.thrust.progress
+        : Math.min(0, sleeve.root.position.z + dt * 1.6);
+    } } };
   });
 
   part(1, 'dock_haft', 'Salvage', k => {

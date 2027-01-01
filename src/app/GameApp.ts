@@ -8,7 +8,7 @@ import { RangeScene } from '../render/rangeScene';
 import { ViewmodelRenderer } from '../render/viewmodelRenderer';
 import { FxRenderer } from '../render/fxRenderer';
 import { CAN_HEIGHT, EYE_HEIGHT, FIXED_HZ, GameSim, PARTS, PRESETS, TABLE,
-  type PartId, type Preset, type SimEvent, type SimInput } from '../sim';
+  type Preset, type SimEvent, type SimInput } from '../sim';
 import { RangeHud, choices, slots, type Overlay } from '../ui/hud';
 
 const sounds: Partial<Record<SimEvent['type'], RangeSoundId>> = {
@@ -19,9 +19,10 @@ const sounds: Partial<Record<SimEvent['type'], RangeSoundId>> = {
 
 function sound(e: SimEvent) {
   switch (e.type) {
-    case 'shot': return e.weapon === 'revolver' ? 'revolverShot'
-      : e.partIds.includes('ratchet') ? 'ratchetShot' : 'boltShot';
-    case 'altFire': return e.action === 'pull' ? 'altTowHook' : e.action === 'impale' ? 'altHarpoon' : 'spearSwing';
+    case 'shot': return e.audioCue ?? (e.weapon === 'revolver' ? 'revolverShot' : 'boltShot');
+    case 'anchorChange': return e.state === 'miss' ? 'dryClick' : e.state === 'ripping' ? 'reloadStart' : 'benchClamp';
+    case 'ammoPickup': return 'reloadSeat';
+    case 'altFire': return e.action === 'flameCone' ? 'flamePulse' : e.action === 'pull' ? 'altTowHook' : e.action === 'impale' ? 'altHarpoon' : 'spearSwing';
     case 'partSwapped': return PARTS[e.partId].mode === 'bench' ? 'benchClamp' : 'fieldFit';
     case 'canHit': return e.weapon === 'spear' ? 'spearHit' : 'canHit';
     default: return sounds[e.type];
@@ -102,7 +103,7 @@ export class GameApp {
 
   readonly debug = {
     getSnapshot: () => ({ ...this.sim.getSnapshot(), engaged: this.engaged,
-      overlay: this.overlay, muted: this.audio.isMuted, fov: this.camera.fov }),
+      flameParticles: this.fx.flameParticles, overlay: this.overlay, muted: this.audio.isMuted, fov: this.camera.fov }),
     jumpToState: (preset: Preset) => this.jump(preset),
     setLook: (yaw: number, pitch: number) => { this.look = { yaw, pitch }; },
     setAutoReset: (enabled: boolean) => this.sim.setAutoReset(enabled),
@@ -128,7 +129,9 @@ export class GameApp {
     this.clearControls();
     const targetZ = (TABLE.min.z + TABLE.max.z) / 2;
     const pitch = Math.atan2(TABLE.max.y + CAN_HEIGHT / 2 - EYE_HEIGHT, PRESETS[preset].z - targetZ);
-    this.look = { yaw: 0, pitch: preset === 'firing-line' || preset === 'close-to-table' ? pitch : 0 };
+    const yaw = Math.atan2(PRESETS[preset].x, PRESETS[preset].z - targetZ);
+    this.look = preset === 'at-bite-rail' ? { yaw, pitch: Math.atan(Math.tan(pitch) * Math.cos(yaw)) }
+      : { yaw: 0, pitch: preset === 'at-ramp' || preset === 'at-vise' ? 0 : pitch };
   }
 
   private resize = () => {
@@ -191,12 +194,16 @@ export class GameApp {
     else if (id === 'reset') this.sim.resetRange();
     else if (id === 'mute') this.audio.toggleMute();
     else if (id === 'shake') this.sim.reducedShake = !this.sim.reducedShake;
-    else if (Object.hasOwn(PARTS, id)) {
-      const part = PARTS[id as PartId];
+    else if (id.startsWith('kit:')) {
+      const selected = slots.find(w => w === id.slice(4));
+      if (selected) this.hud.selected = selected;
+    } else if (id.startsWith('fit:')) {
+      id = id.slice(4);
+      const part = PARTS[id];
+      if (!part) return;
       if (part.mode === 'bench') this.sim.equipBenchPart(part.weapon, part.socket, id);
       else {
-        // The sim accepts only core changes while clamped. Keep this menu open through
-        // the field animation and re-clamp as soon as the 18-tick operation completes.
+        // Keep the bench menu open through the field fit, then dock again on seating.
         if (this.overlay === 'vise') this.sim.undockVise();
         this.sim.equipFieldPart(part.weapon, part.socket, id);
       }
@@ -221,11 +228,16 @@ export class GameApp {
       if (!code.startsWith('Digit')) return;
       const s = this.sim.getSnapshot();
       const socket = Number(code.slice(5));
-      const id = choices(s, socket).find(id => id !== s.weapon.plan.partIds[socket - 1]);
-      if (id && !s.weapon.fit && (this.overlay === 'vise' || PARTS[id].mode === 'field')) this.action(id);
+      const ids = choices(this.hud.selected, socket);
+      const current = s.weapon.plans[this.hud.selected].partIds[socket - 1];
+      const id = ids[(ids.indexOf(current) + 1) % ids.length];
+      if (id && !s.weapon.fit && (this.overlay === 'vise' || PARTS[id].mode === 'field')) this.action('fit:' + id);
       return;
     }
     if (code === 'KeyQ' || code === 'KeyE') {
+      const { weapon } = this.sim.getSnapshot();
+      if (weapon.clamped) return;
+      this.hud.selected = weapon.active;
       if (code === 'KeyE' && !this.sim.dockVise()) return;
       if (code === 'KeyQ') {
         // Clear held sim actions without advancing the world or cancelling a reload.
@@ -254,7 +266,7 @@ export class GameApp {
       sprint: i.isActionDown('sprint'), ads: i.isActionDown('aim'),
       jumpPressed: i.wasActionPressed('Space'), jumpReleased: i.wasActionReleased('Space'), jumpHeld: i.isActionDown('Space'),
       primaryPressed: this.engaged && i.wasActionPressed('fire'), primaryHeld: this.engaged && i.isActionDown('fire'),
-      primaryReleased: i.wasActionReleased('fire'), altPressed: i.wasActionPressed('KeyF'),
+      primaryReleased: i.wasActionReleased('fire'), altPressed: i.wasActionPressed('KeyF'), altHeld: i.isActionDown('KeyF'),
       reloadPressed: i.wasActionPressed('KeyR'), resetRange: i.wasActionPressed('KeyT'), switchTo,
     };
   }
@@ -281,7 +293,7 @@ export class GameApp {
       if (id) this.audio.play(id);
     }
     this.hud.notify(events);
-    if (events.some(e => e.type === 'shot' || e.type === 'altFire' || e.type === 'canHit')) {
+    if (events.some(e => e.type === 'shot' || e.type === 'altFire' || e.type === 'canHit' || e.type === 'ammoPickup')) {
       const { player } = this.sim.getSnapshot();
       this.effects.push({ events, eye: new T.Vector3().copy(player.eye) });
     }
@@ -296,8 +308,8 @@ export class GameApp {
     // Keep input and the HUD live, but let the compositor retain a stationary view.
     // Allow damped poses and the last impact particles to finish before going idle.
     if (this.lastZoom !== w.zoom || this.lastGuard !== w.guarding || w.charging || w.lockTicks ||
-      w.fit || w.drawTicks || w.reloadTicks || w.cycleTicks || w.jamTicks || w.heat ||
-      p.velocity.x || p.velocity.z || !p.grounded || s.range.cans.some(c => !c.standing && !c.settled)) {
+      w.ads || w.ripTicks || w.fit || w.drawTicks || w.reloadTicks || w.cycleTicks || w.jamTicks || w.heat ||
+      p.velocity.x || p.velocity.z || !p.grounded || s.range.cans.some(c => !c.standing && !c.settled || c.markedUntil >= s.tick || c.scorchUntil >= s.tick || c.rustUntil >= s.tick)) {
       this.redrawUntil = s.tick + 30;
     }
     this.lastZoom = w.zoom;
@@ -314,7 +326,7 @@ export class GameApp {
     this.fps.update(dt, this.eye);
     this.camera.fov = T.MathUtils.damp(this.camera.fov, 75 / w.zoom, 16, dt);
     this.camera.updateProjectionMatrix();
-    this.world.update(s.range, alpha);
+    this.world.update(s.range, alpha, s.tick);
     this.weapon.update(s, this.camera.aspect, dt);
     this.fx.update(dt);
     for (const { events, eye } of this.effects) {

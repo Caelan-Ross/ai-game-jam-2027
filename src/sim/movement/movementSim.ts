@@ -19,6 +19,7 @@ function ramp(id: string, x: number, degrees: number): Ramp {
   return { ...box(id, x - 1, x + 1, -2 - 1 / Math.tan(degrees * DEG), -2, 1), degrees };
 }
 
+export const BITE_RAIL = box('bite-rail', 1.2, 2.8, -1.3, -1.1, 1.05);
 export const TABLE = box('table', -2.3, 2.3, -8.45, -7.55, 0.95);
 export const VISE = box('vise', -4.1, -2.7, -2.2, -1.4, 0.95);
 export const WALK_RAMP = ramp('ramp', 5.5, 25);
@@ -31,7 +32,7 @@ export const WALLS = [
   box('front', RANGE.left, RANGE.right, RANGE.front - 0.2, RANGE.front, 4),
   box('back', RANGE.left, RANGE.right, RANGE.back, RANGE.back + 0.2, 4),
 ];
-export const SOLIDS = [TABLE, VISE, PLATFORM, ...WALLS];
+export const SOLIDS = [TABLE, VISE, BITE_RAIL, PLATFORM, ...WALLS];
 export const clamp = (v: number, low: number, high: number) => Math.max(low, Math.min(high, v));
 
 export function nearVise(p: Vec3) {
@@ -74,6 +75,8 @@ export interface MoveContext {
   ads?: boolean;
   fullAdsSpeed?: boolean;
   blockSprint?: boolean;
+  rooted?: boolean;
+  deferImpulse?: boolean;
 }
 
 export class MovementSim {
@@ -89,7 +92,7 @@ export class MovementSim {
   private shortJump = false;
   private held = false;
   private suppressHeld = false;
-  private impulse = { x: 0, z: 0, ticks: 0 };
+  private impulse = { x: 0, z: 0, ticks: 0, forced: false };
 
   constructor(position: Vec3 = { x: 0, y: 0, z: 0 }) {
     this.position = { ...position };
@@ -113,8 +116,10 @@ export class MovementSim {
     this.sprinting = false;
   }
 
-  setImpulse(x: number, z: number, ticks: number) {
-    if (ticks > 0) this.impulse = { x: x / ticks, z: z / ticks, ticks };
+  setImpulse(x: number, z: number, ticks: number, forced = false) {
+    if (ticks > 0 && (forced || !this.impulse.forced || !this.impulse.ticks)) {
+      this.impulse = { x: x / ticks, z: z / ticks, ticks, forced };
+    }
   }
 
   private support() {
@@ -180,6 +185,12 @@ export class MovementSim {
     this.previousPosition = { ...this.position };
     this.look(input);
     if (!input.jumpHeld || input.jumpPressed) this.suppressHeld = false;
+    if (context.rooted) this.impulse.ticks = 0;
+    if (context.rooted || (this.impulse.forced && this.impulse.ticks)) {
+      this.velocity.x = this.velocity.z = this.jumpBuffer = 0;
+      this.suppressHeld ||= !!input.jumpHeld;
+      input = {};
+    }
     const held = !!input.jumpHeld && !input.jumpReleased && !this.suppressHeld;
     if (input.jumpPressed || (held && !this.held)) {
       this.jumpBuffer = BUFFER_TICKS + 1;
@@ -227,10 +238,17 @@ export class MovementSim {
     if (this.jumpBuffer) this.jumpBuffer--;
     // Resolve fire from the moved eye before this tick's backward kick.
     const eye = { ...this.position, y: this.position.y + EYE_HEIGHT };
+    if (!context.deferImpulse) this.applyImpulse();
+    return eye;
+  }
+
+  applyImpulse() {
     if (this.impulse.ticks > 0) {
+      const { x, z } = this.position;
       this.impulse.ticks--;
       this.displace(this.impulse.x, this.impulse.z);
+      if (this.impulse.forced && Math.hypot(this.position.x - x - this.impulse.x,
+        this.position.z - z - this.impulse.z) > 1e-7) this.impulse.ticks = 0;
     }
-    return eye;
   }
 }

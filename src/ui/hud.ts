@@ -1,12 +1,12 @@
 import { BENCH_SOCKETS, FIELD_SWAP_TICKS, FIXED_HZ, PARTS, SOCKETS,
-  type PartId, type SimEvent, type SimSnapshot } from '../sim';
+  catalogRevision, listParts, type WeaponId, type SimEvent, type SimSnapshot } from '../sim';
 
 export type Overlay = 'field' | 'vise' | 'pause' | null;
 export const slots = ['rifle', 'revolver', 'spear'] as const;
-const partIds = Object.keys(PARTS) as PartId[];
+const escape = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;');
 
-export function choices(s: SimSnapshot, socket: number) {
-  return partIds.filter(id => PARTS[id].weapon === s.weapon.active && PARTS[id].socket === socket);
+export function choices(weapon: WeaponId, socket: number) {
+  return listParts({ weapon, socket }).map(p => p.id);
 }
 
 function label(node: HTMLElement, value: string) {
@@ -19,6 +19,7 @@ export class RangeHud {
   private message = '';
   private hitUntil = 0;
   private currentParts = '';
+  selected: WeaponId = 'rifle';
   private overlayKey = '';
 
   private node(selector: string) {
@@ -42,6 +43,7 @@ export class RangeHud {
         ${['top','right','bottom','left'].map(d => `<i class="reticle-tick ${d}"></i>`).join('')}
       </div>
       <div class="hud-feedback"></div>
+      <div class="tool-state" data-testid="tool-state"></div>
       <div class="hud-bottom-left">
         <div class="hud-card">
           <div class="hud-label">Firing range　//　08 m</div>
@@ -72,18 +74,31 @@ export class RangeHud {
   notify(events: SimEvent[]) {
     for (const e of events) {
       if (e.type === 'shot' || e.type === 'altFire' || e.type === 'spearThrust') this.feedbackUntil = 0;
-      if (e.type === 'canHit') this.hitUntil = e.tick + 11;
+      if (e.type === 'canHit') {
+        this.hitUntil = e.tick + 11;
+        if (e.interrupted || e.guardBroken) {
+          this.feedbackUntil = e.tick + 36;
+          this.message = e.interrupted ? 'Interrupted' : 'Guard broken';
+        }
+      }
+      if (e.type === 'ammoPickup' || e.type === 'anchorChange') {
+        this.feedbackUntil = e.tick + 30;
+        this.message = e.type === 'ammoPickup' ? '+' + e.rounds + (e.magnet ? ' loaded' : ' reserve')
+          : e.state === 'miss' ? 'Face the striped rail' : e.state === 'released' ? 'Released' : '';
+      }
       if (e.type === 'dryClick' || e.type === 'partSwapped' || e.type === 'cansReset') {
         this.feedbackUntil = e.tick + 36;
-        this.message = e.type === 'dryClick' ? 'Empty • R to reload'
+        this.message = e.type === 'dryClick' ? 'Empty'
           : e.type === 'partSwapped' ? PARTS[e.partId].name + ' fitted' : 'Targets reset';
       }
     }
   }
 
   private menu(s: SimSnapshot, mode: Overlay, muted: boolean) {
-    const { active, plan, fit } = s.weapon;
-    const key = [mode, muted, s.reducedShake, plan.partIds.join(), fit?.partId].join('/');
+    const active = this.selected;
+    const { plans, fit } = s.weapon;
+    const plan = plans[active];
+    const key = JSON.stringify([mode, active, catalogRevision(), muted, s.reducedShake, plan.partIds, fit?.partId]);
     if (this.overlayKey === key) return;
     this.overlayKey = key;
     this.node('.overlay-backdrop').classList.toggle('open', !!mode);
@@ -103,24 +118,26 @@ export class RangeHud {
     const vise = mode === 'vise';
     const rows = SOCKETS[active].map((name, i) => {
       const socket = i + 1;
-      const parts = choices(s, socket);
+      const parts = listParts({ weapon: active, socket });
       const core = socket <= BENCH_SOCKETS[active];
       const locked = core && !vise;
-      if (!core && parts.length < 2) return '';
       const jaws = '<span style="color:var(--carry)">⊙ ┗┛ ⊙　AT VISE ONLY</span>';
       return `<div class="swap-group" data-socket="${socket}">
         <div class="swap-group-title">[${socket}] ${name} ${locked ? jaws : ''}</div>
-        <div class="swap-buttons">${parts.map(id => {
+        <div class="swap-buttons">${parts.map(({ id, origin, name, summary }) => {
           const selected = id === plan.partIds[i];
-          return `<button class="btn ${core ? 'core' : ''} ${selected ? 'active' : ''}" data-action="${id}"
-            aria-pressed="${selected}" ${locked || selected || fit ? 'disabled' : ''}>
-            ${PARTS[id].name}${fit?.partId === id ? ' …' : ''}</button>`;
+          return `<button class="btn ${core ? 'core' : ''} ${selected ? 'active' : ''}" data-part="${escape(id)}" data-action="fit:${escape(id)}"
+            aria-label="${escape(name)}" aria-pressed="${selected}" ${locked || selected || fit ? 'disabled' : ''}>
+            <span class="origin">${origin}</span>${escape(name)}${fit?.partId === id ? ' …' : ''}
+            <small>${escape(summary)}</small></button>`;
         }).join('')}</div></div>`;
     });
     panel.innerHTML = `<h2 class="overlay-title" id="menu-title">${vise ? 'Vise bench' : 'Field quick-swap'}　/　${active}</h2>
+      <div class="kit-tabs">${slots.map((id, i) =>
+        `<button class="btn ${active === id ? 'active' : ''}" data-action="kit:${id}" aria-pressed="${active === id}">${['Rifle','Six-Shooter','Spear'][i]}</button>`
+      ).join('')}${button('close', vise ? '[E] Undock' : '[Q] Close', true)}</div>
       <p class="overlay-subtitle">Press a socket number to cycle, or select a fitting.</p>
-      <div class="swap-grid">${rows.join('')}</div>
-      <div class="overlay-actions">${button('close', vise ? '[E] Undock' : '[Q] Close', true)}</div>`;
+      <div class="swap-grid">${rows.join('')}</div>`;
   }
 
   update(s: SimSnapshot, mode: Overlay, engaged: boolean, muted: boolean) {
@@ -137,16 +154,31 @@ export class RangeHud {
     const reticle = this.node('.reticle');
     reticle.classList.toggle('hit', this.hitUntil > s.tick);
     reticle.classList.toggle('ads', w.ads);
-    reticle.classList.toggle('spread-fan', w.plan.partIds.includes('split_chute') || w.plan.partIds.includes('sawblade_sight'));
+    reticle.classList.toggle('spread-fan', w.plan.weapon !== 'spear' &&
+      (w.plan.lanesDeg.length > 1 || (w.plan.weapon === 'rifle' && !!w.plan.guideDeg)));
+    const tool = w.plans.rifle.alt;
+    const tags: string[] = [];
+    if (w.active === 'rifle') {
+      if (w.clamped) tags.push(w.ripTicks ? 'Releasing · ' + (w.ripTicks / FIXED_HZ).toFixed(1) + ' s' : 'Clamped · F to release');
+      if (w.planted) tags.push('Planted · +' + w.plans.rifle.plantOnGroundedAds?.pierceExtra + ' pierce');
+      if (tool.action === 'flameCone') tags.push('Fuel ' + w.fuel + ' / ' + tool.maxFuel);
+      if (!w.plans.rifle.manualReload) tags.push('Move to collect');
+      if (range.mirror) tags.push(range.mirror === 'left' ? '◀ Rear left' : 'Rear right ▶');
+    }
+    if (w.palmLatched) tags.push('Brake latched');
+    if (w.rooted) tags.push('Braced');
+    if (w.plan.weapon !== 'spear' && (w.plan.settleTicks || w.plan.weapon === 'revolver' && w.plan.interruptWindupRange))
+      tags.push(w.effectiveRange + ' m');
+    label(this.node('.tool-state'), tags.join('  /  '));
     label(this.node('.hud-value'), !p.grounded ? 'AIRBORNE' : p.sprinting ? 'SPRINT' : 'GROUNDED');
     label(this.node('.hud-sub'), Math.hypot(p.velocity.x, p.velocity.z).toFixed(1) + ' m/s');
     label(this.node('.hint'), '[Q] Fit　[E] Vise　[M] ' + (muted ? 'Unmute' : 'Mute'));
-    const parts = w.plan.partIds.join();
+    const parts = JSON.stringify([catalogRevision(), ...w.plan.partIds]);
     if (parts !== this.currentParts) {
       this.currentParts = parts;
       this.root.querySelectorAll('.weapon-slot').forEach((el, i) => el.classList.toggle('active', w.active === slots[i]));
       this.node('.part-tags').innerHTML = w.plan.partIds.map(id =>
-        `<span class="part-chip ${PARTS[id].mode === 'bench' ? 'core' : 'fit'}">${PARTS[id].name}</span>`).join('');
+        `<span class="part-chip ${PARTS[id].mode === 'bench' ? 'core' : 'fit'}">${escape(PARTS[id].name)}</span>`).join('');
     }
     const ammo = w.active !== 'spear' && w.ammo[w.active];
     label(this.node('.loaded'), ammo ? String(ammo.loaded) : w.guarding ? 'GUARD' : w.heavy ? 'HEAVY' : 'MELEE');
@@ -154,9 +186,12 @@ export class RangeHud {
     const jam = w.active === 'rifle' && w.jamTicks > 0;
     const heat = w.active === 'rifle' && w.plans.rifle.heat;
     let status = '', progress = 0;
-    if (jam) {
+    if (w.ripTicks && tool.action === 'barrierClamp') {
+      status = 'Releasing';
+      progress = 1 - w.ripTicks / tool.ripTicks;
+    } else if (jam && heat) {
       status = 'Jammed';
-      progress = w.jamTicks / PARTS.ratchet.stats.heat.jamTicks;
+      progress = w.jamTicks / heat.jamTicks;
     } else if (w.fit) {
       status = 'Fitting';
       progress = 1 - w.fit.ticks / FIELD_SWAP_TICKS;
@@ -176,9 +211,12 @@ export class RangeHud {
     bar.style.width = progress * 100 + '%';
     bar.classList.toggle('danger', jam || !!heat && w.warning);
     bar.classList.toggle('heat', !!heat && !jam && !w.warning);
-    label(this.node('.status'), status || (ammo ? w.ads ? 'ADS ×' + w.zoom : 'Loaded' : 'Hold to charge'));
+    label(this.node('.status'), status || (ammo ? w.ads ? 'ADS ×' + w.zoom : ammo.loaded ? 'Loaded' : 'Empty' : 'Hold to charge'));
     const feedback = this.node('.hud-feedback');
-    const notice = jam || w.reloadTicks || w.fit ? status : this.feedbackUntil > s.tick ? this.message : '';
+    const empty = this.message === 'Empty' && w.active !== 'spear';
+    const hint = empty ? (w.active === 'rifle' && !w.plans.rifle.manualReload
+      ? 'Empty · move near loose rounds' : 'Empty • R to reload') : this.message;
+    const notice = jam || w.reloadTicks || w.fit ? status : this.feedbackUntil > s.tick ? hint : '';
     feedback.classList.toggle('visible', !!notice);
     feedback.classList.toggle('warn', jam);
     label(feedback, notice);

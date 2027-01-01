@@ -1,6 +1,8 @@
 import { AudioManager } from '@toolkit/audio/AudioManager';
 
 export type RangeSoundId =
+  | 'pileShot'
+  | 'flamePulse'
   | 'boltShot'
   | 'ratchetShot'
   | 'ratchetVent'
@@ -27,6 +29,8 @@ export type RangeSoundId =
  * degrades to a no-op when muted or when Web Audio is unavailable.
  */
 const FOLEY_PATCHES: Record<RangeSoundId, (number | undefined)[]> = {
+  pileShot: [1, 0.02, 105, 0.004, 0.09, 0.26, 4, 2.3, -5, 0, 0, 0, 0, 1.4, 0, 0.28, 0.04, 0.55, 0.03],
+  flamePulse: [0.38, 0.1, 164, 0.025, 0.06, 0.1, 4, 0.7, -0.6, 0, 0, 0, 0, 2, 0, 0, 0, 0.5, 0.05],
   boltShot: [0.95, 0.04, 155, 0.005, 0.05, 0.16, 4, 2.6, -7.5, 0, 0, 0, 0, 1.4, 0, 0.25, 0.02, 0.55, 0.02],
   ratchetShot: [0.7, 0.06, 260, 0.003, 0.025, 0.07, 4, 2.1, -6, 0, 0, 0, 0, 1.1, 0, 0.18, 0.01, 0.65, 0.01],
   ratchetVent: [0.55, 0.03, 620, 0.01, 0.04, 0.14, 4, 0.9, -4, 0, 0, 0, 0, 1.9, 0, 0.1, 0, 0.4, 0.04],

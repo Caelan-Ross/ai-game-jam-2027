@@ -1,22 +1,19 @@
 import type { Fit, Result, WeaponId } from '../types';
-import { PARTS, SOCKETS, type PartId } from './catalog';
+import { getPart, SOCKETS, type PartId, type SocketStats } from './catalog';
 
 export function validatePart(weapon: WeaponId, socket: number, partId: string, mode?: 'field' | 'bench'): Result<Fit> {
-  if (!Object.hasOwn(PARTS, partId)) return { ok: false, error: 'unknown-part' };
-  const id = partId as PartId;
-  const part = PARTS[id];
+  const part = getPart(partId);
+  if (!part) return { ok: false, error: 'unknown-part' };
   if (part.weapon !== weapon || part.socket !== socket) return { ok: false, error: 'wrong-socket' };
   if (mode && part.mode !== mode) return { ok: false, error: 'wrong-mode' };
-  return { ok: true, value: { weapon, socket, partId: id } };
+  return { ok: true, value: { weapon, socket, partId } };
 }
 
-type CatalogPart = typeof PARTS[PartId];
-
 // The only cast from persisted IDs to socket-specific stats follows full tuple validation.
-function stats<W extends WeaponId, S extends number>(ids: readonly PartId[], weapon: W, socket: S) {
-  const part = PARTS[ids[socket - 1]];
+function stats<W extends WeaponId, S extends keyof SocketStats[W] & number>(ids: readonly PartId[], weapon: W, socket: S) {
+  const part = getPart(ids[socket - 1])!;
   if (part.weapon !== weapon || part.socket !== socket) throw new Error('Invalid validated tuple');
-  return part.stats as Extract<CatalogPart, { weapon: W; socket: S }>['stats'];
+  return part.stats as SocketStats[W][S];
 }
 
 function riflePlan(ids: readonly PartId[]) {
@@ -24,7 +21,7 @@ function riflePlan(ids: readonly PartId[]) {
   const barrel = stats(ids, 'rifle', 2);
   return {
     weapon: 'rifle' as const, partIds: ids, drawTicks: 18, sprintFire: false,
-    ...receiver, ...barrel, ...stats(ids, 'rifle', 3), ...stats(ids, 'rifle', 4),
+    feedId: ids[2], reservePerRound: 1, ...receiver, ...barrel, ...stats(ids, 'rifle', 3), ...stats(ids, 'rifle', 4),
     ...stats(ids, 'rifle', 5), ...stats(ids, 'rifle', 6),
     alt: stats(ids, 'rifle', 7), damagePerLane: receiver.damage / barrel.lanesDeg.length,
   };
@@ -34,7 +31,7 @@ function revolverPlan(ids: readonly PartId[]) {
   const cylinder = stats(ids, 'revolver', 1);
   const barrel = stats(ids, 'revolver', 2);
   return {
-    weapon: 'revolver' as const, partIds: ids, ...cylinder, ...barrel, ...stats(ids, 'revolver', 3),
+    weapon: 'revolver' as const, partIds: ids, feedId: ids[0], manualReload: true, heat: null, ...cylinder, ...barrel, ...stats(ids, 'revolver', 3),
     damagePerLane: cylinder.damage / barrel.lanesDeg.length, alertRadius: 12, fullAdsSpeed: false,
     brakeTicks: 0, brakeDistance: 0,
   };
