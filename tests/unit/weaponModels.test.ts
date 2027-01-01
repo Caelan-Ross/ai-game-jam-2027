@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { GameSim, PARTS, STARTERS, type WeaponId } from '../../src/sim';
+import { GameSim, PARTS, STARTERS, resolveWeapon, type WeaponId } from '../../src/sim';
 import { ViewmodelRenderer } from '../../src/render/viewmodelRenderer';
 import {
   buildPartModel, countTriangles, createRevolverFrame, createRifleFrame, createSpearFrame,
@@ -228,16 +228,27 @@ describe('runtime assembly', () => {
 
   it.each([['sawblade_sight', 'KILL THIS WAY'], ['widows_mirror', 'NEXT OF KIN']])(
     'keeps the %s stencil on the baked material and releases maps once', (id, text) => {
-      const ctx = { fillRect: vi.fn(), fillText: vi.fn(), getImageData: vi.fn(), putImageData: vi.fn() };
+      const noop = () => {};
+      const ctx = { canvas: { width: 1024, height: 512 }, fillRect: noop, fillText: vi.fn(),
+        getImageData: () => ({ data: new Uint8ClampedArray(4) }), putImageData: noop, save: noop,
+        restore: noop, translate: noop, beginPath: noop, rect: noop, clip: noop, lineTo: noop,
+        fill: noop, drawImage: vi.fn() };
       vi.stubGlobal('document', { createElement: () => ({ getContext: () => ctx }) });
       const model = buildPartModel(id);
       expect(ctx.fillText).toHaveBeenCalledWith(text, expect.any(Number), expect.any(Number));
+      expect(ctx.drawImage).toHaveBeenCalled();
       const material = meshes(model.root)[0].material as T.MeshStandardMaterial;
+      expect(material.roughnessMap).toBe(material.bumpMap);
+      const neighbour = buildPartModel('bolt');
+      expect((meshes(neighbour.root)[0].material as T.MeshStandardMaterial).map).toBe(material.map);
       const map = vi.spyOn(material.map!, 'dispose');
       const mask = vi.spyOn(material.roughnessMap!, 'dispose');
       const paint = vi.spyOn(material, 'dispose');
       model.dispose();
       model.dispose();
+      expect(map).not.toHaveBeenCalled();
+      expect(mask).not.toHaveBeenCalled();
+      neighbour.dispose();
       for (const release of [map, mask, paint]) expect(release).toHaveBeenCalledTimes(1);
     });
 
@@ -288,6 +299,190 @@ describe('runtime assembly', () => {
     expect(renderer.muzzle).toEqual(initial);
     const release = vi.spyOn(T.BufferGeometry.prototype, 'dispose');
     renderer.dispose();
-    expect(release).toHaveBeenCalledTimes(11); // three frames, seven parts, moving lever
+    expect(release).toHaveBeenCalledTimes(17); // three frames, five hands, hammer, seven parts and bolt
+  });
+});
+
+describe('first-person poses', () => {
+  it.each(weapons)('%s has a gripping hand and retains its socket transforms in dual mode', weapon => {
+    const kit = new WeaponAssembly(frames[weapon]());
+    const { root, sockets } = kit.frame;
+    const positions = [...sockets.values()].map(s => s.position.clone());
+    const right = root.getObjectByName('hand-right')!;
+    expect(meshes(right).length).toBeGreaterThan(0);
+    const original = right.position.clone();
+    const left = root.getObjectByName('hand-left');
+    if (weapon !== 'revolver') {
+      expect(left?.visible).toBe(true);
+      expect(meshes(left!).length).toBeGreaterThan(0);
+    }
+    kit.frame.setDualWield(true);
+    expect(right.visible).toBe(true);
+    if (left) expect(left.visible).toBe(false);
+    if (weapon === 'spear') expect(right.position.z).toBeLessThan(original.z);
+    kit.frame.setDualWield(false);
+    if (left) expect(left.visible).toBe(true);
+    expect(right.position).toEqual(original);
+    expect([...sockets.values()].map(s => s.position)).toEqual(positions);
+    kit.dispose();
+  });
+
+  const combinations = [
+    ...catalog.rifle[4].flatMap(sight => catalog.rifle[0].flatMap(receiver => catalog.rifle[3].map(stock => ({
+      weapon: 'rifle' as const, sight, receiver, stock,
+      ids: [receiver, 'welded_pipe', 'box_mag', stock, sight, 'whistle_cap', 'rusted_harpoon'],
+    })))),
+    ...catalog.revolver[1].flatMap(sight => catalog.revolver[0].map(receiver => ({
+      weapon: 'revolver' as const, sight, receiver, stock: 'rag_grip', ids: [receiver, sight, 'rag_grip'],
+    }))),
+  ];
+  it.each(combinations)('centers $sight with $receiver and $stock without clipping', ({ weapon, ids }) => {
+    const view = new ViewmodelRenderer();
+    const s = new GameSim().getSnapshot();
+    const plan = resolveWeapon(weapon, ids);
+    if (!plan.ok) throw new Error(plan.error);
+    s.weapon.active = weapon;
+    s.weapon.plan = plan.value;
+    Object.assign(s.weapon.plans, { [weapon]: plan.value });
+    s.weapon.ads = true;
+    s.weapon.planted = ids.includes('spade_stock');
+    s.player.velocity.x = 3;
+    view.update(s, 16 / 9, 1);
+    const { frame, adsEyeAnchor, sight } = view.assembly;
+    expect(sight!.adsEyeAnchor).toBe(adsEyeAnchor);
+    const camera = view.camera;
+    expect(camera.near).toBe(0.012);
+    const center = adsEyeAnchor.getWorldPosition(new T.Vector3()).project(camera);
+    expect(Math.hypot(center.x, center.y)).toBeLessThan(0.01);
+    expect(Math.abs(center.z)).toBeLessThan(1);
+    for (const mesh of meshes(frame.root)) {
+      mesh.geometry.computeBoundingBox();
+      const toView = new T.Matrix4().multiplyMatrices(camera.matrixWorldInverse, mesh.matrixWorld);
+      const bounds = mesh.geometry.boundingBox!.clone().applyMatrix4(toView);
+      expect(bounds.max.z).toBeLessThan(-camera.near - 0.005);
+      expect(bounds.max.z).toBeLessThanOrEqual(-0.05);
+    }
+    if (sight!.id === 'tube_sight') {
+      // Sight picture at the firing line, including the two outermost cans.
+      for (const x of [-1.7, -0.84, 0, 0.84, 1.7]) {
+        const ray = new T.Raycaster();
+        const halfHeight = 8 * Math.tan(T.MathUtils.degToRad(25 / 2));
+        ray.setFromCamera(new T.Vector2(x / (halfHeight * camera.aspect), 0.01), camera);
+        expect(ray.intersectObject(frame.root)).toHaveLength(0);
+      }
+    }
+    view.dispose();
+  });
+
+  it('uses a frame fallback when a runtime sight omits its eye datum', () => {
+    const kit = new WeaponAssembly(createRifleFrame());
+    registerPartModel('test_plain_sight', ({ kit: k }) => {
+      k.box(0x494745, 0, 30, 0, 20, 60, 5);
+      return { weapon: 'rifle', origin: 'Rail', socket: 5 };
+    });
+    const ids: string[] = [...STARTERS.rifle];
+    ids[4] = 'test_plain_sight';
+    kit.fit(ids);
+    expect(kit.adsEyeAnchor).toBe(kit.frame.adsEyeAnchor);
+    kit.dispose();
+  });
+
+  it('kicks the Pile Driver once per volley and locks the ram at the end of its cycle', () => {
+    const view = new ViewmodelRenderer();
+    const s = new GameSim().getSnapshot();
+    const result = resolveWeapon('rifle', ['pile_driver', ...STARTERS.rifle.slice(1)]);
+    if (!result.ok) throw new Error(result.error);
+    s.weapon.plan = s.weapon.plans.rifle = result.value;
+    view.update(s, 16 / 9, 0);
+    const root = view.assembly.frame.root;
+    const ram = root.getObjectByName('cheek-piston')!;
+    const rest = root.position.z, start = ram.position.z;
+    s.range.totalShots++;
+    s.weapon.cycleTicks = 40;
+    view.update(s, 16 / 9, 1 / 60);
+    expect(root.position.z - rest).toBeCloseTo(0.13);
+    expect(root.rotation.x).toBeCloseTo(0.18);
+    expect(ram.position.z - start).toBeGreaterThan(0.16);
+    s.weapon.cycleTicks = 0;
+    view.update(s, 16 / 9, 40 / 60);
+    expect(root.position.z).toBeCloseTo(rest);
+    expect(ram.position.z).toBeCloseTo(start);
+    view.dispose();
+  });
+});
+
+describe('movement and action timing', () => {
+  it('cants on sprint and dips on landing, respecting reduced shake', () => {
+    const view = new ViewmodelRenderer();
+    const state = new GameSim().getSnapshot();
+    view.update(state, 16 / 9, 1);
+    const root = view.assembly.frame.root;
+    const rest = root.position.clone();
+    state.player.sprinting = true;
+    state.player.velocity.z = -7.8;
+    view.update(state, 16 / 9, 0.3);
+    expect(root.rotation.z).toBeLessThan(-0.25);
+    state.player.grounded = false;
+    state.player.sprinting = false;
+    state.player.velocity.z = 0;
+    view.update(state, 16 / 9, 0.6);
+    state.player.grounded = true;
+    view.update(state, 16 / 9, 1 / 60);
+    expect(root.position.y).toBeLessThan(rest.y - 0.05);
+    state.reducedShake = state.player.sprinting = true;
+    state.player.velocity.z = -7.8;
+    view.update(state, 16 / 9, 1 / 60);
+    expect(root.position).toEqual(rest);
+    expect(root.rotation.z).toBeCloseTo(0);
+    view.dispose();
+  });
+
+  it('raises the bolt before pulling it back and closes before locking', () => {
+    const part = buildPartModel('bolt');
+    const handle = part.root.getObjectByName('elbow')!;
+    const w = new GameSim().getSnapshot().weapon;
+    const step = (remaining: number) => {
+      w.cycleTicks = remaining;
+      part.hooks!.update!(w, 1 / 60);
+    };
+    const closed = handle.position.z;
+    step(44);
+    expect(handle.rotation.z).toBeLessThan(-0.8);
+    expect(handle.position.z).toBeCloseTo(closed);
+    step(29);
+    expect(handle.position.z).toBeGreaterThan(closed + 0.15);
+    step(12);
+    expect(handle.position.z).toBeCloseTo(closed);
+    expect(handle.rotation.z).toBeLessThan(-0.8);
+    step(0);
+    expect(handle.rotation.z).toBeCloseTo(0);
+    part.dispose();
+  });
+
+  it('braces the spear, hits full reach on contact, then recovers', () => {
+    const sim = new GameSim();
+    const view = new ViewmodelRenderer();
+    const advance = (input = {}) => {
+      sim.step(input);
+      const s = sim.getSnapshot();
+      view.update(s, 16 / 9, 1 / 60);
+      return s.weapon;
+    };
+    let w = advance({ switchTo: 'spear' });
+    for (let i = 0; i < w.plan.drawTicks; i++) advance();
+    const root = view.assembly.frame.root;
+    const rest = root.position.z;
+    advance({ primaryPressed: true, primaryHeld: true });
+    for (let i = 0; i < w.plans.spear.chargeTicks; i++) advance({ primaryHeld: true });
+    expect(root.position.z).toBeGreaterThan(rest + 0.12);
+    w = advance();
+    expect(w.thrust?.heavy).toBe(true);
+    for (let i = 0; i < w.plans.spear.contactTicks; i++) advance();
+    expect(root.position.z).toBeCloseTo(rest - 0.66, 2);
+    for (let i = 0; i < 60; i++) advance();
+    expect(root.position.z).toBeCloseTo(rest);
+    view.setDualWield(true);
+    expect(root.getObjectByName('hand-left')!.visible).toBe(false);
+    view.dispose();
   });
 });

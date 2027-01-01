@@ -44,7 +44,7 @@ flowchart TD
 | Astra 6.3 Primary Designer | Game systems, level and encounter layout, UX and HUD, art and audio direction, visual readability, polish specifications, assets and visual design representations (SVG schematics, annotated HTML visual sheets, UI/HUD wireframes, silhouette boards and Mermaid diagrams) that communicate design intent clearly. | Run unit and live E2E tests and return design decisions, deliverables (including visual intent sheets when helpful), diff and evidence to Neon. |
 | Clean-room PR reviewers | Inspect the PR head against its base in isolated checkouts after publication. | Return independent verdicts through the [deployment pipeline](DEPLOYMENT_PIPELINE.md). |
 
-Count concurrent workers across both Astra roles together. The Neon orchestrator and each direct subagent may spawn up to **5 concurrent subagents** at their own discretion; obtain explicit user confirmation before exceeding 5. Subagents spawned by a direct subagent (sub-subagents) are leaf workers and **must not spawn any further subagents** unless explicitly directed by the user.
+Count concurrent workers across both Astra roles together. The Neon orchestrator and each direct subagent may spawn up to **5 concurrent subagents** at their own discretion; obtain explicit user confirmation before exceeding 5. **Direct Astra workers are explicitly encouraged to fan out across multiple parallel leaf subagents whenever a task splits cleanly** (for example: geometry/models, shaders/textures, audio, UI, and tests) to maximize speed and fidelity. Subagents spawned by a direct subagent (sub-subagents) are leaf workers and **must not spawn any further subagents** unless explicitly directed by the user.
 
 | Model | Setting | Use |
 | --- | --- | --- |

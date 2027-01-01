@@ -14,7 +14,7 @@ export function registerSpearParts(part: PartRegistrar) {
 
   part(1, 'piston_haft', 'Rail', k => {
     k.pipe(P.darkSteel, 0, 0, 154, 51, 1136, 8);
-    k.pipe(P.wornEdge, 0, 0, -697, 39, 586);
+    k.pipe(P.wornEdge, 0, 0, -697, 39, 581);
     k.pipe(P.rail, 0, 0, -424, 67, 423, 8);
     for (const z of [-234, -600, -923]) k.pipe(P.steel, 0, 0, z, 74, 38, 8);
     k.pipe(P.rail, 0, 0, -963, 63, 54, 8);
@@ -24,20 +24,23 @@ export function registerSpearParts(part: PartRegistrar) {
 
   part(1, 'slide_pole', 'Pipe', k => {
     const sleeve = k.moving('telescoping-section', 0, 0, 0);
-    sleeve.pipe(P.wornEdge, 0, 0, -607, 29, 768);
+    sleeve.pipe(P.wornEdge, 0, 0, -607, 29, 764);
     for (let i = 0; i < 3; i++) {
       const z = 722 - i * 571;
       const radius = 63 - 13 * i;
       const segment = i === 2 ? sleeve : k;
       segment.pipe(i === 1 ? P.steel : P.darkSteel, 0, 0, z - 285, radius, 570);
-      segment.pipe(P.pipe, 0, 0, z - 549, radius + 8, 42);
+      segment.pipe(P.pipe, 0, 0, z - 549, radius + 8, 44);
       segment.pipe(P.wornEdge, 0, 0, z - 501, radius + 3, 12);
     }
     return { tipCarrier: sleeve.root, hooks: { update(w, dt) {
       const plan = w.plans.spear;
       const extra = (plan.heavyRange ?? plan.range) - plan.range;
-      sleeve.root.position.z = w.thrust?.heavy ? -extra * 0.35 * w.thrust.progress
-        : Math.min(0, sleeve.root.position.z + dt * 1.6);
+      const extension = w.thrust?.heavy ? Math.min(1, w.thrust.progress * 1.3) ** 2 : 0;
+      if (extension) sleeve.root.position.z = -extra * 0.35 * extension;
+      else if (w.lockTicks < plan.heavyTicks - plan.contactTicks - 2) {
+        sleeve.root.position.z = Math.min(0, sleeve.root.position.z + dt * 2.4);
+      }
     } } };
   });
 
@@ -85,7 +88,7 @@ export function registerSpearParts(part: PartRegistrar) {
     k.pipe(P.darkSteel, 0, 0, -101, 64, 202, 8);
     k.forging(P.steel, 0, 0, -225, 247, 164, 156, 19);
     for (const s of [-1, 1]) {
-      k.box(P.rail, 0, s * 55, -333, 267, 65, 131, [-s * 0.47, 0, 0]);
+      k.box(P.rail, 0, s * 55, -333, 267 + s, 65, 131, [-s * 0.47, 0, 0]);
       for (const x of [-83, 83]) k.pipe(P.wornEdge, x, s * 49, -141, 19, 27, 6);
     }
     k.box(P.wornEdge, 0, 0, -391, 263, 49, 26);

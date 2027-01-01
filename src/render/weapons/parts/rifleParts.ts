@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { PALETTE as P, createSawbladeStencilTexture } from '../../lowPolyFactory';
+import { PALETTE as P, createSawbladeStencilTexture, surface } from '../../lowPolyFactory';
 import type { ScrapKit } from '../frames';
 import type { PartRegistrar } from '../types';
 
@@ -58,9 +58,10 @@ export function registerRifleParts(part: PartRegistrar) {
     lever.box(P.tape, -183, 49, 58, 6, 38, 17, [0, 0, -0.35]);
     lever.pipe(P.oldOxide, -146, 58, 93, 22, 10, 6);
     return { hooks: { update(w) {
-      const travel = Math.sin(Math.PI * w.cycleTicks / w.plans.rifle.cycleTicks);
-      lever.root.position.z = 0.078 + travel * 0.14;
-      lever.root.rotation.z = -travel * 0.63;
+      const t = 1 - w.cycleTicks / w.plans.rifle.cycleTicks;
+      const ease = T.MathUtils.smoothstep;
+      lever.root.rotation.z = -0.89 * (ease(t, 0.07, 0.2) - ease(t, 0.78, 0.87));
+      lever.root.position.z = 0.078 + 0.183 * (ease(t, 0.2, 0.39) - ease(t, 0.53, 0.77));
     } } };
   });
 
@@ -77,10 +78,25 @@ export function registerRifleParts(part: PartRegistrar) {
       wheel.box(P.wornEdge, -89 * Math.sin(a), 89 * Math.cos(a), 0, 32, 39, 51, [0, 0, a]);
     }
     k.box(copper, -120, 96, 85, 24, 75, 30, [0, 0, -0.58]);
+    // Only the copper pawl uses the plain atlas cell on this assembly.
+    const pixels = new Uint8Array(4*2*4);
+    pixels.fill(255, 4, 8);
+    const pawl = new T.DataTexture(pixels, 4, 2);
+    pawl.needsUpdate = true;
+    k.material.emissiveMap = pawl;
+    let heat = 0, angle = 0, time = 0;
     return { hooks: { update(w, dt) {
-      if (!w.jamTicks && w.cycleTicks) wheel.root.rotation.z += dt * 14;
+      time += dt;
+      if (!w.jamTicks) {
+        angle += Math.max(0, w.heat - heat) * Math.PI / 5;
+        wheel.root.rotation.z = angle + (w.cycleTicks ? 0.09 * w.cycleTicks : 0);
+      }
+      heat = w.heat;
+      wheel.root.rotation.y = w.jamTicks ? 0.23 + Math.sin(time * 91) * 0.06 : 0;
+      wheel.root.position.x = -0.192 + (w.jamTicks ? Math.sin(time * 137) * 0.009 : 0);
+      wheel.root.position.z = 0.095 + 0.046 * Math.sin(w.ventTicks * Math.PI / 6);
       k.material.emissive.setHex(w.jamTicks ? P.danger : P.flame);
-      k.material.emissiveIntensity = w.warning || w.jamTicks ? 0.85 : 0;
+      k.material.emissiveIntensity = w.ventTicks ? w.ventTicks / 3 : w.warning || w.jamTicks ? 2 : 0;
     } } };
   });
 
@@ -96,7 +112,10 @@ export function registerRifleParts(part: PartRegistrar) {
     ram.pipe(P.rail, 0, 0, 142, 57, 12, 8);
     ram.pipe(P.steel, 0, 0, 157, 29, 26, 6);
     return { hooks: { update(w) {
-      ram.root.position.z = 0.099 + 0.13 * Math.sin(Math.PI * w.cycleTicks / w.plans.rifle.cycleTicks);
+      const t = 1 - Math.min(1, w.cycleTicks / w.plans.rifle.cycleTicks);
+      const pressure = 1 - T.MathUtils.smoothstep(t, 0.23, 0.95);
+      const lock = 0.013 * T.MathUtils.smoothstep(t, 0.91, 0.97);
+      ram.root.position.z = 0.099 + 0.167 * pressure + (t < 0.94 ? 0.013 : 0.013 - lock);
     } } };
   });
 
@@ -108,7 +127,7 @@ export function registerRifleParts(part: PartRegistrar) {
       k.box(P.oil, -34, 57, z, 29, 23, 37, [0, 0, 0.37]);
     }
     k.pipe(P.pipe, 0, 0, -484, 65, 28);
-    for (let i = 0; i < 3; i++) k.box(P.oldOxide, -25 + 6 * i, 60, -479 + i * 2, 5, 7, 18 - i * 4);
+    for (let i = 0; i < 3; i++) k.box(P.oldOxide, -25 + 6 * i, 60 + i, -477 + i * 1.5, 5, 7, 18 - i * 4);
     return collar(k, 590);
   });
 
@@ -116,7 +135,7 @@ export function registerRifleParts(part: PartRegistrar) {
     // Flatten the fan across the bore. Its side rails stop before the neck.
     k.pipe(P.darkSteel, 0, 0, -244, 51, 488);
     for (const side of sides) {
-      k.box(P.flame, side * 67, 0, -195, 100, 85, 358, [0, -side * 0.28, 0]);
+      k.box(P.flame, side * 67, 0, -195, 100, 85 + side, 358, [0, -side * 0.28, 0]);
       k.box(P.steel, side * 118, 0, -198, 21, 97, 347, [0, -side * 0.28, 0]);
       k.rod(P.oil, [side * 155, 0, -355], [side * 27, 0, -465], 32, 26, 8);
       k.box(P.oldOxide, side * 98, 0, -365, 145, 94, 50);
@@ -174,7 +193,7 @@ export function registerRifleParts(part: PartRegistrar) {
   });
 
   part(4, 'tubular_stock', 'Pipe', k => {
-    for (const s of sides) k.pipe(P.steel, s * 54, -17, 188, 29, 376, 8);
+    for (const s of sides) k.pipe(P.steel, s * 54, -17, 189, 29, 374, 8);
     k.forging(P.pipe, 0, 4, 36, 174, 112, 72, 17);
     k.forging(P.wood, 0, 17, 161, 139, 68, 184, 13);
     k.box(P.oil, 0, -36, 395, 155, 180, 43);
@@ -196,7 +215,7 @@ export function registerRifleParts(part: PartRegistrar) {
 
   part(4, 'spring_sling', 'Salvage', k => {
     k.forging(P.wood, 0, -13, 171, 114, 129, 342, 14);
-    k.pipe(P.oil, -76, 7, 138, 25, 276, 8);
+    k.pipe(P.oil, -76, 7, 139, 25, 274, 8);
     for (let i = 0; i < 8; i++) {
       k.ring(P.wornEdge, -76, 7, 30 + 30 * i, 42, 27, 12, 8, [0.17, 0, 0]);
     }
@@ -211,15 +230,18 @@ export function registerRifleParts(part: PartRegistrar) {
 
 function registerSights(part: PartRegistrar) {
   part(5, 'tube_sight', 'Pipe', k => {
-    k.box(P.oil, 0, 14, 0, 83, 28, 207);
-    k.ring(P.steel, 0, 82, 0, 69, 53, 277);
-    for (const z of [-135, 135]) k.ring(P.oil, 0, 82, z, 81, 53, 50);
-    k.ring(P.pipe, 0, 82, 165, 72, 53, 10);
-    k.ring(P.wornEdge, 0, 82, 171, 56, 53, 4);
-    k.box(copper, 0, 55, -124, 9, 54, 12);
-    k.box(P.wornEdge, 0, 80, -124, 9, 6, 13);
-    k.rod(P.oil, [0, 148, -14], [0, 177, -14], 29, 29, 8);
-    k.pipe(P.wornEdge, -42, 124, 163, 6, 9, 6);
+    k.box(P.oil, 0, 14, 0, 83, 28, 175);
+    // Stepped bores, open end to end. The front post ends on the optical axis.
+    k.ring(P.steel, 0, 99, 0, 90, 80, 160, 16);
+    k.ring(P.oil, 0, 99, -99, 97, 79, 38, 16);
+    k.ring(P.oil, 0, 99, 98, 98, 78, 36, 16);
+    k.ring(P.pipe, 0, 99, 121, 94, 79, 10, 16);
+    k.ring(P.wornEdge, 0, 99, 128, 84, 78, 4, 16);
+    k.rod(P.oil, [0, 184, -14], [0, 211, -14], 29, 29, 8);
+    for (const x of [-61, 61]) k.pipe(P.steel, x, 160, 127, 5, 8, 6);
+    k.box(P.oil, 0, 50, -95, 5, 66, 8);
+    k.box(0xffbf46, 0, 88, -95, 1.6, 22, 3);
+    return { adsEyeAnchor: k.anchor('ads-eye', 0, 99, 864), adsFov: 7.32 };
   });
 
   part(5, 'wire_cage', 'Rail', k => {
@@ -231,6 +253,7 @@ function registerSights(part: PartRegistrar) {
       k.pipe(P.oil, s * 64, 107, 10, 10, 13, 6);
     }
     k.box(P.rail, 0, 55, 0, 6, 54, 12);
+    return { adsEyeAnchor: k.anchor('ads-eye', 0, 82, 865), adsFov: 34 };
   });
 
   part(5, 'sawblade_sight', 'Flame', k => {
@@ -243,7 +266,9 @@ function registerSights(part: PartRegistrar) {
       }
       k.pipe(P.flame, s * 163, 43, 23, 9, 12, 6);
     }
-    k.stencil(createSawbladeStencilTexture(), 0, 43, 22, 300, 74);
+    for (const s of sides) k.rod(P.steel, [s*2, 80, 5], [s*31, 113, 5], 6, 11);
+    k.stencil(createSawbladeStencilTexture(), 0, 43, 22, 300, 74, surface.saw);
+    return { adsEyeAnchor: k.anchor('ads-eye', 0, 89, 868), adsFov: 42 };
   });
 
   part(5, 'widows_mirror', 'Salvage', k => {
@@ -256,15 +281,18 @@ function registerSights(part: PartRegistrar) {
     spoon.rod(P.oil, [-71, 101, 14], [-48, 77, 14], 3);
     spoon.rod(P.oil, [-48, 77, 14], [-65, 39, 14], 3);
     spoon.rod(P.oil, [-48, 77, 14], [-17, 84, 14], 2);
-    spoon.stencil(kinStencil(), -44, 34, 18, 113, 35);
+    spoon.stencil(kinStencil(), -44, 34, 18, 113, 35, surface.kin);
+    k.box(P.darkSteel, 0, 47, 0, 10, 46, 18);
+    k.box(P.pipe, 0, 75, 0, 7, 14, 12);
+    return { adsEyeAnchor: k.anchor('ads-eye', 0, 82, 866), adsFov: 38 };
   });
 }
 
 function registerMuzzles(part: PartRegistrar) {
   part(6, 'whistle_cap', 'Salvage', k => {
     k.ring(P.steel, 0, 0, -79, 55, 24, 102);
-    k.ring(P.oldOxide, 0, 0, -123, 62, 26, 23);
-    k.ring(P.wornEdge, 0, 0, -143, 57, 26, 18);
+    k.ring(P.oldOxide, 0, 0, -123, 62, 27, 23);
+    k.ring(P.wornEdge, 0, 0, -143, 57, 25, 18);
     k.box(P.wornEdge, 0, 60, -93, 40, 44, 44, [0.15, 0, 0]);
     k.box(P.oil, 0, 69, -67, 25, 9, 6);
     return muzzle(k, 152);
@@ -347,7 +375,7 @@ function registerTools(part: PartRegistrar) {
       k.box(P.darkSteel, -53, -111 + 70 * s, -185, 137, 33, 251);
       for (let i = 0; i < 5; i++) {
         const z = -145 - i * 36;
-        k.rod(P.wornEdge, [-55, -111 + 55 * s, z], [-55, -111 + 25 * s, z], 19, 2);
+        k.rod(P.wornEdge, [-55, -111 + 54 * s, z], [-55, -111 + 25 * s, z], 17, 2);
       }
     }
     return { hooks: { update(w) {

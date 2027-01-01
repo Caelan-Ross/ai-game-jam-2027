@@ -39,6 +39,24 @@ function bind(canvas: HTMLCanvasElement) {
   return input;
 }
 
+function createWebGLRenderer(canvas: HTMLCanvasElement): T.WebGLRenderer {
+  const attempts: T.WebGLRendererParameters[] = [
+    { canvas, antialias: true, powerPreference: 'high-performance' },
+    { canvas, antialias: true },
+    { canvas, antialias: false },
+    { canvas, antialias: false, failIfMajorPerformanceCaveat: false },
+  ];
+  let lastError: unknown;
+  for (const params of attempts) {
+    try {
+      return new T.WebGLRenderer(params);
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error('Failed to initialize WebGL context.');
+}
+
 export class GameApp {
   private readonly sim = new GameSim({ reducedShake: matchMedia('(prefers-reduced-motion: reduce)').matches });
   private readonly world = new RangeScene();
@@ -65,10 +83,13 @@ export class GameApp {
   private effects: { events: SimEvent[]; eye: T.Vector3 }[] = [];
 
   constructor(private readonly canvas: HTMLCanvasElement) {
-    this.renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer = createWebGLRenderer(canvas);
     this.renderer.autoClear = false;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = T.BasicShadowMap;
+    // Three r188 folds the former PCFSoftShadowMap into filtered PCF.
+    this.renderer.shadowMap.type = T.PCFShadowMap;
+    this.renderer.toneMapping = T.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
     this.hud = new RangeHud(canvas.parentElement!, this.action);
     this.input = bind(canvas);
     this.loop = new FixedTimestepLoop({ fixedHz: FIXED_HZ, onFixedUpdate: this.tick, onRender: this.render });

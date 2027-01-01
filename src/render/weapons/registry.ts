@@ -57,6 +57,7 @@ export function buildPartModel(id: string): BuiltPartModel {
   if (!factory) throw new Error('Unknown part model: ' + id);
   const kit = new ScrapKit();
   const { weapon, socket, origin, ...mounts } = factory({ id, kit });
+  if (weapon === 'spear') kit.crossSection = 1.45;
   const root = kit.finish();
   root.name = id;
   const meta = { weapon, socket, origin, triangleCount: countTriangles(root),
@@ -78,6 +79,14 @@ export function buildPartModel(id: string): BuiltPartModel {
 export class WeaponAssembly {
   readonly parts = new Map<number, BuiltPartModel>();
   constructor(readonly frame: WeaponFrame) {}
+
+  get sight() {
+    return this.parts.get(this.frame.weapon === 'rifle' ? 5 : 2);
+  }
+
+  get adsEyeAnchor() {
+    return this.sight?.adsEyeAnchor ?? this.frame.adsEyeAnchor;
+  }
 
   get muzzleTip() {
     const barrel = this.parts.get(2);

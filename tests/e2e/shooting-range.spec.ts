@@ -548,6 +548,8 @@ test.describe('attachment impact frames', () => {
     await page.clock.resume();
     await key(page, 'KeyF');
     await until(page, s => s.player.position.x >= 1.19, 'sidestep right');
+    // Travel ends before the Ripcord lock. A switch pressed here can expire in the input buffer.
+    await until(page, s => !s.weapon.lockTicks, 'finish Ripcord recovery');
     await equip(page, 3);
     await key(page, 'KeyT');
     await until(page, s => !s.range.knockedCount, 'reset after the fan volley');
@@ -597,6 +599,8 @@ test('sight previews the delayed split on the backstop and the two end cans exer
   await until(page, s => s.weapon.ads && s.weapon.effectiveRange === 45 && s.player.yaw > 0.2, 'aim at flagged can');
   await page.mouse.down();
   await page.mouse.up();
+  // Keep aiming until a simulation tick has accepted the shot, even on fast machines.
+  await until(page, s => s.range.totalShots === 2, 'fire Ticket Punch while aiming');
   await page.mouse.up({ button: 'right' });
   await until(page, s => s.range.cans[0].interrupted, 'interrupt the left can');
   await equip(page, 3);

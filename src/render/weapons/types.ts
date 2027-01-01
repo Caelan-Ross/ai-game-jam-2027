@@ -8,6 +8,9 @@ export interface WeaponFrame {
   weapon: WeaponId;
   root: T.Group;
   sockets: SocketAnchorMap;
+  adsEyeAnchor: T.Object3D;
+  setDualWield(enabled: boolean): void;
+  hammer?: T.Object3D;
 }
 
 export interface PartModelMeta {
@@ -29,6 +32,9 @@ export interface PartAnimHooks {
 }
 
 export interface PartMounts {
+  /** Sight axis in local coordinates, at the rear eye-relief datum. */
+  adsEyeAnchor?: T.Object3D;
+  adsFov?: number;
   frontCollar?: T.Object3D;
   /** Local identity at rest. Carries the existing tip socket during extension. */
   tipCarrier?: T.Object3D;

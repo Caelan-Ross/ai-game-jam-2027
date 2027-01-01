@@ -19,13 +19,18 @@ function cylinder(k: ScrapKit, count: number, color: number): PartMounts {
     k.pipe(P.wornEdge, x, y, 133, large ? 10 : 6, 4, 6);
   }
   return { hooks: { update(w) {
-    const cycle = w.cycleTicks / w.plans.revolver.cycleTicks;
+    const remaining = Math.min(1, w.cycleTicks / w.plans.revolver.cycleTicks);
+    const cycle = Math.max(0, (remaining - 0.56) / 0.44) ** 2;
     k.root.rotation.z = (w.ammo.revolver.loaded + cycle) * Math.PI * 2 / count;
   } } };
 }
 
 function tip(k: ScrapKit, length: number) {
-  return { muzzleTip: k.anchor('muzzleTip', 0, 0, -length) };
+  const z = 59 - length;
+  k.box(P.darkSteel, 0, 95, z, 17, 66, 21);
+  k.box(0xffbc46, 0, 132, z, 11, 16, 16);
+  return { muzzleTip: k.anchor('muzzleTip', 0, 0, -length),
+    adsEyeAnchor: k.anchor('ads-eye', 0, 140, 990), adsFov: 42 };
 }
 
 function sleeve(k: ScrapKit, color: number) {
@@ -45,7 +50,7 @@ export function registerRevolverParts(part: PartRegistrar) {
     k.pipe(P.pipe, 0, 0, 76, 130, 32, 8);
     for (let i = 0; i < 16; i++) {
       const a = i * Math.PI / 8;
-      k.box(P.wornEdge, -132 * Math.sin(a), 132 * Math.cos(a), 76, 23, 22, 32, [0, 0, a]);
+      k.box(P.wornEdge, -132 * Math.sin(a), 132 * Math.cos(a), 76, 23, 22, 35, [0, 0, a]);
     }
     return cylinder(k, 6, P.darkSteel);
   });
@@ -53,7 +58,7 @@ export function registerRevolverParts(part: PartRegistrar) {
   part(1, 'slag_three', 'Rail', k => {
     for (let i = 0; i < 3; i++) {
       const a = (i * 2 + 1) * Math.PI / 3;
-      k.box(P.rail, -118 * Math.sin(a), 118 * Math.cos(a), 0, 43, 33, 236, [0, 0, a]);
+      k.box(P.rail, -118 * Math.sin(a), 118 * Math.cos(a), 0, 43, 33, 234, [0, 0, a]);
       k.pipe(P.steel, -117 * Math.sin(a), 117 * Math.cos(a), 122, 12, 11, 6);
     }
     return cylinder(k, 3, P.steel);
@@ -94,7 +99,7 @@ export function registerRevolverParts(part: PartRegistrar) {
     k.pipe(P.pipe, 0, 0, -211, 55, 146, 12, 114);
     k.pipe(P.oldOxide, 0, 0, -284, 115, 16);
     for (const x of [-68, 0, 68]) {
-      k.ring(P.pipe, x, 0, -312, 36, 23, 40);
+      k.ring(P.pipe, x, 0, -312, 34, 23, 40);
       k.ring(P.wornEdge, x, 0, -338, 33, 23, 12);
     }
     return tip(k, 344);
@@ -113,7 +118,7 @@ export function registerRevolverParts(part: PartRegistrar) {
 
   part(3, 'rag_grip', 'Salvage', k => {
     sleeve(k, P.wood);
-    for (let i = 0; i < 4; i++) k.box(P.tape, 0, -31 - i * 38, 0, 114, 33, 108, [0, 0, 0.1]);
+    for (let i = 0; i < 4; i++) k.box(P.tape, 0, -31 - i * 38, 1+i*0.7, 114, 33, 108, [0, 0, 0.1]);
     k.box(P.dust, -60, -126, 36, 55, 44, 53, [0.4, 0, -0.45]);
     k.box(P.tape, -80, -176, 34, 28, 97, 19, [-0.1, 0, -0.48]);
   });
