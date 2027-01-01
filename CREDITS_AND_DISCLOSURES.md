@@ -13,8 +13,8 @@ Sections 1 and 2 inventory available resources. Confirm actual use in each submi
 
 | Name | Category | Source URL | License | Date Added (CT / UTC) | Intended Reuse Disclosure |
 | --- | --- | --- | --- | --- | --- |
-| `three` (`0.187.0`) + `@types/three` | 3D Engine (WebGL/WebGPU) | https://github.com/mrdoob/three.js | MIT | `2026-12-30 20:43 CST` / `2026-12-31T02:43Z` | General-purpose browser 3D rendering engine |
-| `postprocessing` (`6.39.6`) | 3D Post-Processing | https://github.com/pmndrs/postprocessing | Zlib | `2026-12-30 20:43 CST` / `2026-12-31T02:43Z` | General-purpose bloom/AA/tone-mapping passes for Three.js |
+| `three` (`0.188.0`) + `@types/three` | 3D Engine (WebGL/WebGPU) | https://github.com/mrdoob/three.js | MIT | `2026-12-30 20:43 CST` / `2026-12-31T02:43Z` | General-purpose browser 3D rendering engine |
+| `postprocessing` (`6.39.7`) | 3D Post-Processing | https://github.com/pmndrs/postprocessing | Zlib | `2026-12-30 20:43 CST` / `2026-12-31T02:43Z` | General-purpose bloom/AA/tone-mapping passes for Three.js |
 | `pixi.js` (`8.24.0`) | 2D Renderer (WebGL/WebGPU) | https://github.com/pixijs/pixijs | MIT | `2026-12-30 20:43 CST` / `2026-12-31T02:43Z` | General-purpose browser 2D sprite & shader renderer |
 | `phaser` (`4.3.0`) | 2D Game Framework | https://github.com/phaserjs/phaser | MIT | `2026-12-30 20:43 CST` / `2026-12-31T02:43Z` | General-purpose browser 2D game framework |
 | `@dimforge/rapier2d-compat` (`0.21.0`) | 2D Physics (WASM) | https://github.com/dimforge/rapier | Apache-2.0 | `2026-12-30 20:43 CST` / `2026-12-31T02:43Z` | General-purpose deterministic 2D physics engine |
