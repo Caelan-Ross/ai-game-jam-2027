@@ -1,6 +1,6 @@
 # [Title TBD]
 
-**Design Bible · Overview · 2027-01-01 · Direction approved** · [Visual companion](overview-visuals.html)
+**Design Bible · Overview · 2027-01-01 · Direction approved** · [Visual companion](overview-visuals.html) · [Weapons spec](systems-weapons.md)
 
 In this first-person looter shooter, rebuild a rifle, six-shooter and spear from battlefield scrap, pick a side in a dieselpunk feud and live with the rift you open between two neutral crews.
 
@@ -99,15 +99,15 @@ Socket numbers restart on each weapon. Pull rings mean **Fit** anywhere. Bolted 
 | Six-shooter revolver · 3 | [1] Cylinder, [2] Barrel | [3] Handle / Grip |
 | Modular spear · 2 | [1] Handle | [2] Tip, including a rusted impalement tip |
 
-The socket lists and rifle split are locked. The revolver and spear split is provisional pending `systems-weapons.md`.
+All 12 socket assignments, the 5 bolted bench-core / 7 pull-ring field split, and the 2-slot shared bench-part satchel cap are locked in [systems-weapons.md](systems-weapons.md).
 
 ### Seven shared rifle sockets
 
-Every class can mix crew parts. One part per socket. Each swap changes the first-person silhouette and a combat decision.
+Every class can mix crew parts. One part per socket. Each swap changes the first-person silhouette and a combat decision. The table below highlights representative examples across the seven rifle sockets; see [systems-weapons.md](systems-weapons.md) for the complete 43-part catalog (23 rifle, 12 six-shooter, 8 spear).
 
 | Socket | Where | Visible change and playable difference |
 | --- | --- | --- |
-| [1] Receiver / Core Frame | Bench | **Bolt** cycles once per shot. **Ratchet Core** spins a toothed wheel under sustained fire. Time a release to clear a jam and keep it turning. |
+| [1] Receiver / Core Frame | Bench | **Bolt** cycles once per shot. **Ratchet Core** spins a toothed wheel under sustained fire—time a release to vent and avoid a jam. **Pile Driver** hammers slow, dead-straight automatic shots with a huge kick. |
 | [2] Barrel Assembly | Bench | **Welded Pipe** sends one bolt downrange. **Split Chute** flares wide to fan scrap across a row. |
 | [3] Magazine / Power Feed | Field | Reload the **Box Mag** by hand or run over scattered rounds with the **Open-Bottom Magnet Magazine**. |
 | [4] Grip & Stock | Field | Shoot on the move with the **Tubular Stock** or plant the **Spade Stock** foot on the ground to pierce aligned targets. |
@@ -131,7 +131,7 @@ Every [6] muzzle seats flush without clipping. The [7] attachment rides a separa
 | Field overlay | Flip a matching latch on the weapon outline anywhere. | Closed jaws bracket bench sockets. Keep the satchel count visible. |
 | Bench docking | Keep existing fittings or swap them here. | Follow the vise sign. Dock the matching weapon. Jaws open on the model and bench UI. **Fit** a carried part. |
 
-**Proposed satchel cap** · Two spare bench parts across the kit. Installing one returns the old one to the satchel. When full, offer an explicit exchange.
+**Locked satchel cap** · Two spare bench parts shared across the kit ([systems-weapons.md](systems-weapons.md)). Installing one returns the old one to the satchel. When full, offer an explicit exchange.
 
 **Acceptance test.** Give five first-time players 12 shuffled drops, one per socket, in a muted grayscale yard. Hide the bench around a corner. Keep action labels. No coaching.
 
@@ -146,7 +146,7 @@ The pairings below are examples. Every class can equip all three weapons.
 
 | Provisional class | Weapon or combo branch | AR assembly branch | Debuff focus |
 | --- | --- | --- | --- |
-| **Heavy Bruiser (TBD)** | **“Unga Bunga” spear** · Chain heavy thrusts into a follow-through that catches a second foe. | **Full-auto thumper** · Gear down the Ratchet Core for very slow, accurate automatic shots with a huge kick. Plant the Spade Stock for piercing. | Rust-poison damage over time. A Rusted Harpoon hit refreshes the rusted tip’s effect. |
+| **Heavy Bruiser (TBD)** | **“Unga Bunga” spear** · Chain heavy thrusts into a follow-through that catches a second foe. | **Full-auto thumper** · Run the **Pile Driver** receiver for slow, dead-straight automatic hammer blows with a huge kick. Plant the Spade Stock for piercing. | Rust-poison damage over time. A Rusted Harpoon hit refreshes the rusted tip’s effect. |
 | **Tech Rigger (TBD)** | **Spear + six-shooter dual-wield** · Pin with the offhand spear and fire without switching weapons. | **Heavy spray** · Run the Ratchet Core at extreme speed and high recoil. Anchor the Barrier Clamp to hold a lane. | Distinct effect TBD. Test triggering it by shooting a pinned enemy. |
 | **Agile Outrider (TBD)** | **Gunslinger** · A revolver weak-point hit lets you cock the next shot during a dodge. | **Precision long-gun** · Pair Bolt, Welded Pipe and Tube Sight for slow, deliberate weak-point shots. | Distinct effect TBD. Test triggering it on consecutive weak-point hits. |
 
@@ -192,7 +192,7 @@ Keep the reel and new muzzle in view. The 40 seconds must read muted.
 
 1. **Players mistake a core for a broken pickup.** Day 1, two hours. Mock the drops, HUD and vise with paper cutouts and a timed walk.
    Run the test above with five private testers outside the jam community. On failure, reshape the cues before modeling parts.
-2. **Twelve mounts and dual-wield crowd the camera.** Days 2–3, half a day. Script box proxies for all 384 rifle combinations (2 × 2 × 2 × 2 × 3 × 2 × 4).
+2. **Twelve mounts and dual-wield crowd the camera.** Days 2–3, half a day. Script box proxies for all 3,888 rifle combinations (3 × 3 × 3 × 3 × 4 × 3 × 4), plus the 64 six-shooter and 16 spear combinations across all 43 parts in [systems-weapons.md](systems-weapons.md).
    Swap each of the three revolver and two spear sockets. Test both weapons alone and the spear + six-shooter dual-wield pose at 16:9 and 4:3.
    Aim, thrust, fire, reload and switch. Fail on hand drift, clipping, blocked targets, shifted aim or lost effects. Fix mounts and camera framing first.
 3. **Four paths feel identical or cost four campaigns.** By day 5, one day. Toggle both choices in one graybox encounter and compare all four outcomes.
@@ -203,7 +203,7 @@ Keep the reel and new muzzle in view. The 40 seconds must read muted.
 
 **Locked by the owner · 2027-01-01**
 
-- Three starting weapons, 12 sockets, the rifle’s five field fittings and two bench cores, and consistent physical swap cues across the kit.
+- Three starting weapons, 12 sockets, the full 5 bolted bench-core / 7 pull-ring field hardware split across rifle, revolver and spear, the quarter-speed field overlay, the 2-slot shared bench-part satchel cap, and consistent physical swap cues across the kit ([systems-weapons.md](systems-weapons.md)).
 - Pipe → Flame → Rail introduction order, directional hostility, a polarizing first allegiance and a second choice that strains neutrality. Both affect the ending.
 - Three class trees targeted, each with weapon combos, assembly-driven rifle builds and a distinct debuff. One specializes in rust-poison.
 
@@ -211,9 +211,8 @@ Keep the reel and new muzzle in view. The 40 seconds must read muted.
 
 | Call | Decision needed |
 | --- | --- |
-| Title and names | Should the title emphasize scrap craft, faction loyalty or the rift? Title and all three faction names remain TBD. |
-| Classes | Which identities and branch pairings fit? Set the other two debuff types and all three names in `systems-classes.md`. |
-| Hardware | Confirm the revolver and spear field/bench split and satchel cap in `systems-weapons.md`. |
+| Title and names | Should the title emphasize scrap craft, faction loyalty or the rift? Title, all three faction names and final part names remain TBD. |
+| Classes | Which identities, branch pairings and class status specializations fit? Finalize the remaining class debuffs and all names in `systems-classes.md`. |
 | Story | Define the polarizing event, Flame–Rail dispute, climax and ending in `story.md`. |
 
 Concept art waits for an agreed visual direction.
