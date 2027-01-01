@@ -11,26 +11,36 @@ function lathe(profile: [number,number][], sides: number) {
 export function makeCan(index: number) {
   const group = new T.Group(), shell = new Steelwork();
   const r = CAN_RADIUS, y = CAN_HEIGHT/2;
-  // One draw covers both rolled lips, inset ends, lid tab, the faded white of
+  // One draw covers both rolled lips, inset ends, lid tab, the ivory rings of
   // the can and the red enamel band. The collision dimensions are unchanged.
   shell.add(lathe([[0,-y+0.008],[r-0.02,-y+0.008],[r-0.01,-y],[r-0.004,-y],
     [r,-y+0.004],[r,-y+0.013],[r-0.006,-y+0.016],[r-0.006,y-0.016],
     [r,y-0.013],[r,y-0.004],[r-0.004,y],[r-0.01,y],[r-0.014,y-0.008],[0,y-0.008]],24),
     0xf0eade,surface.polished);
   for (const side of [-1,1]) {
-    const h = side*0.1;
-    shell.add(lathe([[r-0.007,h-0.023],[r-0.004,h-0.02],[r-0.004,h+0.02],[r-0.007,h+0.023]],24),
+    // Keep the outer edges at the rolled lips. Widen each 40 mm face
+    // towards the centre so the rings still resolve at the rear of the lane.
+    const h = side*0.095;
+    shell.add(lathe([[r-0.007,h-0.028],[r-0.004,h-0.025],[r-0.004,h+0.025],[r-0.007,h+0.028]],24),
       0xfffbed,surface.plain);
   }
-  const band = new T.CylinderGeometry(r-0.003,r-0.003,0.159,24,1,true);
+  const band = new T.CylinderGeometry(r-0.003,r-0.003,0.14,24,1,true);
   band.rotateY(Math.PI + (index-2)*Math.PI/6);
-  shell.add(band,P.canStripe,surface.red);
+  // The weapon's chipped red cell replaces its vertex tint with white.
+  // Use neutral paint so the signal colour survives atlas filtering.
+  shell.add(band,P.canStripe,surface.plain);
   shell.add(new T.TorusGeometry(0.022,0.005,5,12).scale(1,1.43,1).rotateX(-Math.PI/2)
     .translate(0,y-0.004,0.021),0x63584c,surface.steel);
   shell.add(new T.CylinderGeometry(0.012,0.013,0.006,12).translate(0,y-0.005,-0.012),0x87796a,surface.steel);
   const body = shell.build(group,true,'enamel-can').material;
-  // A little reflected colour keeps the red band legible under the gantry.
-  body.emissiveMap = body.map;
+  // Tint the reflected fill with the same pigment as the diffuse layer.
+  // Reuse the existing sample and leave the simulation's scorch/rust colours live.
+  const bind = body.onBeforeCompile;
+  body.onBeforeCompile = (shader, renderer) => {
+    bind.call(body,shader,renderer);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>',
+      'totalEmissiveRadiance = min(2.8 * totalEmissiveRadiance, vec3(1.6)) * diffuseColor.rgb;');
+  };
   const barb = createFacetedCylinder(0,0.045,0.24,8,createScrapMaterial({ color: P.oldOxide }));
   barb.rotation.x = -1.16;
   barb.position.z = 0.15;
@@ -39,16 +49,26 @@ export function makeCan(index: number) {
   outline.renderOrder = 10;
   outline.layers.set(COLOR_ONLY);
   const shield = new Steelwork();
-  shield.box(0,0,r,0.14,0.15,0.024,0x829097,0,0,0,surface.girder);
-  for (const x of [-0.047,0.047]) {
+  // Continue the signal stripe through a recessed panel. Even a head-on
+  // guard should leave a red centre between the two bright rolled edges.
+  shield.box(0,0,r,0.14,0.15,0.024,0x545e68,0,0,0,surface.girder);
+  shield.box(0,0,r+0.013,0.096,0.085,0.003,P.canStripe,0,0,0,surface.plain);
+  for (const side of [-1,1]) {
+    shield.box(side*0.059,0,r+0.014,0.022,0.118,0.006,P.ivory,0,0,0,surface.plain);
+    shield.box(0,side*0.067,r+0.014,0.14,0.016,0.006,P.ivory,0,0,0,surface.plain);
+  }
+  for (const x of [-0.032,0.032]) {
     shield.rivet(x,0.05,r+0.012,0.009,1);
     shield.rivet(x,-0.05,r+0.012,0.009,1);
   }
+  const guard = new T.Mesh(shield.finishGeometry(),body);
+  guard.name = 'guard';
+  guard.castShadow = guard.receiveShadow = true;
   const flag = new T.Mesh(new T.BoxGeometry(0.04,0.09,0.04),
     createScrapMaterial({ color: P.pipe, emissive: P.pipe, emissiveIntensity: 0.27 }));
   flag.position.y = 0.18;
-  group.add(barb,outline,flag);
-  return { group, body, barb, outline, shield: shield.build(group,true,'guard'), flag };
+  group.add(barb,outline,flag,guard);
+  return { group, body, barb, outline, shield: guard, flag };
 }
 
 const slots = Array.from({length:6},(_,i) => new T.Matrix4().makeTranslation(

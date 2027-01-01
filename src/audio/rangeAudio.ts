@@ -1,8 +1,9 @@
-// Render each recipe once. One Web Audio source per play keeps the moving parts
-// sample-aligned, even during the ratchet's 20 Hz burst. Times below are in ms.
-const FRAMES_PER_MS = 32;
+// Bake each recipe on first use. One source carries all its sample-aligned
+// parts, including the two canyon returns. Times are milliseconds.
+const FRAMES_PER_MS = 48;
 const RATE = FRAMES_PER_MS * 1000;
 const RADIANS = 2 * Math.PI / RATE;
+const RETURN_GAIN = 10 ** (-14 / 20);
 
 interface Layer {
   at: number;
@@ -10,6 +11,7 @@ interface Layer {
   level: number;
   sample: (frame: number) => number;
   attack?: number;
+  decayDb?: number;
 }
 
 function noise(seed: number) {
@@ -19,23 +21,32 @@ function noise(seed: number) {
   };
 }
 
-// Band-pass white noise, compensating for the lower energy in narrower bands.
+// Normalized biquad coefficients. Each instance keeps its own delay line.
+function filter(type: 'band' | 'low' | 'high' | 'peak', hz: number, q = Math.SQRT1_2, db = 0) {
+  const cos = Math.cos(hz * RADIANS);
+  const alpha = Math.sin(hz * RADIANS) / (2 * q);
+  const gain = 10 ** (db / 40);
+  const a0 = 1 + alpha / gain;
+  const a1 = -2 * cos / a0;
+  const a2 = (1 - alpha / gain) / a0;
+  // Compensate bandpass noise for the lower energy in narrower bands.
+  const [b0, b1, b2] = (type === 'band' ? [Math.sqrt(alpha * a0), 0, -Math.sqrt(alpha * a0)]
+    : type === 'high' ? [(1 + cos) / 2, -1 - cos, (1 + cos) / 2]
+    : type === 'low' ? [(1 - cos) / 2, 1 - cos, (1 - cos) / 2]
+    : [1 + alpha * gain, -2 * cos, 1 - alpha * gain]).map(b => b / a0);
+  let z1 = 0, z2 = 0;
+  return (x: number) => {
+    const y = b0 * x + z1;
+    z1 = b1 * x - a1 * y + z2;
+    z2 = b2 * x - a2 * y;
+    return y;
+  };
+}
+
 function band(at: number, duration: number, hz: number, level: number, attack = 0.4, q = 0.8): Layer {
   const white = noise(hz * 101 + at);
-  const alpha = Math.sin(hz * RADIANS) / (2 * q);
-  const gain = Math.sqrt(alpha / (1 + alpha));
-  const a = 2 * Math.cos(hz * RADIANS) / (1 + alpha);
-  const b = (1 - alpha) / (1 + alpha);
-  let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
-  return { at, duration, level, attack, sample() {
-    const x = white();
-    const y = gain * (x - x2) + a * y1 - b * y2;
-    x2 = x1;
-    x1 = x;
-    y2 = y1;
-    y1 = y;
-    return y;
-  } };
+  const bp = filter('band', hz, q);
+  return { at, duration, level, attack, sample: () => bp(white()) };
 }
 
 function punch(at: number, duration: number, startHz: number, endHz: number, level: number): Layer {
@@ -55,7 +66,6 @@ function steel(at: number, duration: number, hz: number, level: number): Layer {
   const line = new Float32Array(Math.round(RATE / hz));
   const white = noise(hz + at);
   const feedback = Math.exp(-2 * line.length / (duration * FRAMES_PER_MS));
-  // Remove the mean of the strike so the short loop cannot sustain DC.
   let sum = 0;
   for (let i = 0; i < line.length; i++) {
     line[i] = white();
@@ -73,7 +83,6 @@ function steel(at: number, duration: number, hz: number, level: number): Layer {
 }
 
 function latch(at: number, hz: number, level: number): Layer[] {
-  // Pawl contact, housing ring, then the spring returning under tension.
   return [
     band(at, 13, 3900, level),
     steel(at, 54, hz, level * 0.75),
@@ -81,93 +90,315 @@ function latch(at: number, hz: number, level: number): Layer[] {
   ];
 }
 
-function blast(duration: number, boreHz: number, crackHz: number, level: number): Layer[] {
+function body(hz: number, duration: number, level: number, q: number): Layer {
+  const layer = band(1, duration, hz, level, 0.7, q);
+  return { ...layer, decayDb: 36, sample: i => Math.tanh(2.4 * layer.sample(i)) };
+}
+
+function heavy(subMs: number): Layer[] {
+  const crack = band(0, 12, 2100, 1, 0.3, 1.2);
+  let phase = 0;
   return [
-    band(0, 24, crackHz, level),
-    band(1, duration * 0.48, boreHz * 9, level * 0.7),
-    band(5, duration, boreHz * 2.4, level * 0.48, 4),
-    punch(2, duration * 0.8, boreHz * 3.3, boreHz, level * 1.25),
+    // Hard waveshaping belongs to the noise exciter, before its envelope.
+    { ...crack, decayDb: 40, sample: i => Math.max(-1, Math.min(1, 3 * crack.sample(i))) },
+    { at: 1, duration: subMs, level: 0.43, attack: 2, decayDb: 34, sample(i) {
+      const bend = Math.max(0, 1 - i / (55 * FRAMES_PER_MS));
+      phase += (58 + 77 * bend ** 3) * RADIANS;
+      const sine = Math.sin(phase);
+      return 0.8 * sine + 0.2 * Math.asin(sine) * 2 / Math.PI;
+    } },
+    body(260, 120, 0.38, 1.4),
+  ];
+}
+
+function rapid(hz: number, duration: number, breechHz: number, breechMs: number): Layer[] {
+  let phase = 0;
+  return [
+    { at: 0, duration: 40, level: 0.57, sample(i) {
+      phase += (320 - 100 * i / (40 * FRAMES_PER_MS)) * RADIANS;
+      return Math.sin(phase);
+    } },
+    // A short recoil resonance survives the high-pass without a sustained sub tail.
+    { ...punch(0, 54, 83, 68, 0.675), attack: 6, decayDb: 23 },
+    body(hz, duration, 0.61, 1.3),
+    { ...band(0, breechMs, breechHz, 0.76, 0.25, 2.2), decayDb: 42 },
+    steel(1, breechMs, breechHz, 0.35),
   ];
 }
 
 const shots = {
   boltShot: () => [
-    ...blast(310, 61, 3300, 0.56), steel(1, 170, 517, 0.35),
-    band(194, 125, 1100, 0.15, 24), ...latch(225, 720, 0.32), ...latch(390, 419, 0.42),
-  ],
-  ratchetShot: () => [
-    ...blast(47, 112, 1900, 0.34), steel(0, 29, 890, 0.22), band(12, 60, 5600, 0.21, 6),
+    ...heavy(185), band(194, 125, 1100, 0.075, 24), ...latch(225, 720, 0.21), ...latch(390, 419, 0.24),
   ],
   pileShot: () => [
-    ...blast(385, 42, 1380, 0.57), steel(0, 340, 285, 0.52), steel(3, 210, 782, 0.32),
-    punch(18, 240, 107, 36, 0.46), band(108, 365, 4250, 0.23, 42), ...latch(362, 310, 0.29),
+    ...heavy(220), steel(2, 142, 285, 0.23), band(108, 365, 4250, 0.097, 42), ...latch(362, 310, 0.19),
   ],
+  slag_three: () => [...heavy(160), steel(7, 188, 460, 0.21), ...latch(262, 568, 0.24)],
   gate_six: () => [
-    ...blast(197, 91, 4350, 0.46), steel(2, 163, 1170, 0.26), ...latch(96, 907, 0.19),
+    band(0, 20, 4350, 0.61), body(490, 92, 0.33, 1.1), punch(1, 122, 310, 91, 0.43),
+    steel(2, 134, 1170, 0.21), ...latch(96, 907, 0.21),
   ],
-  fan_wheel: () => [
-    ...blast(87, 126, 2750, 0.39), ...latch(0, 1340, 0.35), band(42, 29, 1600, 0.23),
-  ],
-  slag_three: () => [
-    ...blast(477, 49, 2280, 0.59), band(34, 505, 170, 0.31, 21),
-    steel(7, 221, 460, 0.29), ...latch(262, 568, 0.24),
-  ],
+  ratchetShot: () => rapid(360, 65, 2200, 18),
+  fan_wheel: () => [...rapid(510, 76, 2400, 22), ...latch(34, 1340, 0.23)],
   flash_drum: () => [
-    ...blast(157, 102, 4980, 0.42), band(7, 183, 1880, 0.25),
-    ...latch(27, 1030, 0.28), ...latch(63, 810, 0.23), ...latch(106, 654, 0.17),
+    ...rapid(415, 85, 2300, 25), ...latch(27, 1030, 0.23), ...latch(63, 810, 0.19), ...latch(106, 654, 0.15),
   ],
 };
+type ShotId = keyof typeof shots;
+
+interface Gun {
+  peak: number;
+  drive: number;
+  slapMs?: number;
+  highpassHz?: number;
+}
+
+const guns: Record<ShotId, Gun> = {
+  boltShot: { peak: 0.7, drive: 1.18, slapMs: 375 },
+  pileShot: { peak: 0.72, drive: 1.28, slapMs: 400 },
+  slag_three: { peak: 0.69, drive: 1.1, slapMs: 350 },
+  gate_six: { peak: 0.58, drive: 1.15 },
+  ratchetShot: { peak: 0.465, drive: 0.92, highpassHz: 140 },
+  fan_wheel: { peak: 0.58, drive: 1.02, highpassHz: 120 },
+  flash_drum: { peak: 0.55, drive: 0.95, highpassHz: 130 },
+};
+
+function eject(): Layer[] {
+  return [0, 54, 121, 170].flatMap((at, i) => {
+    const hz = [2700, 4100, 5500, 2700][i];
+    return [
+      band(at, 7, hz, i === 0 ? 0.54 : 0.3, 0.15, 1.6),
+      { at, duration: 38, level: 0.18, decayDb: 44,
+        sample: (j: number) => Math.sin(j * hz * RADIANS) * Math.cos(j * 347 * RADIANS) },
+    ];
+  });
+}
+
+function seat(): Layer[] {
+  return [band(0, 7, 3800, 0.58, 0.15, 2), steel(1, 26, 1900, 0.19),
+    { ...punch(2, 58, 740, 680, 0.27), decayDb: 38 }];
+}
+
+function rack(): Layer[] {
+  return [198, 245, 299, 350].flatMap((at, i) => [
+    band(at, 8, 3100 + 240 * i, i === 3 ? 0.48 : 0.21, 0.15),
+    { ...steel(at, i === 3 ? 68 : 23, 1130 + 321 * i, i === 3 ? 0.34 : 0.17), decayDb: 36 },
+  ]);
+}
+
+function sweep(t: number, start: number, middle: number, end: number) {
+  return t < 0.5 ? start + (middle - start) * 2 * t : middle + (end - middle) * (2 * t - 1);
+}
+
+function airCut(): Layer {
+  const white = noise(957);
+  let low = 0, bp = 0;
+  return { at: 0, duration: 120, level: 0.7, attack: 56, sample(i) {
+    // State-variable bandpass keeps its history as the center moves.
+    const f = 2 * Math.sin(Math.PI * sweep(i / (120 * FRAMES_PER_MS), 400, 1800, 300) / RATE);
+    low += f * bp;
+    bp += f * (white() - low - 0.68 * bp);
+    return bp;
+  } };
+}
+
+function ricochet(peak: number): Layer {
+  let phase = 0;
+  return { at: 22, duration: 172, level: peak * RETURN_GAIN, attack: 1, sample(i) {
+    const t = i / (172 * FRAMES_PER_MS);
+    phase += sweep(t, 3800, 1400, 2600) * RADIANS;
+    return Math.sin(phase + 1.45 * (1 - t) * Math.sin(i * 873 * RADIANS));
+  } };
+}
+
+function gravel(): Layer[] {
+  return [band(0, 104, 440, 0.075, 6), band(8, 97, 2320, 0.05, 14),
+    ...[7, 17, 36, 43, 67].map((at, i) => band(at, 11, 3050 + 470 * i, 0.046))];
+}
 
 const cues = {
   ...shots,
   flamePulse: () => [band(0, 178, 310, 0.21, 18), band(0, 153, 2160, 0.12, 26)],
   ratchetVent: () => [...latch(0, 720, 0.22), band(4, 264, 4700, 0.24, 12), band(17, 227, 1040, 0.13, 28)],
   ratchetJam: () => [
-    // Teeth slow and bind, then the mechanism slams shut.
     band(0, 313, 825, 0.32, 38, 3),
     ...[0, 14, 32, 56, 88, 133, 198].map((at, i) => steel(at, 65, 920 - i * 95, 0.39)),
     punch(0, 287, 219, 51, 0.27), ...latch(218, 263, 0.56), punch(218, 91, 142, 63, 0.4),
   ],
-  spearSwing: () => [
-    band(0, 228, 226, 0.22, 83), band(29, 159, 1890, 0.14, 63),
-    band(85, 149, 540, 0.21, 27), steel(94, 124, 384, 0.09),
-  ],
+  spearSwing: () => [airCut(), band(0, 120, 390, 0.13, 54)],
   spearHit: () => [punch(0, 134, 247, 68, 0.4), ...latch(0, 596, 0.37), steel(4, 210, 1460, 0.27)],
   spearGuard: () => [band(0, 32, 2810, 0.34), steel(0, 386, 861, 0.46), steel(4, 292, 1421, 0.38)],
   dryClick: () => latch(0, 1510, 0.22),
-  reloadStart: () => [...latch(0, 579, 0.24), band(14, 135, 1630, 0.12, 17)],
-  reloadSeat: () => [...latch(0, 1017, 0.23), ...latch(41, 508, 0.3)],
+  uiDetent: () => [band(0, 8, 3650, 0.07), steel(1, 28, 1810, 0.06)],
+  reloadStart: eject,
+  roundSeat: seat,
+  reloadSeat: () => [...seat(), ...rack()],
+  ammoPickup: () => [steel(0, 73, 1710, 0.23), steel(37, 84, 2420, 0.18)],
   weaponSwitch: () => [band(0, 98, 480, 0.11, 19), ...latch(38, 682, 0.18)],
   fieldFit: () => [...latch(0, 810, 0.18), ...latch(31, 1290, 0.25)],
   benchClamp: () => [
     ...latch(0, 485, 0.29), band(6, 129, 650, 0.19, 42),
     ...latch(102, 307, 0.43), punch(102, 229, 181, 54, 0.49), steel(106, 275, 618, 0.32),
   ],
-  canHit: () => [band(0, 26, 4400, 0.18), steel(0, 189, 1650, 0.31), steel(31, 157, 1190, 0.23)],
+  canHit: () => [body(780, 63, 0.24, 0.9), band(0, 22, 4400, 0.25),
+    steel(0, 189, 1650, 0.27), steel(31, 157, 1190, 0.19), band(15, 26, 2610, 0.16)],
+  metalHit: () => [band(0, 12, 4130, 0.12), steel(0, 97, 2240, 0.14)],
   cansReset: () => [steel(0, 91, 1030, 0.24), steel(49, 114, 1340, 0.21), steel(104, 126, 1840, 0.24)],
   jump: () => [band(0, 117, 393, 0.14, 14), band(5, 87, 1510, 0.08, 19)],
-  land: () => [punch(0, 142, 137, 57, 0.23), band(0, 131, 389, 0.18), band(9, 71, 2780, 0.09)],
+  footstep: () => [punch(0, 93, 176, 89, 0.09), ...gravel()],
+  land: () => [punch(0, 156, 137, 57, 0.23), band(0, 131, 389, 0.18), ...gravel()],
   altHarpoon: () => [...latch(0, 449, 0.41), punch(0, 169, 201, 74, 0.39), band(7, 188, 3270, 0.23, 9)],
   altTowHook: () => [band(0, 210, 718, 0.17, 26), ...latch(0, 684, 0.26), ...latch(76, 823, 0.32)],
 };
 
 export type RangeSoundId = keyof typeof cues;
-type ShotId = keyof typeof shots;
 
-function render(context: AudioContext, layers: Layer[]): AudioBuffer {
-  const length = Math.max(...layers.map(layer => layer.at + layer.duration));
-  const buffer = context.createBuffer(1, Math.ceil(length * FRAMES_PER_MS), RATE);
+function add(data: Float32Array, { at, duration, level, sample, attack = 0.25, decayDb }: Layer) {
+  const start = at * FRAMES_PER_MS;
+  const frames = duration * FRAMES_PER_MS;
+  const rise = attack * FRAMES_PER_MS;
+  const fall = decayDb ? 10 ** (-decayDb / (20 * (frames - rise))) : 1;
+  let envelope = 1;
+  for (let i = 0; i < frames; i++) {
+    const gain = i < rise ? i / rise : decayDb ? envelope * Math.min(1, (frames - i) / 48)
+      : ((frames - i) / (frames - rise)) ** 2;
+    data[start + i] += level * gain * sample(i);
+    if (i >= rise) envelope *= fall;
+  }
+}
+
+function normalize(data: Float32Array, target: number) {
+  let peak = 0;
+  for (let i = 0; i < data.length; i++) peak = Math.max(peak, Math.abs(data[i]));
+  const gain = target / peak;
+  for (let i = 0; i < data.length; i++) data[i] *= gain;
+}
+
+function render(context: BaseAudioContext, id: RangeSoundId, zingPeak: number) {
+  const layers = cues[id]();
+  // Give the muzzle crack room before a same-tick trace reaches the target.
+  if (id === 'canHit' || id === 'metalHit') {
+    for (const layer of layers) layer.at += 12;
+  }
+  const gun = Object.hasOwn(guns, id) ? guns[id as ShotId] : undefined;
+  const slap = gun?.slapMs;
+  const length = Math.max(...layers.map(l => l.at + l.duration), slap ? slap + 27 : 0, zingPeak ? 194 : 0);
+  const buffer = context.createBuffer(slap ? 2 : 1, length * FRAMES_PER_MS, RATE);
   const data = buffer.getChannelData(0);
-  for (const { at, duration, level, sample, attack = 0.25 } of layers) {
-    const start = at * FRAMES_PER_MS;
-    const frames = Math.round(duration * FRAMES_PER_MS);
-    const rise = attack * FRAMES_PER_MS;
-    for (let i = 0; i < frames; i++) {
-      const envelope = i < rise ? i / rise : ((frames - i) / (frames - rise)) ** 2;
-      data[start + i] += level * envelope * sample(i);
+  for (const layer of layers) add(data, layer);
+
+  if (gun) {
+    // Bake an independent asymmetric transfer curve per gun. Overlaps never
+    // drive another gun's shaper. A final biquad also removes the small DC bias.
+    const eq = filter('peak', 1200, 1, -4.5);
+    const hp = filter('high', gun.highpassHz ?? 22);
+    for (let i = 0; i < data.length; i++) {
+      const x = data[i] * gun.drive;
+      const shaped = x >= 0 ? Math.tanh(x) : Math.tanh(1.32 * x) / 1.32;
+      data[i] = hp(slap ? eq(shaped) : shaped);
     }
+    normalize(data, gun.peak);
+    if (slap) {
+      buffer.getChannelData(1).set(data);
+      for (const [channel, at] of [18, 27].entries()) {
+        const tail = new Float32Array(data.length);
+        const lp = filter('low', 2800);
+        const diffuse = band(at, slap, 950, 1, 0.8);
+        add(tail, { ...diffuse, decayDb: 42, sample: i => lp(diffuse.sample(i)) });
+        normalize(tail, gun.peak * RETURN_GAIN);
+        const out = buffer.getChannelData(channel);
+        for (let i = 0; i < data.length; i++) out[i] += tail[i];
+      }
+    }
+  } else if (id === 'reloadStart' || id === 'reloadSeat' || id === 'roundSeat') {
+    const hp = filter('high', 250);
+    const presence = filter('peak', 3350, 1.67, 4);
+    for (let i = 0; i < data.length; i++) data[i] = presence(hp(data[i]));
+    normalize(data, 0.42);
+  } else {
+    // Maintain the authored relative levels, leaving room for simultaneous hits.
+    const level = id === 'ratchetJam' ? 0.5 : 0.57;
+    for (let i = 0; i < data.length; i++) data[i] *= level;
+    if (zingPeak) add(data, ricochet(zingPeak));
+  }
+  // Release the last millisecond of filter memory to silence.
+  for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
+    const out = buffer.getChannelData(channel);
+    for (let i = 0; i < FRAMES_PER_MS; i++) out[out.length - 1 - i] *= i / FRAMES_PER_MS;
   }
   return buffer;
+}
+
+// The offline audition and live range schedule the same buffers, jitter and safety.
+export class RangeMix {
+  private readonly safety: WaveShaperNode;
+  private readonly buffers = new Map<string, AudioBuffer>();
+  private readonly voices = new Set<AudioBufferSourceNode>();
+  private readonly pitch = noise(104729);
+  private readonly impacts = noise(9070);
+  private shotPeak = guns.boltShot.peak;
+  private nextContact = 0;
+
+  constructor(private readonly context: BaseAudioContext) {
+    const ceiling = 10 ** (-1 / 20);
+    this.safety = context.createWaveShaper();
+    this.safety.curve = Float32Array.from({ length: 8193 }, (_, i) =>
+      Math.max(-ceiling, Math.min(ceiling, i / 4096 - 1)));
+    this.safety.oversample = '4x';
+    this.safety.connect(context.destination);
+  }
+
+  // The first stereo recipe can take a frame to bake. Warm one at a time
+  // after a gesture if the browser has spare time. Never defer a real shot.
+  warmShots() {
+    if (!window.requestIdleCallback) return;
+    for (const id of ['boltShot', 'pileShot', 'slag_three'] as const) {
+      window.requestIdleCallback(deadline => {
+        if (this.context.state === 'running' && deadline.timeRemaining() >= 12 && !this.buffers.has(id)) {
+          this.buffers.set(id, render(this.context, id, 0));
+        }
+      });
+    }
+  }
+
+  start(id: RangeSoundId, when = this.context.currentTime) {
+    const gun = Object.hasOwn(guns, id) ? guns[id as ShotId] : undefined;
+    const impact = id === 'canHit' || id === 'metalHit';
+    const zingPeak = impact && this.impacts() < -0.6 ? this.shotPeak : 0;
+    const key = zingPeak ? id + zingPeak : id;
+    let buffer = this.buffers.get(key);
+    if (!buffer) {
+      buffer = render(this.context, id, zingPeak);
+      this.buffers.set(key, buffer);
+    }
+    const voice = this.context.createBufferSource();
+    voice.buffer = buffer;
+    // Playback-rate variation moves both pitch and the baked filter centers.
+    voice.playbackRate.value = 1 + this.pitch() * (gun?.highpassHz ? 0.06 : 0.02);
+    voice.connect(this.safety);
+    voice.onended = () => this.voices.delete(voice);
+    // A single spread or piercing attack can touch several targets on one tick.
+    // Stagger the impacts so identical crunches never sum in phase.
+    if (impact || id === 'spearHit') {
+      when = Math.max(this.nextContact, when);
+      this.nextContact = when + 0.016;
+    }
+    voice.start(when);
+    this.voices.add(voice);
+    if (gun) this.shotPeak = gun.peak;
+  }
+
+  stop() {
+    for (const voice of this.voices) voice.stop();
+    this.voices.clear();
+    this.nextContact = 0;
+  }
+
+  dispose() {
+    this.stop();
+    this.buffers.clear();
+    this.safety.disconnect();
+  }
 }
 
 export interface RangeAudioOptions {
@@ -177,9 +408,7 @@ export interface RangeAudioOptions {
 export class RangeAudio {
   private muted: boolean;
   private context?: AudioContext;
-  private saturation?: WaveShaperNode;
-  private readonly buffers = new Map<RangeSoundId, AudioBuffer>();
-  private readonly voices = new Set<AudioBufferSourceNode>();
+  private mix?: RangeMix;
   private disposed = false;
   private playedCount = 0;
   private latest: RangeSoundId | null = null;
@@ -207,7 +436,7 @@ export class RangeAudio {
 
   setMuted(muted: boolean): void {
     this.muted = muted;
-    if (muted) this.stopVoices();
+    if (muted) this.mix?.stop();
   }
 
   toggleMute(): boolean {
@@ -221,13 +450,9 @@ export class RangeAudio {
       const Audio = window.AudioContext ?? (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!Audio) return;
       this.context ??= new Audio();
-      if (!this.saturation) {
-        // Soft-limit the summed transients and leave headroom for overshoot.
-        const drive = this.context.createWaveShaper();
-        drive.curve = Float32Array.from({ length: 2049 }, (_, i) => 0.675 * Math.tanh(2.1 * (i / 1024 - 1)));
-        drive.oversample = '2x';
-        drive.connect(this.context.destination);
-        this.saturation = drive;
+      if (!this.mix) {
+        this.mix = new RangeMix(this.context);
+        this.mix.warmShots();
       }
       if (this.context.state !== 'running') await this.context.resume();
     } catch {
@@ -236,21 +461,9 @@ export class RangeAudio {
   }
 
   play(id: RangeSoundId): boolean {
-    const { context, saturation } = this;
-    if (this.disposed || this.muted || context?.state !== 'running' || !saturation) return false;
+    if (this.disposed || this.muted || this.context?.state !== 'running' || !this.mix) return false;
     try {
-      let buffer = this.buffers.get(id);
-      if (!buffer) {
-        buffer = render(context, cues[id]());
-        this.buffers.set(id, buffer);
-      }
-      const voice = context.createBufferSource();
-      voice.buffer = buffer;
-      voice.playbackRate.value = 0.97 + Math.random() * 0.06;
-      voice.connect(saturation);
-      voice.onended = () => this.voices.delete(voice);
-      voice.start();
-      this.voices.add(voice);
+      this.mix.start(id);
       this.playedCount++;
       this.latest = id;
       if (Object.hasOwn(shots, id)) this.latestShot = id as ShotId;
@@ -260,17 +473,10 @@ export class RangeAudio {
     }
   }
 
-  private stopVoices(): void {
-    for (const voice of this.voices) voice.stop();
-    this.voices.clear();
-  }
-
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
-    this.stopVoices();
-    this.buffers.clear();
-    this.saturation?.disconnect();
+    this.mix?.dispose();
     void this.context?.close().catch(() => {});
   }
 }

@@ -64,7 +64,7 @@ type Kind<T extends string> = { [K in T]: { type: K } }[T];
 export type SimEvent = { tick: number; source: 'player' | 'range' } & (
   | Attack
   | (Kind<'dryClick' | 'reloadStart' | 'reloadCancel'> & { weapon: Firearm })
-  | { type: 'reloadSeat'; weapon: Firearm; rounds: number }
+  | { type: 'reloadSeat'; weapon: Firearm; rounds: number; final: boolean }
   | { type: 'weaponSwitch'; weapon: WeaponId; from: WeaponId }
   | ({ type: 'partSwapped' } & Fit)
   | (Kind<'ratchetVent' | 'ratchetJam'> & { weapon: 'rifle'; duration: number })
@@ -73,7 +73,7 @@ export type SimEvent = { tick: number; source: 'player' | 'range' } & (
   | { type: 'anchorChange'; state: 'clamped' | 'ripping' | 'released' | 'miss' }
   | { type: 'ammoPickup'; rounds: number; magnet: boolean; points: Vec3[] }
   | { type: 'cansReset'; automatic: boolean }
-  | Kind<'playerJump' | 'playerLand' | 'spearSwing' | 'spearGuard'>
+  | Kind<'playerJump' | 'playerLand' | 'playerStep' | 'spearSwing' | 'spearGuard'>
 );
 
 export function direction(yaw: number, pitch: number): Vec3 {

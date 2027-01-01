@@ -20,11 +20,33 @@ function tower(far: Steelwork, x: number, z: number, w: number, h: number, color
   far.box(x,h,z,w+0.68,0.31,w+0.67,color);
 }
 
+// A low pump house and two settling tanks between the ragged fence and
+// the raised conveyor. All their faces join the existing skyline batch.
+function pumpWorks(far: Steelwork) {
+  const z = -16.2;
+  far.box(-3.64,2.33,z,4.9,4.66,2.62,0x7b6552);
+  // Sloping fascia closes the space below the overhanging sheet.
+  far.box(-3.64,4.58,z,4.92,0.49,2.634,0x645444,0,0,0.08);
+  far.box(-3.64,4.88,z,5.33,0.18,3.04,0x3f3935,0,0,0.08);
+  for (let i = 0; i < 6; i++) {
+    const x = -5.6+i*0.77;
+    far.box(x,4.15,z+1.32,0.64,0.46,0.08,0x322e2a);
+    far.box(x,4.15,z+1.37,0.035,0.46,0.04,0x958574);
+  }
+  for (const [x,h] of [[1.45,5.46],[3.08,4.58]]) {
+    far.rod([x,0,z],[x,h,z],0.77,0x7b8182,12);
+    far.rod([x,h,z],[x,h+0.27,z],0.8,0x87725b,12,undefined,0.23);
+    for (const y of [h-0.86,h-0.05]) far.rod([x,y,z],[x,y+0.09,z],0.81,0x413936,12);
+    far.rod([x,h+0.24,z],[x,6.06,z],0.115,0x554339);
+  }
+  far.rod([1.34,6.06,z],[3.19,6.06,z],0.12,0x554339);
+}
+
 export function skyline(scene: T.Scene) {
   const sky = new T.SphereGeometry(55, 40, 24);
   const vertices = sky.attributes.position;
   const colors = new Float32Array(vertices.count * 3);
-  const horizon = new T.Color(0xffd5a9), zenith = new T.Color(0x8aafbb);
+  const horizon = new T.Color(0xffe0b2).multiplyScalar(1.45), zenith = new T.Color(0x83bace);
   for (let i = 0; i < vertices.count; i++) {
     const altitude = T.MathUtils.smoothstep(vertices.getY(i), 3, 48);
     horizon.clone().lerp(zenith, altitude).toArray(colors, i * 3);
@@ -110,8 +132,15 @@ export function skyline(scene: T.Scene) {
       h===0 ? 0.053 : 0.024, 0x3a302d, 24);
     far.cable([[6.01,11.3-h,-18.92],[8.7,8.96-h,-15.82],[14.61,9.68-h,-10.04]],0.037);
   }
+  pumpWorks(far);
   const backdrop = new T.Mesh(far.finishGeometry(),new T.MeshBasicMaterial({ vertexColors: true }));
   backdrop.name = 'industrial-skyline';
+  // The distant industrial district sits in its own dust bank. Its haze
+  // starts earlier than the yard's, so the playable backstop stays dark.
+  backdrop.material.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <fog_fragment>',
+      T.ShaderChunk.fog_fragment.replace('fogNear,', '10.6,'));
+  };
   // No close-up material sampling past the perimeter. Bake direct light and
   // soft sky fill into the facets, retaining the same directional shadows.
   const { normal, color } = backdrop.geometry.attributes;
@@ -119,7 +148,7 @@ export function skyline(scene: T.Scene) {
   for (let i = 0; i < normal.count; i++) {
     n.fromBufferAttribute(normal,i);
     const key = Math.max(0,n.dot(SUN));
-    const fill = 0.29 + 0.106*n.y;
+    const fill = 0.37 + 0.106*n.y;
     color.setXYZ(i, color.getX(i)*(fill+key*1.21),color.getY(i)*(fill+key),color.getZ(i)*(fill+key*0.81));
   }
   backdrop.renderOrder = 2;

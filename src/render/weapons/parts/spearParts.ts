@@ -5,7 +5,7 @@ import { billet, blade, brass, ferrule, gunmetal, knurl, left, nickel, plate, ra
 import type { PartRegistrar } from '../types';
 
 // Cross-section is baked into the mesh, so off-axis tip anchors need the same scale.
-export const SPEAR_CROSS_SECTION = 1.45;
+export const SPEAR_CROSS_SECTION = 1.28;
 export const spearExtension = (progress: number) => MathUtils.smoothstep(progress, 0, 1);
 
 /** A replacement leather grip tied onto the old rail, forward of the butt.
@@ -59,7 +59,7 @@ function railGrip(k: ScrapKit) {
 // Overlapping folds share open ends. A standalone wrap needs its edges
 // turned under the shaft, even on the low side of the angled lay.
 function binding(k: ScrapKit, z: number, radius: number, width: number, lean: number, under?: number) {
-  const n = k.machined ? 32 : k.detailed ? 20 : 12;
+  const n = k.machined ? 32 : k.detailed ? 20 : 16;
   if (under !== undefined) {
     turned(k, [0,0,z], n, [
       [under,-width/2], [radius-1,-width/2], [radius,width/2], [under,width/2],
@@ -87,6 +87,9 @@ export function registerSpearParts(part: PartRegistrar) {
     // comfortably inside the narrow end of the 56 mm canvas binding.
     if (k.enhanced) k.box(P.steel,-30.5,11.7,-135,23,34,1650);
     else k.box(P.steel,-32,17,-135,24,45,1650);
+    // The tilted wraps leave alternating wedges open along the grip. Keep
+    // a continuous canvas underlay beneath both the carry and solo seats.
+    k.pipe(P.tape,0,0,173,54,210,16);
     for (const [i,z] of [100,160,220,-650,-710,-770].entries()) {
       if (k.enhanced) binding(k,z,57,59,i % 2 ? 0.13 : -0.06);
       else k.pipe(P.tape, 0, 0, z, 57, 54, 8);
@@ -135,17 +138,14 @@ export function registerSpearParts(part: PartRegistrar) {
   });
 
   part(1, 'piston_haft', 'Rail', k => {
-    if (k.enhanced) k.pipe(P.darkSteel,0,0,178,51,1088);
-    else k.pipe(P.darkSteel, 0, 0, 154, 51, 1136, 8);
+    k.pipe(P.darkSteel,0,0,178,51,1088);
     k.pipe(P.wornEdge, 0, 0, -697, 39, 581);
-    if (k.enhanced) {
-      // The support hand closes on the neck between the pressure chambers.
-      k.pipe(P.rail,0,0,-287.5,67,151);
-      k.pipe(P.rail,0,0,-619,67,34);
-      k.pipe(P.darkSteel,0,0,-481,45.5,244);
-      for (const z of [-582,-383]) ferrule(k,gunmetal,[0,0,z],49,16);
-    } else k.pipe(P.rail, 0, 0, -424, 67, 423, 8);
-    const glands = [-234,k.enhanced ? -618 : -600,-923];
+    // The support hand closes on the neck between the pressure chambers.
+    k.pipe(P.rail,0,0,-287.5,67,151);
+    k.pipe(P.rail,0,0,-619,67,34);
+    k.pipe(P.darkSteel,0,0,-481,45.5,244);
+    if (k.enhanced) for (const z of [-582,-383]) ferrule(k,gunmetal,[0,0,z],49,16);
+    const glands = [-234,-618,-923];
     for (const z of glands) k.pipe(P.steel, 0, 0, z, 74, 38, 8);
     k.pipe(P.rail, 0, 0, -963, 63, 54, 8);
     for (const s of [-1, 1]) k.pipe(P.darkSteel, 51 * s, 0, -760, 15, 320, 6);
@@ -175,7 +175,7 @@ export function registerSpearParts(part: PartRegistrar) {
         }
       }
     }
-    k.box(P.wornEdge,0,67,k.enhanced ? -297 : -350,19,7,104);
+    k.box(P.wornEdge,0,67,-297,19,7,104);
   });
 
   part(1, 'slide_pole', 'Pipe', k => {
@@ -183,16 +183,17 @@ export function registerSpearParts(part: PartRegistrar) {
     sleeve.pipe(P.wornEdge, 0, 0, -607, 29, 764);
     sleeve.pipe(P.steel, 0, 0, -1019, k.enhanced ? 40 : 57, 62, 8);
     if (!k.enhanced) {
-      for (let i = 0; i < 3; i++) {
-        const z = 722 - i*571, radius = 63 - 13*i;
-        const segment = i === 2 ? sleeve : k;
-        segment.pipe(i === 1 ? P.steel : P.darkSteel, 0, 0, z-285, radius, 570);
-        segment.pipe(P.pipe,0,0,z-549,radius+8,44);
-        segment.pipe(P.wornEdge,0,0,z-501,radius+3,12);
+      k.pipe(P.darkSteel,0,0,373,54,698);
+      k.pipe(P.steel,0,0,-162,50,372);
+      k.pipe(P.darkSteel,0,0,-668,41,640);
+      k.pipe(P.steel,0,0,-487,46,214);
+      for (const z of [46,-326,-966]) {
+        k.pipe(P.pipe,0,0,z,57,44);
+        k.pipe(P.wornEdge,0,0,z+44,54,12);
       }
     } else {
       // The slide runs inside a stationary handhold. Its largest radius after
-      // scaling is 58 mm, which fits through the 61 mm frame socket. The 700 mm
+      // scaling is 51.2 mm, which fits through the 61 mm frame socket. The 700 mm
       // heavy stroke always leaves 63 mm of inner rod in the main sleeve.
       const stations = [722, 24, -348, -988];
       for (let i = 0; i < 3; i++) {
@@ -230,18 +231,16 @@ export function registerSpearParts(part: PartRegistrar) {
   part(1, 'dock_haft', 'Salvage', k => {
     k.pipe(P.steel, 0, 0, -390, 37, 1200, 8);
     k.pipe(P.wood, 0, 0, -41, 56, 501, 8);
-    if (k.enhanced) {
-      k.pipe(P.wood,0,0,261,55,111);
-      k.pipe(P.oil,0,0,518,73,405);
-      k.pipe(P.steel,0,0,-485,45,206);
-    } else k.pipe(P.oil, 0, 0, 465, 73, 510, 8);
+    k.pipe(P.wood,0,0,261,55,111);
+    k.pipe(P.oil,0,0,518,73,405,8);
+    k.pipe(P.steel,0,0,-485,45,206);
     for (let i = 0; i < 10; i++) {
       const a = i * Math.PI / 5;
       k.ring(i % 2 ? P.oldOxide : P.steel, -74 * Math.sin(a), 74 * Math.cos(a),
-        (k.enhanced ? 345 : 303) + 32 * i, 37, 22, 19, 8, [Math.PI / 2, a, 0]);
+        345 + 32 * i, 37, 22, 19, 8, [Math.PI / 2, a, 0]);
     }
     for (const z of [k.enhanced ? -263 : -270, 193, 686]) {
-      if (k.enhanced) binding(k,z,z > 200 ? 80 : 62,46,0.07,z > 200 ? 66 : 50);
+      if (k.enhanced) binding(k,z,z > 200 ? 80 : z > 0 ? 58.5 : 62,46,0.07,z > 200 ? 66 : 50);
       else k.pipe(P.tape, 0, 0, z, z > 200 ? 79 : 60, 36, 8);
     }
     if (k.enhanced) {

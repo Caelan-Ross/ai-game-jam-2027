@@ -1,9 +1,11 @@
-import { sculptShaftHand, sculptTriggerHand } from './gloves';
+import { BufferAttribute, MathUtils, Mesh, Vector3 } from 'three';
+import { sculptSpearHand, sculptSupportHand, sculptTriggerHand } from './gloves';
 import type { ScrapKit } from './frames';
 
 type Point = [number, number, number];
 const hide = 0x382e28, leather = 0x504139, pad = 0x262322, thread = 0xb49066;
-const skin = 0xa3755b, knuckle = 0xb78162;
+const skin = 0x9d795b, knuckle = 0xa67e5f;
+export const SPEAR_SUPPORT_Z_MM = -485;
 
 // Each wrist runs back towards its own elbow. Both hands are rigidly attached
 // to the weapon so the grip never slides during thrust, recoil or cant.
@@ -12,8 +14,8 @@ function wrist(k: ScrapKit, from: Point, elbow: Point, radius: number) {
     from[0] + (elbow[0]-from[0])*t, from[1] + (elbow[1]-from[1])*t, from[2] + (elbow[2]-from[2])*t,
   ];
   k.rod(skin, at(0.09), elbow, radius*0.84, radius*1.59, 8);
-  k.rod(hide, at(0.62), at(1.01), radius*1.46, radius*1.76, 8);
-  k.rod(leather, at(0.58), at(0.66), radius*1.53, radius*1.59, 8);
+  k.rod(0x32353c, at(0.44), at(1.01), radius*1.46, radius*1.76, 8);
+  k.rod(leather, at(0.415), at(0.48), radius*1.53, radius*1.59, 8);
   k.rod(hide, from, at(0.18), radius*1.03, radius, 8);
   k.rod(pad, at(0.105), at(0.25), radius*1.13, radius*1.16, 8);
   k.rod(leather, at(0.13), at(0.226), radius*1.16, radius*1.19, 8);
@@ -41,15 +43,37 @@ export function triggerHand(frame: ScrapKit, grip: Point, revolver = false) {
   k.rod(pad, [95*r,19*r,81*r], [32*r,-39*r,93*r], 21*r, 24*r, 8);
   for (let i = 0; i < 5; i++) k.box(thread, (42+i*12)*r, (-29+i*11)*r, (116-i*3)*r, 6*r, 4*r, 4*r);
   k.rod(leather, [62*r,15*r,65*r], [-47*r,43*r,59*r], 44*r, 30*r, 8);
-  k.rod(skin, [-43*r,43*r,60*r], [-66*r,67*r,-6], 28*r, 20*r, 8);
+  k.rod(skin, [-43*r,43*r,60*r], [revolver ? -51*r : -66*r,54*r,-6], 28*r, 20*r, 8);
   return k.root;
 }
 
 // Curl four knuckles under the handguard/haft and lay the bare thumb along it.
 export function shaftHand(frame: ScrapKit, grip: Point, side: -1 | 1, spear = true) {
   const k = frame.moving(side < 0 ? 'hand-left' : 'hand-right', ...grip);
-  if (k.tier !== '1x') return sculptShaftHand(k, side, spear);
-  const s = side, r = spear ? 85 : 68;
+  if (spear) {
+    sculptSpearHand(k, side);
+    const root = k.finish();
+    const wrist = root.getObjectByName('wrist')!.position;
+    const arm = root.getObjectByName('elbow')!.position.clone().sub(wrist);
+    const length = arm.length();
+    arm.normalize();
+    // Three relative offsets let the elbow stay put as the shaft turns. Fade
+    // from the end of the wrist wrap so even the thumb web remains rigid.
+    const mesh = root.children.find(node => node instanceof Mesh) as Mesh;
+    const g = mesh.geometry, p = g.getAttribute('position'), vertex = new Vector3();
+    const targets = [0,1,2].map(() => new BufferAttribute(new Float32Array(p.count*3),3));
+    for (let i=0; i<p.count; i++) {
+      const d = vertex.fromBufferAttribute(p,i).sub(wrist).dot(arm);
+      const blend = MathUtils.smoothstep(d,0.145,length);
+      for (let j=0; j<3; j++) targets[j].setComponent(i,j,blend);
+    }
+    g.morphTargetsRelative = true;
+    g.morphAttributes.position = targets;
+    mesh.updateMorphTargets();
+    return root;
+  }
+  if (k.enhanced) return sculptSupportHand(k, side);
+  const s = side, r = 68;
   wrist(k, [s*104, -104, 45], [s*(s < 0 ? 643 : 475), -770, 720], 84);
   k.rod(hide, [s*75,-89,57], [s*(r+18),-11,-41], 87, 64, 8);
   k.forging(leather, s*(r+25), -45, 2, 93, 128, 157, 24);

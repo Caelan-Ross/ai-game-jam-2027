@@ -117,7 +117,9 @@ async function tile(kind) {
     : kind === 'saw' ? sawblade() : kind === 'kin' ? kin()
     : kind === 'tally' ? `<path d="${tally()}" fill="white"/>` : '';
   const drawing = art && await raster(art, size, height);
-  const slashes = await raster(cuts(random, polished ? 41 : 80), size, height);
+  const yardMetal = sheet || girder;
+  const hatchScale = yardMetal ? 0.5 : 1;
+  const slashes = await raster(cuts(random, yardMetal ? 40 : polished ? 41 : 80), size, height);
   const fields = { color: Buffer.alloc(size * height * 3), orm: Buffer.alloc(size * height * 3),
     normal: Buffer.alloc(size * height * 3) };
   const elevation = new Float32Array(size * height);
@@ -131,8 +133,8 @@ async function tile(kind) {
     const edge = Math.min(x, y, 1 - x, 1 - y);
     const corner = Math.min(x, 1 - x) + Math.min(y, 1 - y);
     const rub = step(0.093, 0, edge) + step(0.23, 0, corner) * 0.58;
-    const hatch = step(0.29, 0.85, Math.sin(337 * x + 215 * y + flakes * 0.87 + broad * 4));
-    const cross = step(0.54, 0.9, Math.sin(183 * x - 307 * y + layer * 8));
+    const hatch = step(0.29, 0.85, Math.sin((337 * x + 215 * y) * hatchScale + flakes * 0.87 + broad * 4));
+    const cross = step(0.54, 0.9, Math.sin((183 * x - 307 * y) * hatchScale + layer * 8));
     const scratch = slashes[4 * p + 3] / 255;
     const cut = slashes[4 * index(i, j - 2) + 3] / 255;
     const brush = noise(5.1 * x, 107 * y) + noise(9.2 * x, 317 * y) * 0.5;
@@ -160,13 +162,13 @@ async function tile(kind) {
       const heat = step(0.05, 0.89, layer + streak + brush * 0.11);
       color = rgb([210, 224, 236], [156, 146, 138], heat);
       if (polished) color = rgb(color, [255, 254, 244], 0.42);
-      rough = polished ? 0.224 + 0.118 * heat : 0.387 + 0.156 * heat;
+      rough = polished ? 0.31 + 0.058 * heat : 0.387 + 0.156 * heat;
       metal = polished ? 0.987 - 0.072 * heat : 0.953 - 0.146 * heat;
       h = (0.107 * brush + flakes * 0.13 + tooth * 0.041) * (polished ? 0.62 : 1);
       const polish = step(0.62, 0.93, damage);
       color = rgb(color, [253, 249, 232], polish);
       metal = mix(metal, 0.98, polish);
-      rough = mix(rough, polished ? 0.23 : 0.38, polish);
+      rough = mix(rough, polished ? 0.30 : 0.38, polish);
     } else if (plain) {
       color = [250, 250, 248];
       rough = 0.78 + layer * 0.08;
@@ -213,7 +215,7 @@ async function tile(kind) {
     // across it. Worn paint and unpainted metal retain separate responses.
     const crease = clamp(soot + (1 - ao) * 2.6 + step(0.045, 0.003, edge) * 0.34);
     const strength = plain ? 0.12 : label || kind === 'skin' ? 0.32 : polished ? 0.56 : 1;
-    const ink = (0.51 * hatch + 0.35 * cross * soot) * crease;
+    const ink = (0.51 * hatch + 0.35 * cross * soot) * crease * (yardMetal ? 0.5 : 1);
     const block = Math.round(noise(x * 6, y * 14) * 2.5);
     const shade = 1 + strength * (block * 0.022 + layer * 0.082 + tooth * 0.038
       - 0.21 * soot - ink - scratch * 0.59 + cut * 0.49);
@@ -231,7 +233,11 @@ async function tile(kind) {
         metal = mix(metal, 0.95, coverage);
       } else {
         const alpha = coverage * (1 - step(0.87, 1.17, impact) * 0.68 - scratch * 0.18);
-        const pigment = [0, 1, 2].map(c => drawing[k * 4 + c] * (1 + layer * 0.085 + tooth * 0.038));
+        // The salvaged signs have faded to burnt ochre. Preserve the chalk,
+        // ink and petrol-blue strokes, and leave the weapon stencils alone.
+        let pigment = [0, 1, 2].map(c => drawing[k * 4 + c]);
+        if (yardMetal && pigment[0] > 1.65 * pigment[1]) pigment = [141, 86, 51];
+        pigment = pigment.map(v => v * (1 + layer * 0.085 + tooth * 0.038));
         color = rgb(color, pigment, alpha);
         h += 0.35 * alpha;
         rough = mix(rough, 0.72, alpha);

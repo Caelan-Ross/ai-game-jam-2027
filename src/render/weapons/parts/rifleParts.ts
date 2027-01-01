@@ -74,7 +74,7 @@ export function registerRifleParts(part: PartRegistrar) {
     wheel.pipe(P.wornEdge, 0, 0, 56, 34, 29, 6);
     for (let i = 0; i < 10; i++) {
       const a = i * Math.PI / 5;
-      wheel.box(P.wornEdge, -89 * Math.sin(a), 89 * Math.cos(a), 0, 32, 39, 51, [0, 0, a]);
+      wheel.box(P.steel, -89 * Math.sin(a), 89 * Math.cos(a), 0, 32, 39, 51, [0, 0, a]);
     }
     k.add(new T.BoxGeometry(24,75,30), copper, -120,96,85,[0,0,-0.58],surface.plain);
     if (k.enhanced) ratchetDetails(k, wheel);

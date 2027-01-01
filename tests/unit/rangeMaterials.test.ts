@@ -1,9 +1,11 @@
 import * as T from 'three';
 import sharp from 'sharp';
 import { expect, it, vi } from 'vitest';
+import { CAN_OFFSETS } from '../../src/sim';
+import { makeCan } from '../../src/render/yard/targets';
 import { atlasSize, atlasRect } from '../../src/render/materials/textures';
 import {
-  createGroundMaterial, createTreadMaterial, disposeSurface,
+  createGroundMaterial, createTreadMaterial, disposeObjectTree, disposeSurface,
   paintGeometry, PALETTE, preloadRangeMaterials, surface, weatheredMaterial,
 } from '../../src/render/lowPolyFactory';
 
@@ -26,7 +28,7 @@ it('bakes distinct dielectric paint, oxidized pits and bare metal into the shipp
     return { minAO: Math.min(...ao), r: median(roughness), m: median(metal), exposed: bare/ao.length };
   };
   for (const [name, minR, maxR, minM, maxM] of [
-    ['polished',0.22,0.35,0.90,1], ['steel',0.38,0.55,0.80,1],
+    ['polished',0.30,0.34,0.90,1], ['steel',0.38,0.55,0.80,1],
     ['yellow',0.65,0.8,0,0.1], ['red',0.65,0.8,0,0.1], ['rust',0.8,0.95,0,0.15],
     ['timber',0.7,0.9,0,0], ['leather',0.7,0.9,0,0], ['cloth',0.7,0.9,0,0],
   ] as const) {
@@ -44,6 +46,45 @@ it('bakes distinct dielectric paint, oxidized pits and bare metal into the shipp
   expect(tally.exposed).toBeGreaterThan(paint.exposed);
   expect(tally.minAO).toBeLessThan(0.5);
   expect(channels(surface.rust).minAO).toBeLessThan(0.7);
+});
+
+it('retains red enamel and 50 mm ivory faces on every can, including the guard inset', () => {
+  const plain = atlasRect(surface.plain);
+  const sample = (mesh: T.Mesh, x: number, y: number) => {
+    const ray = new T.Raycaster(new T.Vector3(x,y,1),new T.Vector3(0,0,-1));
+    const [hit] = ray.intersectObject(mesh);
+    const { color } = mesh.geometry.attributes;
+    const u = hit.uv!.x * atlasSize, v = (1-hit.uv!.y) * atlasSize;
+    expect(u).toBeGreaterThanOrEqual(plain.x);
+    expect(u).toBeLessThanOrEqual(plain.x + plain.width);
+    expect(v).toBeGreaterThanOrEqual(plain.y);
+    expect(v).toBeLessThanOrEqual(plain.y + plain.height);
+    return new T.Color().fromBufferAttribute(color,hit.face!.a);
+  };
+  const luminance = (c: T.Color) => 0.2126*c.r + 0.7152*c.g + 0.0722*c.b;
+  expect(PALETTE.canStripe).not.toBe(PALETTE.rail);
+  for (const i of CAN_OFFSETS.keys()) {
+    const { group, shield } = makeCan(i);
+    const shell = group.getObjectByName('enamel-can') as T.Mesh;
+    const red = sample(shell,0.01,0);
+    expect(red.getHex()).toBe(PALETTE.canStripe);
+    // Albedo guardrail against the sampled dark backstop and west mural.
+    // End-to-end capture additionally covers fill, ink and tone mapping.
+    for (const rgb of [0x171414,0x231f1d]) {
+      expect((luminance(red)+0.05)/(luminance(new T.Color(rgb))+0.05)).toBeGreaterThanOrEqual(3.5);
+    }
+    for (const side of [-1,1]) {
+      for (const h of [0.071,0.119]) {
+        const ring = sample(shell,0.01,side*h);
+        expect((luminance(ring)+0.05)/(luminance(red)+0.05)).toBeGreaterThanOrEqual(3.5);
+      }
+    }
+    if (i === CAN_OFFSETS.length-1) {
+      expect(sample(shield,0,0).getHex()).toBe(PALETTE.canStripe);
+      expect(sample(shield,0.059,0).getHex()).toBe(PALETTE.ivory);
+    }
+    disposeObjectTree(group);
+  }
 });
 
 it.each([surface.saw, surface.kin])('keeps light lettering and dark ground in optics cell %i at hip size', async slot => {
@@ -107,6 +148,7 @@ it('retries failed decodes, shares the successful preload and releases independe
   expect(a.normalMap).toBe(b.normalMap);
   expect(a.aoMap).toBe(b.aoMap);
   const ground = createGroundMaterial(), tread = createTreadMaterial();
+  expect(ground.normalScale.toArray()).toEqual([1.35, 1.35]);
   const maps = [a, ground, tread].flatMap(mat => {
     expect(mat.map?.colorSpace).toBe(T.SRGBColorSpace);
     expect(mat.normalMap?.colorSpace).toBe(T.NoColorSpace);

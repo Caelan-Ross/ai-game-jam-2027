@@ -173,12 +173,12 @@ export function createRangeFloorTexture(): THREE.CanvasTexture | null {
   if (!ctx) throw new Error('Could not composite range ground textures');
   ctx.drawImage(images.dust, 0, 0);
   ctx.globalCompositeOperation = 'overlay';
-  ctx.globalAlpha = 0.79;
+  ctx.globalAlpha = 0.56;
   ctx.drawImage(images.floorBase, 0, 0, canvas.width, canvas.height);
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.name = 'concrete_floor_worn_001-dust';
-  tile(map, 4);
+  tile(map, 3);
   return map;
 }
 
@@ -186,11 +186,11 @@ export function createGroundMaterial() {
   const mat = new THREE.MeshStandardMaterial({ color: 0xb89469, roughness: 0.88, metalness: 0, flatShading: true });
   const map = createRangeFloorTexture();
   if (map) {
-    mat.color.setHex(0xe0d4c6);
+    mat.color.setHex(0xeadcc4);
     mat.map = map;
-    mat.normalMap = tile(texture('floorNormal'), 4);
-    mat.normalScale.setScalar(2.4);
-    mat.roughnessMap = tile(texture('floorRough'), 4);
+    mat.normalMap = tile(texture('floorNormal'), 3);
+    mat.normalScale.setScalar(1.35);
+    mat.roughnessMap = tile(texture('floorRough'), 3);
     // The concrete's roughness averages 0.54. Dust dulls the specular lobe.
     mat.roughness = 1.53;
   }

@@ -104,19 +104,36 @@ describe('60 Hz capsule', () => {
     expect(apex.position.y).toBeCloseTo(PLATFORM.max.y + 0.95, 3);
     expect(apex.position.z).toBeLessThan(PLATFORM.min.z - PLAYER_RADIUS);
     expect(step(sprint, 30).position.y).toBe(0);
-    expect(events.map(e => e.type)).toEqual(['playerJump', 'playerLand']);
+    expect(events.filter(e => e.type !== 'playerStep').map(e => e.type)).toEqual(['playerJump', 'playerLand']);
   });
 
   it('descends the ramp without false landings and rejects steep faces and sides', () => {
     const down = harness({ x: 5.5, y: 1, z: -5 });
     expect(down.step({ moveZ: -1 }, 50).position.y).toBe(0);
-    expect(down.events).toEqual([]);
+    expect(down.events.map(e => e.type)).toEqual(['playerStep', 'playerStep']);
     const steep = harness({ x: 8, y: 0, z: 0 });
     const end = steep.step({ moveZ: 1, sprint: true }, 100);
     expect(end.position.z).toBeCloseTo(STEEP_RAMP.max.z + PLAYER_RADIUS);
     expect(end.position.y).toBe(0);
     const side = harness({ x: 3, y: 0, z: -3.6 });
     expect(side.step({ moveX: 1 }, 60).position.x).toBeCloseTo(WALK_RAMP.min.x - PLAYER_RADIUS);
+  });
+
+  it('plants boots at the low point of each stride, without counting walls, airtime or weapon impulses', () => {
+    const { body, step, events } = harness();
+    for (let tick = 1; tick <= 120; tick++) {
+      const state = step({ moveZ: 1, sprint: true });
+      if (events.at(-1)?.tick === tick) expect(Math.cos(2 * state.walkPhase)).toBeLessThan(-0.9);
+    }
+    expect(events.map(e => e.type)).toEqual(Array(5).fill('playerStep'));
+    const blocked = body.getSnapshot().walkPhase;
+    expect(step({ moveZ: 1 }, 40).walkPhase).toBe(blocked);
+    body.setImpulse(0, 2, 1);
+    expect(step().walkPhase).toBe(blocked);
+    expect(step({ jumpHeld: true, moveX: 1 }, 30).walkPhase).toBe(blocked);
+    expect(events.slice(5).map(e => e.type)).toEqual(['playerJump']);
+    step({}, 12);
+    expect(events.slice(5).map(e => e.type)).toEqual(['playerJump', 'playerLand']);
   });
 
   it('sweeps the table, vise and perimeter even with a huge external impulse', () => {

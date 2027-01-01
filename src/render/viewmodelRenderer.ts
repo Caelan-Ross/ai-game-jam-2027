@@ -2,6 +2,7 @@ import * as T from 'three';
 import { FIELD_SWAP_TICKS, type SimSnapshot, type WeaponId } from '../sim';
 import { PALETTE as P } from './lowPolyFactory';
 import { SKY_ROTATION, SUN } from './post/environment';
+import { WeaponIdle } from './weapons/idle';
 import { spearExtension } from './weapons/parts/spearParts';
 import { WeaponAssembly, createRifleFrame, createRevolverFrame, createSpearFrame, type DetailTier } from './weapons';
 
@@ -29,11 +30,11 @@ export class ViewmodelRenderer {
   private readonly inverseLook = new T.Quaternion();
   private kits: Record<WeaponId, WeaponAssembly>;
   private dual = false;
+  private readonly idle = new WeaponIdle();
   inspect = 0;
   private readonly inspectionRotation = new T.Euler(0, 0, 0, 'YXZ');
   private guard = 0;
   private aim = 0;
-  private walk = 0;
   private windup = 0;
   private sprint = 0;
   private landing = 0;
@@ -89,7 +90,10 @@ export class ViewmodelRenderer {
     for (const kit of Object.values(this.kits)) kit.frame.setDualWield(enabled);
   }
 
-  update(s: SimSnapshot, aspect: number, dt: number) {
+  triggerIdleFlourish(): void { this.idle.trigger(); }
+  getIdleSnapshot() { return this.idle.snapshot(); }
+
+  update(s: SimSnapshot, aspect: number, dt: number, interruptIdle = false) {
     const { weapon: w, player: p, reducedShake } = s;
     if (this.active !== w.active) {
       this.kickAge = 1;
@@ -102,8 +106,9 @@ export class ViewmodelRenderer {
     kit.fit(preview ? w.plan.partIds.map((id, i) => i + 1 === preview.socket ? preview.partId : id) : w.plan.partIds);
     for (const model of kit.parts.values()) model.hooks?.update?.(w, dt);
 
+    this.idle.update(s, dt, interruptIdle || !!this.inspect || s.range.totalShots > this.shots);
     const speed = p.grounded && !reducedShake ? Math.hypot(p.velocity.x, p.velocity.z) : 0;
-    this.walk += speed * dt * 2.08;
+    const walk = p.walkPhase;
     this.sprint = reducedShake ? 0 : damp(this.sprint, Number(p.sprinting), 11, dt);
     this.landing = reducedShake ? 0 : !this.grounded && p.grounded ? 0.065 : damp(this.landing, 0, 15, dt);
     this.grounded = p.grounded;
@@ -125,11 +130,12 @@ export class ViewmodelRenderer {
     const scale = sidearm ? 0.68 : 1;
     root.scale.setScalar(scale);
     const reach = Math.min(aspect / 1.65, 1.07);
-    root.position.set(reach * (sidearm ? 0.214 : spear ? 0.338 : 0.323) + Math.sin(this.walk)*speed*0.0036,
-      (sidearm ? -0.164 : spear ? -0.226 : -0.354) - dip + Math.cos(2*this.walk)*speed*0.0024,
-      sidearm ? -0.92 : spear ? -1.092 : -1.23);
+    const carryX = spear ? Math.min(1,reach) * (this.dual ? 0.255 : 0.2) : reach * (sidearm ? 0.214 : 0.323);
+    root.position.set(carryX + Math.sin(walk)*speed*0.0036,
+      (sidearm ? -0.164 : spear ? (this.dual ? -0.266 : -0.275) : -0.354) - dip + Math.cos(2*walk)*speed*0.0024,
+      sidearm ? -0.92 : spear ? (this.dual ? -1.15 : -1.1) : -1.23);
     root.rotation.set(0, sidearm ? 0.15 : spear ? 0.49 : 0.215,
-      reload * (sidearm ? 0.96 : 0.67) - draw*0.39 - this.sprint*0.32 + Math.sin(this.walk)*speed*0.004, 'YXZ');
+      reload * (sidearm ? 0.96 : 0.67) - draw*0.39 - this.sprint*0.32 + Math.sin(walk)*speed*0.004, 'YXZ');
     root.rotation.y += this.sprint*0.24 + reload*0.23;
 
     if (spear) {
@@ -141,13 +147,16 @@ export class ViewmodelRenderer {
       const armReach = kit.parts.get(1)?.tipCarrier ? w.plans.spear.range : w.effectiveRange;
       root.position.z += brace*0.201 - extension*(0.38 + (armReach - 2.8)*0.2);
       root.position.x += brace*0.07 - this.guard*0.174;
-      root.position.y += this.guard*0.159 - brace*0.046;
+      root.position.y += this.guard*0.054 - brace*0.046;
       // Uncover the forged point against the dirt at rest. Restore the guard
       // and thrust axes as soon as either animation takes the arm.
       const carry = (1 - extension) * (1 - this.guard) * (1 - brace);
-      root.rotation.x = 0.071 + this.guard*0.29 - brace*0.065 - 0.104*carry;
-      root.rotation.y += this.guard*0.67 - extension*0.34 + 0.228*carry;
+      const fork = kit.parts.get(2)?.id === 'stove_fork';
+      const pitch = fork ? (this.dual ? -0.025 : 0) : (this.dual ? 0.081 : 0.06);
+      root.rotation.x = lerp(0.071,pitch,carry) + this.guard*0.29 - brace*0.065;
+      root.rotation.y += this.guard*0.67 - extension*0.34 + (this.dual ? 0.04 : 0.22)*carry;
       root.rotation.z += this.guard*0.19 - brace*0.215;
+      this.idle.apply(kit);
       // Guide the actual point (or fork midpoint) onto the same axis as the contact sweep.
       if (extension) {
         kit.muzzleTip.getWorldPosition(this.eye);
@@ -155,6 +164,7 @@ export class ViewmodelRenderer {
         root.position.y -= this.eye.y * extension;
       }
     } else {
+      this.idle.apply(kit);
       // Solve the eye pose in frame space. The anchor itself stays 15 cm in
       // front of the camera, so it has a finite projection, even at full ADS.
       const anchor = kit.adsEyeAnchor;
@@ -206,6 +216,7 @@ export class ViewmodelRenderer {
     this.camera.fov = lerp(60, kit.sight?.adsFov ?? 42, this.aim ** 2);
     this.camera.updateProjectionMatrix();
     root.updateMatrixWorld();
+    if (spear) this.idle.settleSleeves(kit, 1 / this.camera.projectionMatrix.elements[5]);
     this.muzzle.setFromMatrixPosition(kit.muzzleTip.matrixWorld).project(this.camera);
   }
 

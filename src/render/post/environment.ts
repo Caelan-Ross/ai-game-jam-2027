@@ -23,9 +23,10 @@ export async function loadSky() {
     for (let i = y * width * 4; i < (y + 1) * width * 4; i += 4) {
       const peak = Math.max(data[i], data[i+1], data[i+2]);
       const gain = peak > 12 ? 12 / peak : 1;
-      data[i] *= gain * (1 - ground * 0.27);
-      data[i+1] *= gain * (1 - ground * 0.52);
-      data[i+2] *= gain * (1 - ground * 0.73);
+      // Sandstone bounce warms the shade without turning steel burgundy.
+      data[i] *= gain * (1 - ground * 0.22);
+      data[i+1] *= gain * (1 - ground * 0.40);
+      data[i+2] *= gain * (1 - ground * 0.57);
     }
   }
   sky.mapping = T.EquirectangularReflectionMapping;

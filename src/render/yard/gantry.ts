@@ -6,11 +6,11 @@ import type { Quality, Steelwork } from './steelwork';
 export function gantry(yard: Steelwork, dirt: YardDirt, q: Quality) {
   const y = 4.75, z = -5.8;
   const beam = (x: number, h: number, d: number, w: number, b: number, t: number, roll = 0,
-    color = 0x7b7371) => yard.box(x, h, d, w, b, t, color, 0, 0, roll, surface.girder);
+    color = 0x998c7e) => yard.box(x, h, d, w, b, t, color, 0, 0, roll, surface.girder);
 
   for (let i = -4; i <= 4; i++) {
     const x = i*2.2;
-    beam(x, y, z, 2.198, 0.735, 0.21, 0, i%3 ? 0x88817d : 0x756e69);
+    beam(x, y, z, 2.198, 0.735, 0.21, 0, i%3 ? 0xa2a19b : 0x93979b);
     beam(x-1.10, y, z, 0.084, 0.744, 0.49);
     if (q === 3) beam(x-1.1, y, z+0.251, 0.115, 0.719, 0.021, 0, 0xa18d7e);
     for (const s of [-1,1]) {

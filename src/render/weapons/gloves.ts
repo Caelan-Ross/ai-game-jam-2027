@@ -8,9 +8,9 @@ import { HandMesh, unit, v, type Finish, type Skin, type Span } from './handMesh
 const cut: Finish = [0x19151b, surface.plain], suede: Finish = [0x383034, surface.leather];
 const hide: Finish = [0x4a3835, surface.leather], welt: Finish = [0x745142, surface.leather];
 const saddle: Finish = [0x975e38, surface.leather], scuff: Finish = [0xae8159, surface.leather];
-const skin: Finish = [0xaf7562, surface.skin], blush: Finish = [0xbb775f, surface.skin];
-const tan: Finish = [0xa46857, surface.skin], crease: Finish = [0x794535, surface.skin];
-const nail: Finish = [0xd19c80, surface.skin], thread: Finish = [0xdfbd83, surface.cloth];
+const skin: Finish = [0xa17c5d, surface.skin], blush: Finish = [0xa98162, surface.skin];
+const tan: Finish = [0x936e53, surface.skin], crease: Finish = [0x805d48, surface.skin];
+const nail: Finish = [0xc4a17e, surface.skin], thread: Finish = [0xdfbd83, surface.cloth];
 const canvas: Finish = [0xbda689, surface.cloth], tape: Finish = [0xc4af90, surface.cloth];
 const fray: Finish = [0x81685b, surface.cloth], coat: Finish = [0x32353c, surface.cloth];
 const cuff: Finish = [0x55514f, surface.cloth], steel: Finish = [0x736760, surface.polished];
@@ -135,7 +135,7 @@ function forearm(m: HandMesh, start: Vector3, elbow: Vector3, r: number) {
   fold(1.81, 0.83, 0.97, fray);
   // The radius and ulna diverge, with the flexor belly rising on one side.
   fold(1.89, 0.84, 0.98, tan);
-  const belly = length > 8 ? length*0.415 : length*0.61;
+  const belly = (1.89 + (length > 8 ? length*0.415 : length*0.61)) / 2;
   const muscle = (t: number, d: number, w: number, offset: number) =>
     fold(1.89 + (belly-1.89)*t, d, w, skin, offset);
   muscle(0.18, 0.87, 1.01, -0.024);
@@ -166,8 +166,8 @@ function forearm(m: HandMesh, start: Vector3, elbow: Vector3, r: number) {
       }
     } else if (i > tab+1) {
       const t = (i-tab-1)/(hem-tab-2);
-      p.addScaledVector(across, r*Math.sin(t*Math.PI)*0.14);
-      p.addScaledVector(up, 7*Math.sin(t*Math.PI)*Math.cos(3*a+t));
+      p.addScaledVector(across, r*Math.sin(t*Math.PI)*0.062);
+      p.addScaledVector(up, 3*Math.sin(t*Math.PI)*Math.cos(3*a+t));
     }
   });
 
@@ -248,8 +248,8 @@ function tailoring(m: HandMesh, body: Skin, tab: number, hem: number) {
     ], 3);
     for (let j = 0; j < 4; j++) {
       const row = wrist+(side < 0 ? 1.95 : 0.8)+j*0.16, a = (side < 0 ? -1.08 : -0.13)+j*0.085;
-      m.stroke(crease, at(row,a), at(row+0.35,a-0.12), 1.7-j*0.32, 0.21);
-      m.stroke(blush, at(row+0.06,a), at(row+0.48,a-0.15), 1.43-j*0.3, 0.23);
+      m.stroke(crease, at(row,a), at(row+0.35,a-0.12), 1.05-j*0.2, 0.18);
+      m.stroke(blush, at(row+0.06,a), at(row+0.48,a-0.15), 0.95-j*0.18, 0.17);
     }
   }
 
@@ -363,15 +363,15 @@ export function sculptTriggerHand(k: ScrapKit, revolver: boolean) {
     digit(m, [v(76-i*3,y,-8+i*6), v(65-i*2,y+1,z+20), v(39-i*2,y+1,z),
       v(-37,y+2,z+8), v(-56+i,y+9-i,-8+end)], curl, [20.5,19,17.5][i]);
   }
-  digit(m, [v(72,13,65), v(29,24,75), v(-16,30,69), v(-54,35,52),
-    v(-61,42,revolver ? 6 : -5)], v(0,1,0), 26, true);
+  digit(m, [v(72,13,65), v(29,24,75), v(-16,30,69), v(revolver ? -48 : -54,35,52),
+    v(revolver ? -47 : -61,42,revolver ? -4 : -5)], v(0,1,0), 26, true);
   return m.finish();
 }
 
-export function sculptShaftHand(k: ScrapKit, side: -1 | 1, spear: boolean) {
+export function sculptSupportHand(k: ScrapKit, side: -1 | 1) {
   const m = new HandMesh(k, side);
   forearm(m, v(104,-104,45), v(side < 0 ? 643 : 475,-770,720), 84);
-  const r = spear ? (side > 0 ? 80 : 68) : 59;
+  const r = 59;
   // Fan out from the wrist into the hollow under the handguard. Here the
   // width axis is +Z, so the index sits furthest from the player.
   palm(m, [
@@ -395,14 +395,60 @@ export function sculptShaftHand(k: ScrapKit, side: -1 | 1, spear: boolean) {
     // especially when it slides forward for a one-handed guard.
     const z = -68 + i*45 - (side > 0 ? [0,5,1,0][i] : 0);
     const height = m.rich ? [52,64,53,32][i] : [50,59,51,36][i];
-    const depth = spear ? r+20 : 77;
-    const tip = spear ? Math.sqrt(r*r-0.76*height*height) : 60;
+    const depth = 77;
+    const tip = 60;
     digit(m, [v(r-25,-depth,z), v(-19,-depth-4,z-2), v(-r-6,-depth*0.65,z-4),
       v(-r-22,3-i*3,z-6+i*2), v(-tip-10,height,z-3-i*2)], v(0,0,1), [23.5,24.5,23,20.5][i]);
   }
-  const thumb = spear
-    ? [v(r+32,-49,37), v(r+28,3,25), v(r+11,56,-1), v(49,r+8,-33), v(5,r+(side > 0 ? 6 : 12),-70)]
-    : [v(90,-59,50), v(99,-9,38), v(96,24,6), v(86,47,-37), v(73,50,-87)];
-  digit(m, thumb, spear ? v(0.72,0,-0.69) : v(0,-0.84,-0.54), 30, true);
+  digit(m, [v(90,-59,50), v(99,-9,38), v(96,24,6), v(86,47,-37), v(73,50,-87)],
+    v(0,-0.84,-0.54), 30, true);
+  return m.finish();
+}
+
+// In the rear hand's drawing the knuckle ridge faces down and left. Roll it
+// about the haft after sculpting. The support hand faces up, thumb to the rear.
+export const rearRoll = -55 * Math.PI/180;
+export function sculptSpearHand(k: ScrapKit, side: -1 | 1) {
+  const m = new HandMesh(k, side);
+  const rear = side > 0;
+  const radius = rear ? 65 : k.enhanced ? 56 : 54;
+  const radial = (angle: number, r: number, z = 0) => {
+    const a = (rear ? angle : -angle-125)*Math.PI/180;
+    return v(r*Math.cos(a), r*Math.sin(a), side*z);
+  };
+  const at = (angle: number, lift: number, z: number) => radial(angle, radius+lift, z);
+  const strap = rear ? v(103,-51,47) : v(94,-90,44);
+  // Keep the elbow in frame space. The fist rolls around the shaft, while
+  // the arm goes down and out towards its own bottom corner of the screen.
+  const elbow = rear ? v(455,-650,544).applyAxisAngle(v(0,0,1),-rearRoll) : v(700,-615,440);
+  forearm(m, strap, elbow, 81);
+  k.anchor('wrist', side*strap.x, strap.y, strap.z);
+  k.anchor('elbow', side*elbow.x, elbow.y, elbow.z);
+
+  const band = (angle: number, lift: number, z: number, depth: number, width: number, finish: Finish): Span =>
+    [at(angle,lift,z), radial(angle,depth), v(0,0,side*width), finish];
+  palm(m, [
+    band(-24,48,29,19,43,cut), band(-43,44,21,39,68,suede),
+    band(-65,39,11,42,86,hide), band(-89,33,5,38,95,hide),
+    band(-110,31,2,34,94,suede), band(-128,28,0,29,85,hide),
+    band(-141,24,0,19,72,cut),
+  ]);
+  // The thumb crosses the first finger obliquely and bears on a separate
+  // patch of the grip. Its web fills the hollow above the heel of the palm.
+  web(m, [
+    band(-59,41,27,22,32,cut), band(-45,38,14,37,49,suede),
+    band(-28,33,2,35,50,hide), band(-9,31,-16,30,40,hide),
+    band(6,27,-33,20,25,suede),
+  ]);
+  const axis = v(0,0,side);
+  for (let i = 0; i < 4; i++) {
+    const z = [-65,-20,25,66][i];
+    const curl = [0,8,4,-8][i], width = [23,24,22.5,21][i];
+    const pad = [15,17.5,16,16][i];
+    digit(m, [at(-118+i*3,29,z), at(-151+i*2,26,z-3), at(-185,23,z-4),
+      at(-222-curl,pad,z-2), at(-252-curl,pad-7,z+2+i)], axis, width);
+  }
+  digit(m, [at(-36,39,24), at(-6,34,-5), at(20,30,-37),
+    at(49,23,-57), at(69,10,-77)], v(-0.43,0.22,side), 28, true);
   return m.finish();
 }

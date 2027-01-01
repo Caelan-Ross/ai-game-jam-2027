@@ -48,9 +48,9 @@ export class YardDirt {
     }
 
     // Wind streaks, oil spatters and faded tire scuffs below the hardware.
-    for (let i = 0; i < 520; i++) {
-      this.contact(this.random()*width - 10, this.random()*depth - 14, 0.2 + this.random()*1.6,
-        0.09 + this.random()*0.45, 0.069 + this.random()*0.105, this.random() * 0.88 - 0.44);
+    for (let i = 0; i < 320; i++) {
+      this.contact(this.random()*width - 10, this.random()*depth - 14, 0.32 + this.random()*2.1,
+        0.14 + this.random()*0.48, 0.069 + this.random()*0.105, this.random() * 0.88 - 0.44);
     }
     for (const x of [-6, 1.76, 7.6]) {
       for (let j = 0; j < 118; j++) {
@@ -103,8 +103,11 @@ export class YardDirt {
   }
 
   stone(x: number, z: number, size: number, height = 0.52) {
+    // Fine chips are already present in the dust map. Keep
+    // larger clusters and let the sleepers show through the ballast.
+    if (size < 0.025) return;
     this.stones.push([x, z, size, height]);
-    this.contact(x, z, size*3.45, size*2.9, 0.6);
+    this.contact(x, z, size*3.15, size*2.7, 0.46);
   }
 
   grass(x: number, z: number, height: number, count = 15) {
@@ -156,7 +159,7 @@ export class YardDirt {
     const stones = new T.InstancedMesh(rock, new T.MeshStandardMaterial({ roughness: 0.93,
       metalness: 0, flatShading: true }), this.stones.length);
     const matrix = new T.Object3D();
-    const colors = [0xb08a64, 0x756054, 0x8c7060, 0x68574e, 0xae8f76, 0xe0bf92, 0x91674c];
+    const colors = [0xb99574, 0x9e8067, 0xb59b81, 0x957961, 0xb99878, 0xd4b18a, 0x996f51];
     this.stones.forEach(([x, z, size, height], i) => {
       matrix.position.set(x, 0.012 * size, z);
       matrix.rotation.set(Math.sin(i) * 0.25, i*2.39996, Math.cos(i*1.5) * 0.14, 'YXZ');

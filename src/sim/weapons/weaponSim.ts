@@ -183,8 +183,9 @@ export class WeaponSim {
     this.reserve[weapon] -= rounds * cost;
     this.ammo[feedId] += rounds;
     this.reload.seated += rounds;
-    events.push({ type: 'reloadSeat', tick: this.tick, source: 'player', weapon, rounds });
-    if (this.reserve[weapon] < cost || this.ammo[feedId] === capacity) this.reload = null;
+    const final = this.reserve[weapon] < cost || this.ammo[feedId] === capacity;
+    events.push({ type: 'reloadSeat', tick: this.tick, source: 'player', weapon, rounds, final });
+    if (final) this.reload = null;
     else this.reload.seatAt += reloadTicks;
   }
 

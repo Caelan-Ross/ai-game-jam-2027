@@ -27,9 +27,9 @@ function drum(yard: Steelwork, base: Point, tilt: number, yaw: number, color: nu
   yard.add(shell.translate(x,cy,z),color,surface.girder);
   for (const h of [-0.581,-0.29,0.301,0.581]) {
     const ring = new T.TorusGeometry(0.397,0.022,q>1 ? 5 : 3,sides).rotateX(Math.PI/2).translate(0,h,0);
-    piece(ring, 0x5a4d46, surface.steel);
+    piece(ring, 0x8c7e6a, surface.steel);
   }
-  piece(new T.CylinderGeometry(0.344,0.344,0.011,sides).translate(0,0.582,0),0x8f7969,surface.girder);
+  piece(new T.CylinderGeometry(0.344,0.344,0.011,sides).translate(0,0.582,0),0xd8c49f,surface.girder);
   piece(new T.CylinderGeometry(0.076,0.076,0.044,8).translate(0.18,0.596,0),P.darkSteel,surface.steel);
   if (q > 1) {
     piece(new T.CylinderGeometry(0.047,0.047,0.012,6).translate(0.18,0.621,0),0xb9a58b,surface.steel);
@@ -41,13 +41,13 @@ function wheel(yard: Steelwork, x: number, ground: number, z: number, yaw: numbe
   const a = -0.236, steps = [12,16,20,32][q];
   const part = (g: T.BufferGeometry, color: number, material: number) =>
     yard.add(g.rotateX(a).rotateY(yaw).translate(x,ground+0.51,z),color,material);
-  part(new T.TorusGeometry(0.383,0.144,8,steps),0x332c28,surface.plain);
-  part(new T.TorusGeometry(0.278,0.04,5,steps).translate(0,0,0.054),0x9f7c60,surface.girder);
-  part(new T.CylinderGeometry(0.095,0.105,0.255,10).rotateX(Math.PI/2),0xa07c67,surface.girder);
+  part(new T.TorusGeometry(0.383,0.144,8,steps),0x292523,surface.plain);
+  part(new T.TorusGeometry(0.278,0.04,5,steps).translate(0,0,0.054),0x775c47,surface.girder);
+  part(new T.CylinderGeometry(0.095,0.105,0.255,10).rotateX(Math.PI/2),0x7f6550,surface.girder);
   for (let i = 0; i < 6; i++) {
     const angle = i * Math.PI / 3;
     part(new T.BoxGeometry(0.06,0.22,0.046).translate(0,0.168,0.035).rotateZ(angle),
-      0x886851,surface.girder);
+      0x6c5748,surface.girder);
   }
   if (q === 3) {
     for (let i = 0; i < steps; i++) {
@@ -76,15 +76,15 @@ function heap(yard: Steelwork, dirt: YardDirt, b: Box, index: number, q: Quality
   const cx = b.min.x + w/2, cz = b.min.z+d/2;
   const dir = index === 2 ? -1 : 1;
   const front = cz + d*0.5*dir;
-  const paint = [0x99513d,0x837369,0x6c7772,0xae805c,0xa48d72];
+  const paint = [0x674d3a,0xe6d4ac,0x95b3c7,0x614936,0x737b7b];
   // Salvaged skip, full of cut scrap. Splay the upper layers against the wall.
-  yard.box(cx,0.264,cz,w-0.072,0.531,d-0.066,0x62554b,0,0,0,surface.girder);
+  yard.box(cx,0.264,cz,w-0.072,0.531,d-0.066,0x57493e,0,0,0,surface.girder);
   for (const s of [-1,1]) {
     yard.box(cx+s*(w/2-0.071),0.312,cz,0.132,0.624,d,0x90705c,0,0,0,surface.girder);
     yard.box(cx,0.538,cz+s*(d/2-0.066),w,0.09,0.133,P.darkSteel);
   }
   for (let u = 0.14; u < w; u += 0.87) {
-    yard.box(b.min.x+u,0.287,front,0.072,0.58,0.082,P.oldOxide);
+    yard.box(b.min.x+u,0.287,front,0.072,0.58,0.082,P.oldOxide,0,0,0,surface.girder);
     if (q > 1) yard.rivet(b.min.x+u,0.487,front+0.041*dir,0.029,q,dir===1 ? 0 : Math.PI);
   }
   dirt.contact(cx,cz,w*1.87,d*1.6,0.85);
@@ -97,9 +97,10 @@ function heap(yard: Steelwork, dirt: YardDirt, b: Box, index: number, q: Quality
     // Set the long axis into the mass of the heap. A torn lower edge is
     // buried; a buckled upper edge makes the skyline of each pile unique.
     if (i % 5 === 2) {
-      yard.sheet(x,height,z,length,0.827,paint[i%5],ry,rz,rx,surface.sheet,0.18);
+      yard.sheet(x,height,z,length,0.827,paint[(i+index)%paint.length],ry,rz,rx,surface.sheet,0.18);
     } else if (i % 3 === 1) {
-      yard.box(x,height,z,length,0.103,0.165,i%2 ? P.wood : P.oldOxide,rx,ry,rz);
+      yard.box(x,height,z,length,0.103,0.165,i%2 ? P.wood : P.oldOxide,rx,ry,rz,
+        i%2 ? surface.timber : surface.girder);
     } else {
       yard.box(x,height-0.128,z,length*0.64,0.41,0.639,paint[i%5],rx,ry,rz,surface.girder);
     }
@@ -111,22 +112,22 @@ function heap(yard: Steelwork, dirt: YardDirt, b: Box, index: number, q: Quality
   const back = cz - dir*(d/2-0.72);
   crate(yard,cx-side*0.35,0.51,back,side*0.23,1.31,q);
   crate(yard,cx-side*0.35,1.684,back,-side*0.13,0.88,q);
-  drum(yard,[nearX,0.519,front-0.67*dir],-0.165*side,0.21,0xbd8c68,q);
-  drum(yard,[cx-side*(w/2-0.78),0.585,front-0.73*dir],-1.4*dir,-side*0.26,0x978c81,q);
+  drum(yard,[nearX,0.519,front-0.67*dir],-0.165*side,0.21,0x524539,q);
+  drum(yard,[cx-side*(w/2-0.78),0.585,front-0.73*dir],-1.4*dir,-side*0.26,0x96bccd,q);
   wheel(yard,cx+0.24*side,0.539,front-0.175*dir,index===2 ? Math.PI : -0.318*side,q);
   if (index === 1) {
     // Rusted remains of a tank nose and bent catcher, rising behind the heap.
-    yard.sheet(cx+0.36,1.74,back+0.16,2.17,1.66,0xffffff,-0.41,-0.2,-0.4,surface.graffitiAlt,0.27);
+    yard.sheet(cx+0.36,1.74,back+0.16,2.17,1.66,0x899298,-0.41,-0.2,-0.4,surface.graffitiAlt,0.27);
     yard.rod([cx+1.6,0.58,back],[cx+0.84,3.48,back-0.25],0.121,0x765348,10,surface.girder);
     wheel(yard,cx+1.71,1.05,cz,-0.49,q);
-    drum(yard,[cx-1.41,1.027,back],-0.29,-0.55,0xc76e40,q);
+    drum(yard,[cx-1.41,1.027,back],-0.29,-0.55,0xa36a3c,q);
   }
   if (q > 0) {
     const coiled = q === 3 ? 6 : 4;
     for (let i = 0; i < coiled; i++) {
       yard.add(new T.TorusGeometry(0.338+i*0.017,0.031,5,18+q*3)
         .rotateX(0.47).rotateY(-side*0.45).translate(nearX,0.68+i*0.049,front-0.03*dir),
-        i%2 ? 0x49352d : 0x382823,surface.plain);
+        i%2 ? 0x382f28 : 0x2c2623,surface.plain);
     }
     yard.cable([[nearX,0.85,front],[nearX-side*0.58,0.64,front],[nearX-side*0.79,0.16,front+0.15*dir],
       [nearX-side*0.94,0.042,front+0.36*dir],[cx-side*0.24,0.042,front+0.66*dir]],0.029);

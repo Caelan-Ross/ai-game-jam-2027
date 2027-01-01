@@ -2,6 +2,7 @@ import { expect, test as base, type Page } from '@playwright/test';
 import type { GameApp } from '../../src/app/GameApp';
 import { listParts, type Preset, type WeaponId } from '../../src/sim';
 import { monitorPage, restrictOrigin } from './helpers';
+import { checkContrast } from './rangeContrast';
 
 type State = ReturnType<GameApp['debug']['getSnapshot']>;
 const test = base.extend<{ captureImpact: boolean }>({
@@ -217,6 +218,22 @@ test('first click spends nothing and the next bolt hits only can 2', async ({ pa
   expect(s.range.cans.map(c => c.standing)).toEqual([true, true, false, true, true]);
   expect(s.range.totalShots).toBe(1);
   expect(s.lastShot).toBe('boltShot');
+  expect(s.lastSound).toBe('canHit');
+});
+
+test('a bolt rings against the steel backstop and stays dry in the sand', async ({ page }) => {
+  await engage(page);
+  for (const [pitch, cue] of [[0, 'metalHit'], [-0.9, 'boltShot']] as const) {
+    await page.evaluate(pitch => window.__RANGE_DEBUG__.setLook(0, pitch), pitch);
+    await until(page, s => !s.weapon.cycleTicks && Math.abs(s.player.pitch - pitch) < 0.001, 'settle on the surface');
+    const shots = (await snapshot(page)).range.totalShots;
+    await key(page, 'Enter');
+    await until(page, s => s.range.totalShots > shots, 'fire into the surface');
+    const s = await snapshot(page);
+    expect(s.lastSound).toBe(cue);
+    expect(s.lastShot).toBe('boltShot');
+    expect(s.range.knockedCount).toBe(0);
+  }
 });
 
 test('reload seats one missing round and switching cancels a second reload without losing ammo', async ({ page }) => {
@@ -224,8 +241,9 @@ test('reload seats one missing round and switching cancels a second reload witho
   await fire(page);
   await expect(ammo(page)).toHaveText('17 / 54');
   await key(page, 'KeyR');
-  await until(page, s => s.weapon.reloadTicks > 0, 'reload begins');
+  await until(page, s => s.weapon.reloadTicks > 0 && s.lastSound === 'reloadStart', 'reload begins with eject');
   await expect(ammo(page)).toHaveText('18 / 53');
+  expect((await snapshot(page)).lastSound).toBe('reloadSeat');
   await fire(page);
   await expect(ammo(page)).toHaveText('17 / 53');
   await key(page, 'KeyR');
@@ -315,7 +333,8 @@ test('Gate Six reload can be interrupted after one seat and a close spear strike
   await fire(page);
   await expect(ammo(page)).toHaveText('4 / 24');
   await key(page, 'KeyR');
-  await until(page, s => s.weapon.ammo.revolver.loaded === 5 && s.weapon.reloadTicks > 0, 'one round seated');
+  await until(page, s => s.weapon.ammo.revolver.loaded === 5 && s.weapon.reloadTicks > 0 && s.lastSound === 'roundSeat',
+    'one round seated without the final rack');
   await fire(page);
   await expect(ammo(page)).toHaveText('4 / 23');
   expect((await snapshot(page)).weapon.reloadTicks).toBe(0);
@@ -602,6 +621,31 @@ test.describe('attachment impact frames', () => {
     await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 500));
   }
 
+  test('a single-tick command interrupts a flourish and the first legal tick still fires', async ({ page }) => {
+    await engage(page);
+    await freeze(page);
+    await page.clock.runFor(64);
+    for (const code of ['KeyR', 'KeyA', 'Enter']) {
+      await page.evaluate(() => window.__RANGE_DEBUG__.triggerIdleFlourish());
+      await page.clock.runFor(608);
+      const peak = await snapshot(page);
+      expect(peak.idle.weight).toBeGreaterThan(0.99);
+      // Press and release between ticks, including a rejected full-mag reload.
+      await key(page, code);
+      await page.clock.runFor(16);
+      if ((await snapshot(page)).tick === peak.tick) await page.clock.runFor(16);
+      const accepted = await snapshot(page);
+      expect(accepted.tick).toBe(peak.tick + 1);
+      expect(accepted.idle.phase).toBe('cancelling');
+      expect(accepted.idle.weight).toBeGreaterThan(0);
+      expect(accepted.weapon.reloadTicks).toBe(0);
+      expect(accepted.range.totalShots).toBe(code === 'Enter' ? 1 : 0);
+      await page.clock.runFor(160);
+      expect((await snapshot(page)).idle.weight).toBe(0);
+    }
+    expect((await snapshot(page)).range.cans[2].standing).toBe(false);
+  });
+
   test('Ratchet jams on shot 12 and both switches preserve the jam', async ({ page }) => {
     await engage(page);
     await dock(page);
@@ -868,36 +912,137 @@ test('live detail changes preserve the fitted rifle, aim, ammunition and both fi
   expect((await snapshot(page)).range.totalShots).toBe(1);
 });
 
-test('stationary dust keeps rendering, then pausing stops GPU refresh', async ({ page }) => {
+test.describe('enamel at distance', () => {
+  // Remove airborne dust from the pixel samples and let the world fully
+  // resolve at 720p, including on machines using software WebGL.
+  test.use({ reducedMotion: 'reduce', viewport: { width: 1280, height: 720 } });
+  test('all five 10× stripes clear the backstop, scrap and murals at 8 m and beyond 12 m', async ({ page }) => {
+    test.setTimeout(120_000);
+    await engage(page);
+    await page.evaluate(() => window.__RANGE_DEBUG__.setDetailTier('10x'));
+    await checkContrast(page, 'near');
+    await page.evaluate(() => window.__RANGE_DEBUG__.setLook(0, -0.04));
+    await until(page, s => Math.abs(s.player.yaw) < 0.001, 'face the lane');
+    await page.keyboard.down('KeyS');
+    await until(page, s => s.player.position.z >= 4.18, 'walk behind the firing line');
+    await page.keyboard.up('KeyS');
+    await until(page, s => !s.player.velocity.z, 'stop before sampling');
+    await checkContrast(page, 'far');
+  });
+});
+
+test('a stationary player breathes, inspects the rifle automatically and freezes on pause', async ({ page }) => {
   await engage(page);
   const measurements = () => page.evaluate(() => window.__RANGE_DEBUG__.getRenderMetrics());
   const before = (await snapshot(page)).tick;
   await until(page,s => s.tick > before + 45,'wait beyond the last input redraw');
   const first = await measurements();
   expect(first.sampleCount).toBeGreaterThan(1);
-  expect(first.drawCalls).toBe(2); // One presentation triangle and the dust pool.
+  expect(first.drawCalls).toBeGreaterThan(2);
   const stats = await page.evaluate(async () => {
     const gl = document.querySelector<HTMLCanvasElement>('#game-canvas')!.getContext('webgl2')!;
     const read = () => new Promise<Uint8Array>(resolve => requestAnimationFrame(() => {
-      const data = new Uint8Array(440*240*4);
-      gl.readPixels(0,210,440,240,gl.RGBA,gl.UNSIGNED_BYTE,data);
+      const data = new Uint8Array(1100*240*4);
+      gl.readPixels(0,90,1100,240,gl.RGBA,gl.UNSIGNED_BYTE,data);
       resolve(data);
     }));
     const a = await read();
     await new Promise(resolve => setTimeout(resolve,480));
     const b = await read();
-    let different = 0;
-    for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i]-b[i]) > 2) different++;
-    return different;
+    let dust = 0, weapon = 0;
+    for (let i = 0; i < a.length; i += 4) {
+      const x = (i / 4) % 1100, change = Math.abs(a[i]-b[i]);
+      if (x < 440 && change > 2) dust++;
+      if (x > 690 && change > 16) weapon++;
+    }
+    return { dust, weapon };
   });
-  expect(stats).toBeGreaterThan(0);
-  expect(stats).toBeLessThan(440*240*0.1);
+  expect(stats.dust).toBeGreaterThan(0);
+  expect(stats.dust).toBeLessThan(440*240*0.1);
+  expect(stats.weapon).toBeGreaterThan(500);
+  await until(page, s => s.idle.phase === 'playing' && s.idle.weight > 0.1, 'automatic rifle inspection');
+  expect((await snapshot(page)).range.totalShots).toBe(0);
   await page.keyboard.down('ArrowLeft');
-  await expect.poll(async () => (await measurements()).drawCalls).toBeGreaterThan(2);
+  await until(page, s => s.idle.weight === 0 && s.player.yaw > 0, 'looking cancels inspection');
   await page.keyboard.up('ArrowLeft');
   await key(page,'KeyP');
   await expect(page.getByRole('dialog')).toBeVisible();
   const pause = await measurements();
   await page.waitForTimeout(150);
   expect(await measurements()).toEqual(pause);
+});
+
+async function flourish(page: Page) {
+  await until(page, s => s.idle.phase === 'waiting', 'weapon free for inspection');
+  await page.evaluate(() => window.__RANGE_DEBUG__.triggerIdleFlourish());
+  await until(page, s => s.idle.phase === 'playing' && s.idle.weight > 0.45, 'flourish visible');
+}
+
+test('held weapon gestures yield to fire, reload, ADS, movement, a jump, swap and both fitting menus', async ({ page }) => {
+  await engage(page);
+  await flourish(page);
+  await key(page, 'Enter');
+  await until(page, s => s.range.totalShots === 1 && s.idle.phase !== 'playing', 'fire during inspection');
+  expect((await snapshot(page)).range.cans[2].standing).toBe(false);
+  await flourish(page);
+  await key(page, 'KeyR');
+  await until(page, s => s.weapon.reloadTicks > 0 && s.idle.weight === 0, 'reload during inspection');
+  await expect(ammo(page)).toHaveText('18 / 53');
+  await flourish(page);
+  await page.mouse.down({ button: 'right' });
+  await until(page, s => s.weapon.ads && s.idle.weight === 0, 'ADS interrupts the cant');
+  await page.mouse.up({ button: 'right' });
+  await flourish(page);
+  await page.keyboard.down('ShiftLeft');
+  await page.keyboard.down('KeyW');
+  await until(page, s => s.player.sprinting && s.idle.weight === 0 && s.lastSound === 'footstep', 'grounded sprint');
+  await page.keyboard.up('KeyW');
+  await page.keyboard.up('ShiftLeft');
+  await flourish(page);
+  await page.keyboard.down('Space');
+  await until(page, s => !s.player.grounded && s.idle.phase !== 'playing', 'jump interrupts the cant');
+  await page.keyboard.up('Space');
+  await until(page, s => s.player.grounded && s.lastSound === 'land', 'audible landing');
+  await flourish(page);
+  await equip(page, 2);
+  expect((await snapshot(page)).idle.weight).toBe(0);
+  await flourish(page);
+  const cylinder = await snapshot(page);
+  expect(Math.abs(cylinder.idle.cylinderRoll)).toBeGreaterThan(0.01);
+  await key(page, 'KeyQ');
+  await until(page, s => s.overlay === 'field' && s.idle.weight === 0 && s.lastSound === 'uiDetent', 'field menu');
+  expect((await snapshot(page)).weapon.ammo).toEqual(cylinder.weapon.ammo);
+  await key(page, 'KeyQ');
+  await jump(page, 'at-vise');
+  await flourish(page);
+  await key(page, 'KeyE');
+  await until(page, s => s.docked && s.idle.weight === 0 && s.lastSound === 'benchClamp', 'vise interrupts cylinder roll');
+  await undock(page);
+  await equip(page, 3);
+  await flourish(page);
+  await until(page, s => Math.abs(s.idle.supportSlide) > 0, 'support hand re-grips the shaft');
+  await page.mouse.down({ button: 'right' });
+  await until(page, s => s.weapon.guarding && s.idle.supportSlide === 0, 'guard re-seats the support hand');
+  await page.mouse.up({ button: 'right' });
+  await page.evaluate(() => window.__RANGE_DEBUG__.setDualWield(true));
+  await flourish(page);
+  expect((await snapshot(page)).idle.supportSlide).toBe(0);
+  await page.mouse.down();
+  await until(page, s => s.weapon.heavy && s.idle.weight === 0, 'solo heft yields to a charged thrust');
+  await page.mouse.up();
+  await until(page, s => s.range.totalShots === 2 && !s.weapon.lockTicks, 'solo thrust recovers');
+});
+
+test.describe('OS motion preference', () => {
+  test.use({ reducedMotion: 'reduce' });
+  test('disables idle gestures and breathing while keeping the trigger live', async ({ page }) => {
+    await engage(page);
+    const initial = await snapshot(page);
+    expect(initial.reducedShake).toBe(true);
+    await page.evaluate(() => window.__RANGE_DEBUG__.triggerIdleFlourish());
+    await until(page, s => s.tick > initial.tick + 35, 'pass the inspection peak');
+    expect((await snapshot(page)).idle).toMatchObject({ weight: 0, breathX: 0, breathY: 0 });
+    await key(page, 'Enter');
+    await until(page, s => s.range.totalShots === 1 && s.lastShot === 'boltShot', 'live trigger without shake');
+  });
 });

@@ -150,7 +150,7 @@ describe('reload transactions and input priority', () => {
     expect(rifle(sim)).toEqual({ loaded: 16, reserve: 54 });
     const events = sim.step({ switchTo: 'revolver' }).events;
     expect(events.map(e => e.type)).toEqual(['reloadSeat', 'weaponSwitch']);
-    expect(events[0]).toMatchObject({ rounds: 2 });
+    expect(events[0]).toMatchObject({ rounds: 2, final: true });
     expect(rifle(sim)).toEqual({ loaded: 18, reserve: 52 });
     expect(pistol(sim)).toEqual({ loaded: 6, reserve: 24 });
   });
@@ -180,7 +180,9 @@ describe('reload transactions and input priority', () => {
     sim.step(press);
     run(sim, 6);
     expect(pistol(sim)).toEqual({ loaded: 3, reserve: 24 });
-    expect(sim.step().events.map(e => e.type)).toEqual(['reloadSeat', 'reloadCancel', 'shot']);
+    const seat = sim.step().events;
+    expect(seat.map(e => e.type)).toEqual(['reloadSeat', 'reloadCancel', 'shot']);
+    expect(seat[0]).toMatchObject({ rounds: 1, final: false });
     expect(pistol(sim)).toEqual({ loaded: 3, reserve: 23 });
     sim.step(reload);
     run(sim, 48);

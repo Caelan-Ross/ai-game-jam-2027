@@ -41,17 +41,16 @@ export function ratchetDetails(k: ScrapKit, wheel: ScrapKit) {
     const a = i*Math.PI*0.4;
     const x = -Math.sin(a), y = Math.cos(a);
     billet(wheel, P.oil, [53*x,53*y,46], 26,29,5,7,[0,0,a]);
-    if (k.detailed) screw(wheel,[53*x,53*y,49],8);
+    if (k.detailed) screw(wheel,[53*x,53*y,49],5.5);
     if (k.machined) {
       billet(wheel, P.darkSteel, [86*x,86*y,23], 26,32,12,4,[0,0,a]);
-      weld(wheel, [71*x,71*y,35], [84*x,84*y,29], 3.3, 4);
     }
   }
   if (k.detailed) {
     billet(k, P.darkSteel, [-110,79,84], 32,48,47,7,[0,0,-0.58]);
     screw(k, [-110,79,108],10);
     if (k.machined) {
-      knurl(wheel, [0,0,58], 32, 18, 24);
+      knurl(wheel, [0,0,58], 32, 12, 16);
       wire(k,P.oldOxide,[[-86,36,-72],[-127,61,-38],[-145,75,18],[-123,80,65]],7,16,8,surface.rust);
     }
   }
@@ -81,8 +80,8 @@ export function ramDetails(k: ScrapKit, ram: ScrapKit) {
   if (!k.detailed) return;
   for (let i=0; i<5; i++) {
     const a = i*Math.PI*0.4;
-    screw(ram, [42*Math.sin(a),42*Math.cos(a),148], 7);
-    ferrule(k, gunmetal, [-202,17,-64+i*19], 65, 8);
+    screw(ram, [42*Math.sin(a),42*Math.cos(a),148], 5);
+    if (i%2 === 0) ferrule(k, gunmetal, [-202,17,-64+i*19], 65, 8);
   }
   for (const z of [-113, 46]) {
     k.rod(P.steel, [-202,44,z], [-245,69,z], 13,13,6);
@@ -91,10 +90,10 @@ export function ramDetails(k: ScrapKit, ram: ScrapKit) {
   const hose: [number,number,number][] = [[-244,64,-113],[-254,82,-92],[-263,83,-25],[-257,78,21],[-244,64,46]];
   wire(k, P.oil, hose, 9, 14, 8);
   if (!k.machined) return;
-  knurl(ram,[0,0,125],76,12,48);
+  knurl(ram,[0,0,125],76,10,28);
   weld(k, [-214,95,-158], [-214,84,-80], 4, 12);
   for (const x of [-29,29]) {
-    k.rod(nickel, [-202+x,65,-116], [-202+x,65,76], 8,8,16);
+    k.rod(gunmetal, [-202+x,65,-116], [-202+x,65,76], 7,7,16);
     screw(k, [-202+x,65,77], 8);
   }
   for (let i = 0; i < 3; i++) {

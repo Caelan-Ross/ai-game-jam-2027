@@ -34,11 +34,11 @@ export class HandMesh {
 
   constructor(private kit: ScrapKit, private side: number, private scale = 1) {
     this.fine = kit.tier === '10x';
-    this.rich = kit.tier !== '2x';
+    this.rich = kit.detailed;
   }
 
   level(low: number, mid: number, high: number) {
-    return this.fine ? high : this.rich ? mid : low;
+    return this.fine ? high : this.rich ? mid : this.kit.enhanced ? low : Math.max(4, low - 2);
   }
 
   private triangle(finish: Finish, a: Vector3, b: Vector3, c: Vector3,

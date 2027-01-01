@@ -30,6 +30,8 @@ export interface PartModelContext {
 
 export interface PartAnimHooks {
   update?(state: SimSnapshot['weapon'], dt: number): void;
+  /** Temporary viewmodel offset applied after the ammo/cycle update. */
+  rollCylinder?(radians: number): void;
   dispose?(): void;
 }
 

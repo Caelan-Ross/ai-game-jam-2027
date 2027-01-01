@@ -70,7 +70,10 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
     float bend = dot(gx.xyz, gx.xyz) + dot(gy.xyz, gy.xyz);
     float silhouette = smoothstep(0.013, 0.31, jump);
     float seam = smoothstep(0.60, 6.0, bend);
-    float strength = hand ? max(0.84 * silhouette, 0.50 * seam) : max(0.53 * silhouette, 0.30 * seam);
+    // Let fine corrugations recede before their silhouettes. Keep weapon
+    // folds and the common far-distance cutoff unchanged.
+    float worldSeam = mix(0.30, 0.14, smoothstep(3.0, 10.0, z));
+    float strength = hand ? max(0.84 * silhouette, 0.50 * seam) : max(0.53 * silhouette, worldSeam * seam);
     color = mix(color, vec3(0.009, 0.006, 0.008), strength * proximity);
   }
   if (!hand) {
@@ -81,7 +84,7 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
     float haze = shaft(ray, limit, vec3(6.27, 4.48, -5.48), 0.68);
     haze += shaft(ray, limit, vec3(5.28, 4.48, -5.44), 0.23) * 0.74;
     haze += shaft(ray, limit, vec3(-2.77, 4.48, -5.5), 0.56) * 0.9;
-    color += vec3(1.0, 0.74, 0.43) * (0.028 * haze);
+    color += vec3(1.0, 0.74, 0.43) * (0.018 * haze);
   }
   outputColor = vec4(color, 1.0);
 }

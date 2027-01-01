@@ -19,16 +19,20 @@ function perimeter(yard: Steelwork, dirt: YardDirt, b: Box, q: Quality, index: n
   const box = (u: number, v: number, t: number, w: number, h: number, d: number,
     tint: number, roll = 0, material: number = surface.girder) =>
     yard.box(X(u,t),v,Z(u,t),w,h,d,tint,0,yaw,roll,material);
-  const palette = [0x988273,0xaa7f63,0x987055,0x8b8882,0x706d67,0x8f6150,0xbfa989];
+  // Pale salvage on the shaded elevation picks up the blue sky. Keep the
+  // warmer oxide faces for the sunlit wall across the tracks.
+  const palette = b.id === 'right'
+    ? [0xe6d2ae,0xc2a47c,0x9d7957,0xb8d5e2,0xa7bcc3,0xc1966c,0xf2daa9]
+    : [0xab9b83,0xb08b65,0x896546,0x869eb0,0x777771,0x926944,0xd1b992];
   for (let i = 0; i < 10; i++) {
     const u = i*2-9;
     const clear = b.id === 'front' && Math.abs(u) <= 3;
-    const h = clear ? 3.22 + 0.22*rand() : 3.24+rand()*1.32;
+    const h = clear ? 3.12 + [0.45,0,0.17,0.64][i-3] + 0.14*rand() : 3.24+rand()*1.32;
     const tint = palette[Math.floor(rand()*palette.length)];
     // Overlap a ragged corrugation with its dark backing. No daylight
     // pinholes between flutes or false sight lines through the collision wall.
     box(u,h*0.47,-0.057,2.01,h*0.94,0.077,0x4c4036);
-    yard.sheet(X(u,0.014),h*0.5,Z(u,0.014),2.036,h,tint,yaw,0,0,surface.sheet,0.135);
+    yard.sheet(X(u,0.014),h*0.5,Z(u,0.014),2.036,h,tint,yaw,0,0,surface.sheet,clear ? 0.17 : 0.23);
     box(u-0.981,h/2+0.13,0.061,0.135,h+0.28,0.142,0x625350);
     box(u,0.191,0.078,2.002,0.382,0.175,0xa88b74);
     box(u,h-0.181,0.067,1.99,0.101,0.124,0x765c53);
@@ -41,9 +45,9 @@ function perimeter(yard: Steelwork, dirt: YardDirt, b: Box, q: Quality, index: n
     if (clear) continue;
     if ((i+index)%3 === 1) {
       box(u+0.37,2.16,0.157,1.62,1.011,0.046,0xb79070,rand()*0.22-0.16);
-      box(u-0.57,1.56,0.18,0.76,1.82,0.058,0x755043,-0.08);
+      box(u-0.57,1.56,0.18,0.76,1.82,0.058,0x775c43,-0.08);
     }
-    if (i%5 === 2) box(u,2.46,0.115,2.26,0.167,0.079,0x9e735d,0.64);
+    if (i%5 === 2) box(u,2.46,0.115,2.26,0.167,0.079,0x9e794f,0.64);
     if (i%3 !== 1) {
       const edge = u+0.61-rand();
       dirt.grass(X(edge,0.45),Z(edge,0.45),0.22+0.25*rand());
@@ -57,7 +61,9 @@ function perimeter(yard: Steelwork, dirt: YardDirt, b: Box, q: Quality, index: n
     const v = index === 2 ? 2.52 : 1.89;
     const tint = index === 3 && !j ? surface.hook : (j+index)%2 ? surface.graffitiAlt : surface.graffiti;
     box(u,v,0.231,w+0.09,2.67,0.041,0x664836);
-    yard.sheet(X(u,0.289),v,Z(u,0.289),w,2.61,0xd1b9a7,yaw,-0.017,0,tint,0.079);
+    // The sunlit west wall needs a darker ground than the shaded east.
+    const backing = [0x444b54,0xc3c2bc,0x73716e,0xb6b4ae][index];
+    yard.sheet(X(u,0.289),v,Z(u,0.289),w,2.61,backing,yaw,-0.017,0,tint,0.079);
     for (const s of [-1,1]) {
       box(u,v+s*1.316,0.302,w+0.104,0.082,0.06,0x776257,-0.017);
       if (q > 0) for (const dx of [-1,1]) {
@@ -82,7 +88,7 @@ function rampDecks(parent: T.Group, yard: Steelwork, q: Quality) {
     if (b === PLATFORM) {
       for (const side of [-1,1]) {
         const x = cx + side*w/2;
-        yard.box(x,0.5,cz,0.063,0.946,d-0.12,0x947869,0,0,0,surface.girder);
+        yard.box(x,0.5,cz,0.063,0.946,d-0.12,0xacb5b8,0,0,0,surface.sheet);
         for (const y of [0.113,0.936]) {
           yard.box(x, y, cz, 0.096,0.112,d,0x70625a,0,0,0,surface.girder);
         }

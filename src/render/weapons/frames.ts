@@ -1,7 +1,8 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PALETTE as P, addStencil, disposeSurface, paintGeometry, surface, weatheredMaterial } from '../lowPolyFactory';
-import { shaftHand, triggerHand } from './hands';
+import { shaftHand, SPEAR_SUPPORT_Z_MM, triggerHand } from './hands';
+import { rearRoll } from './gloves';
 import type { DetailTier, WeaponFrame } from './types';
 import { rifleArmor, revolverLock, spearSocket } from './frameDetails';
 import { billet, turned, type Point } from './machining';
@@ -169,11 +170,15 @@ function frame(weapon: WeaponFrame['weapon'], k: ScrapKit, mounts: Point[]): Wea
   const restZ = grip.position.z;
   // Slide forward one knuckle on the wrapped seat. Farther up the Track
   // Haft the rail is too thin for the thumb to meet the wood.
-  const oneHandedZ = k.enhanced ? 0.156 : -0.08;
+  const oneHandedZ = 0.156;
+  if (weapon === 'spear') grip.rotation.z = rearRoll;
   return { weapon, tier: k.tier, root: k.finish(), sockets, adsEyeAnchor, hammer: k.root.getObjectByName('hammer'),
     setDualWield(enabled) {
       if (support) support.visible = !enabled;
-      if (weapon === 'spear') grip.position.z = enabled ? oneHandedZ : restZ;
+      if (weapon === 'spear') {
+        grip.position.z = enabled ? oneHandedZ : restZ;
+        grip.rotation.z = enabled ? -Math.PI/3 : rearRoll;
+      }
     },
   };
 }
@@ -241,6 +246,6 @@ export function createSpearFrame(tier: DetailTier = '1x'): WeaponFrame {
     k.pipe(P.oldOxide, 0, 0, 736, 83, 28, 8);
   }
   shaftHand(k, [0,0,201], 1);
-  shaftHand(k, [0,0,-485], -1);
+  shaftHand(k, [0,0,SPEAR_SUPPORT_Z_MM], -1);
   return frame('spear', k, [[0, 0, 0], [0, 0, -1050]]);
 }

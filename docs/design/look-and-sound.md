@@ -214,6 +214,40 @@ Keep the latch outside the part contour. Color and lettering can vanish without 
 - Attach to the struck plate. Separate coexisting effects above, below and outboard. Hide behind cover. Stop with the authoritative effect.
   Measure travel at 12 m. Reduced motion keeps direction and endpoints in two poses. Never move the camera to sell a pulse.
 
+### Recognize weapons by ear
+
+Use the same parts to identify the weapon in silhouette and in motion. The bolt has two distinct stops,
+the pile driver exhales on return and the cylinder rattles as it indexes. The following targets come from the
+supplied live *Borderlands 2* measurements on MAIN-PC. All range Foley is synthesized locally from noise,
+oscillators and short resonators. No recorded game audio, third-party samples or music enter this mix.
+
+| Reference | MAIN-PC baseline |
+| --- | --- |
+| Master dynamics | 18–22 dB crest. Asymmetric soft waveshaping per gun, clean summed transients and a −1 dBTP safety ceiling. |
+| Bolt, Pile Driver, Slag Three · crack | White noise, 0.3 ms attack (under 1 ms), 12 ms exponential decay, 2.1 kHz band-pass at Q 1.2 and hard waveshaping. |
+| Heavy · sub | Dominant sine/triangle, 135 → 58 Hz over 55 ms, 160–220 ms decay. Listen for weight at 59–82 Hz. |
+| Heavy · body | Saturated 260 Hz band-pass noise at Q 1.4, 120 ms decay. Cut 4–5 dB at 1.2 kHz with Q 1.0. |
+| Heavy · canyon return | Decorrelated stereo, 18 ms left and 27 ms right pre-delay. Low-pass at 2.8 kHz, 350–400 ms decay, 14 dB below the crack. |
+| Ratchet, Fan Wheel, Flash Drum · low end | Two-pole 120–140 Hz high-pass. About 7 dB less sub energy than the heavy family. |
+| Rapid · body and breech | 320 → 220 Hz over 40 ms. Saturated 250–600 Hz noise for 65–85 ms. Metal at 2.2–2.4 kHz, Q 2.2, 18–25 ms. Deterministic ±6% pitch and filter variation per shot. |
+| Can or steel contact | About 20% trigger a metallic FM ricochet, 3.8 → 1.4 → 2.6 kHz, 120–220 ms, 14 dB below shot peak. |
+| Reload · dynamics | No reverb. High-pass at 250 Hz, +4 dB presence at 2.5–4.5 kHz, crest at least 20 dB. Leave air for hand travel between clusters. |
+| Reload · eject | 3–5 clicks spaced 45–75 ms apart, ring-modulated pings at 2.7, 4.1 and 5.5 kHz. |
+| Reload · magazine lock | 60 ms click with a damped 680 Hz thud and 3.8 kHz latch snap. |
+| Reload · bolt or cylinder | 3–4 ticks spaced 45–60 ms apart, finishing with a sharp lock clink. |
+| Spear, UI and movement | 400 → 1800 → 300 Hz air cut over 120 ms. Crunch on metal contact, small dry detents on controls, gravel under boots and a heavier landing. |
+
+Drive eject from `reloadStart`, each intermediate round from `roundSeat` and the final seat and rack from
+`reloadSeat`. A canceled reload never schedules a future lock. The magnet has its own pickup clink.
+A trace striking steel gets a lighter tick than a crushed can. Neither sound implies a spear hit on a miss.
+
+Run `node scripts/audit-range-audio.mjs` to render the live mix through Chrome’s stereo OfflineAudioContext.
+The WAV and JSON in `test-results/range-audit/` include a 20 Hz burst, same-tick contacts, steps, landings and
+both reload patterns. Measure crest as sample peak minus stereo RMS over each complete scene. Compare
+59–82 Hz power as a fraction of total power for each 500 ms shot, averaging the fractions in each family
+before converting the ratio to dB. The 4× interpolated true peak is an estimate. The reference provides
+filter settings and relative sub weight, with no absolute band levels or reference recording.
+
 ## 6 · Play-size release gate
 
 Run every candidate mesh, texture and effect at **1280×720 and 1024×768**, 100% scale. Any missed box sends it back.
@@ -254,7 +288,8 @@ Only sight air and reticle marks overlap the box. Use separate viewmodel project
 
 Put steel close to the ear, boots on the ground and engines beyond the fence. A tool gives itself away before the next shot.
 The shooting range synthesizes its mechanical sounds locally with Web Audio. Cache each mix of filtered noise,
-bass transients and short metal resonances on first use. Run overlapping voices through soft saturation.
+bass transients and short metal resonances on first use. Saturate each gun independently before summing voices.
+See the [MAIN-PC reference in section 5](#recognize-weapons-by-ear) for the measured profile.
 Keep the hammer, bolt and piston timing distinct. The range uses no sampled effects.
 Unlock audio on input. Pause on focus loss. Discard stale tails on restore. Keep muted play fully legible.
 

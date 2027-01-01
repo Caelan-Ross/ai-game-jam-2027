@@ -20,7 +20,7 @@ export function repairShed(yard: Steelwork, dirt: YardDirt, q: Quality) {
     for (let i = 0; i < 7; i++) {
       const cx = x-0.85+i*0.45, top = h+rand()*0.42+0.16;
       yard.rod([cx,h+0.04,front-0.76],[cx,top,front-0.76],0.08+rand()*0.081,
-        i%3 ? 0x796752 : 0xab633c, 10, surface.girder);
+        i%3 ? 0xd5c4a3 : 0x90acba, 10, surface.girder);
     }
   }
   const supports = [-9.74,-8.11,-6.25,-4.71];
@@ -44,7 +44,7 @@ export function repairShed(yard: Steelwork, dirt: YardDirt, q: Quality) {
   }
   beam(-8.39,1.2,front+0.07,0.45,0.079,0.079);
   for (const [i, cx] of [-7.72,-6.88,-6.06,-5.13].entries()) {
-    const color = [0xb09372,0x8a8076,0x97705a,0xba825f][i];
+    const color = [0xeadbb8,0x90b3c8,0xbdb9aa,0xf0dbaf][i];
     const h = 1.12+rand()*0.19;
     if (i === 1) yard.sheet(cx,h*0.5,front+0.064,0.95,h,color,0,0.04,0,surface.sheet,0.18);
     else yard.box(cx,h*0.5,front+0.012,0.93,h,0.049,color,0,0,i*0.015,surface.girder);
@@ -54,15 +54,15 @@ export function repairShed(yard: Steelwork, dirt: YardDirt, q: Quality) {
   // A short plank covers a shattered corner of the serving hatch.
   yard.box(-5.21,1.83,front-0.109,0.762,1.19,0.074,P.wood,0,0,-0.067);
   beam(-5.03,2.03,front-0.041,1.27,0.135,0.052,0.66);
-  yard.sheet(-5.27,0.62,front+0.154,1.12,1.17,0xcab79b,0,0.09,-0.168,surface.sheet,0.09);
+  yard.sheet(-5.27,0.62,front+0.154,1.12,1.17,0xffedcf,0,0.09,-0.168,surface.sheet,0.09);
 
   for (let i = 0; i < 4; i++) {
     const z = front-0.55-i*1.03;
     yard.box(max.x-0.064,1.74,z,0.099,3.5,1.049,0x685347,0,0,0,surface.girder);
-    yard.sheet(max.x+0.01,1.72,z,1.035,3.51,i%2 ? 0xb68d6c : 0x9b9992,half,0,0,surface.sheet,0.28);
+    yard.sheet(max.x+0.01,1.72,z,1.035,3.51,i%2 ? 0xe4d2b7 : 0x8cb4cc,half,0,0,surface.sheet,0.28);
     beam(max.x+0.051,1.825,z-0.515,0.144,3.66,0.14);
   }
-  yard.box(max.x+0.074,1.39,-11.97,2.66,1.96,0.055,0xffffff,0,half,0.037,surface.hook);
+  yard.box(max.x+0.074,1.39,-11.97,2.66,1.96,0.055,0xc6c1ae,0,half,0.037,surface.hook);
   for (const h of [0.48,2.23]) {
     for (const z of [-13.12,-10.82]) yard.rivet(max.x+0.105,h,z,0.053,q,half);
   }
@@ -76,7 +76,7 @@ export function repairShed(yard: Steelwork, dirt: YardDirt, q: Quality) {
   for (let i = 0; i < 7; i++) {
     const cx = x-2.58+i*0.862;
     const dz = rand()*0.22;
-    const color = [0x907963,0xab977c,0x98877b,0xa26848,0x898784,0xb4967d,0x79645a][i];
+    const color = [0x947c62,0xd2b894,0x7b99ac,0xa0724d,0x93aabb,0xdac5a8,0x846e5e][i];
     yard.sheet(cx,roofHeight(centerZ+dz),centerZ+dz,0.886,5.53+rand()*0.20,color,0,Math.PI,half-pitch,
       surface.sheet,0.13,0.178);
     yard.box(cx,roofHeight(centerZ)-0.164,centerZ,0.107,0.139,5.65,P.wood,pitch);

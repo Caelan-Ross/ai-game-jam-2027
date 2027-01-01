@@ -131,10 +131,12 @@ export class RangeComposer {
     return true;
   }
 
-  render(dt: number, stationary: boolean, reducedMotion: boolean) {
+  render(dt: number, stationary: boolean, reducedMotion: boolean, animateHands: boolean) {
     const { camera, composer, renderer } = this;
-    const resized = this.sizePasses(this.resolution.scale(dt,stationary));
-    if (stationary && !resized) {
+    // A stationary camera can still have moving foreground geometry. Refine
+    // the scene at rest but only reuse a frame if the hands are still too.
+    const resized = this.sizePasses(this.resolution.scale(dt, stationary && !(this.software && animateHands)));
+    if (stationary && !animateHands && !resized) {
       // The single ink/tone pass writes the resolved colour into outputBuffer.
       // Keep it and its depth until the next simulation or camera change.
       this.present.render(renderer, composer.outputBuffer, null, dt, false);

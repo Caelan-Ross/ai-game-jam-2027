@@ -1,5 +1,7 @@
 import * as T from 'three';
 import { describe, expect, it } from 'vitest';
+import { ViewmodelRenderer } from '../../src/render/viewmodelRenderer';
+import { GameSim, resolveWeapon, type SimInput } from '../../src/sim';
 import { atlasRect, atlasSize, surface } from '../../src/render/materials/textures';
 import { buildPartModel, createRevolverFrame, createSpearFrame, disposeHardware, ScrapKit, WeaponAssembly } from '../../src/render/weapons';
 import { palmBrake } from '../../src/render/weapons/parts/palmBrake';
@@ -64,7 +66,7 @@ function gripRadius(root: T.Object3D, near: number, far: number) {
 }
 
 describe.each(['2x','3x','10x'] as const)('%s hand and tool clearance', tier => {
-  it('seats the one-handed thumb pad against all four spear shafts', () => {
+  it('keeps the rolled index pad seated through both edges of the one-handed wrap', () => {
     const kit = new WeaponAssembly(createSpearFrame(tier));
     const hand = kit.frame.root.getObjectByName('hand-right')!;
     kit.frame.setDualWield(true);
@@ -72,7 +74,7 @@ describe.each(['2x','3x','10x'] as const)('%s hand and tool clearance', tier => 
       kit.fit([id,'rusted_spike']);
       kit.frame.root.updateMatrixWorld(true);
       const shaft = kit.parts.get(1)!.root;
-      // Opposing rays measure the gap at two points under the thumb pad.
+      // Opposing rays measure the gap at two points under the index pad.
       // The pad may compress into the wrap up to half its local thickness.
       for (const [x, offset] of [[0.21,0.061],[0.32,0.054]]) {
         const start = new T.Vector3(0,0,hand.position.z - offset);
@@ -200,5 +202,133 @@ describe.each(['2x','3x','10x'] as const)('%s hand and tool clearance', tier => 
     expect(top).toBeGreaterThan(-0.3);
     expect(top).toBeLessThan(-0.19);
     part.dispose();
+  });
+});
+
+// Shoot opposing rays through the same cross-section of a pad and its grip.
+// Both meshes are in the current animated pose, including sleeve morphs.
+function checkContact(hand: T.Object3D, handle: T.Object3D, start: T.Vector3, out: T.Vector3, label: string) {
+  const [pad] = new T.Raycaster(start,out).intersectObject(hand);
+  const end = start.clone().addScaledVector(out,0.14);
+  const [seat] = new T.Raycaster(end,out.negate()).intersectObject(handle);
+  expect(!!pad && !!seat, label).toBe(true);
+  const compression = 0.14 - pad.distance - seat.distance;
+  expect(compression, label).toBeGreaterThanOrEqual(0);
+  expect(compression, label).toBeLessThan(0.015);
+}
+
+// Project the entire sleeve end after deformation. Cache only the fixed
+// indices since the same hand is checked on every frame of a stroke.
+function sleeveTop(hand: T.Object3D, camera: T.Camera) {
+  const mesh = hand.children.find(node => node instanceof T.Mesh) as T.Mesh;
+  const blend = mesh.geometry.morphAttributes.position![0];
+  const rim: number[] = [];
+  for (let i = 0; i < blend.count; i++) if (blend.getX(i) >= 0.99999) rim.push(i);
+  expect(rim.length).toBeGreaterThan(3);
+  const vertex = new T.Vector3();
+  return () => {
+    let highest = -Infinity;
+    for (const i of rim) {
+      mesh.getVertexPosition(i,vertex).applyMatrix4(mesh.matrixWorld).project(camera);
+      highest = Math.max(highest,vertex.y);
+    }
+    return highest;
+  };
+}
+
+it.each([
+  ['track_haft','rusted_spike'], ['piston_haft','crook_barb'],
+  ['slide_pole','stove_fork'], ['dock_haft','breaker_wedge'],
+])('keeps both sleeve ends offscreen on every tick of a 10× %s stroke with %s', (haft,tip) => {
+  const sim = new GameSim(), view = new ViewmodelRenderer('10x');
+  sim.jumpToState('at-vise');
+  expect(sim.dockVise()).toBe(true);
+  if (haft !== 'track_haft') expect(sim.equipBenchPart('spear',1,haft).ok).toBe(true);
+  sim.undockVise();
+  if (tip !== 'rusted_spike') {
+    expect(sim.equipFieldPart('spear',2,tip).ok).toBe(true);
+    for (let i = 0; i < 18; i++) sim.step();
+  }
+  sim.jumpToState('firing-line');
+  sim.step({ switchTo: 'spear' });
+  const plan = sim.getSnapshot().weapon.plans.spear;
+  for (let i = 0; i < plan.drawTicks; i++) sim.step();
+  view.update(sim.getSnapshot(),16/9,0);
+  const root = view.assembly.frame.root;
+  const rear = sleeveTop(root.getObjectByName('hand-right')!,view.camera);
+  const lead = sleeveTop(root.getObjectByName('hand-left')!,view.camera);
+  for (const solo of [false,true]) {
+    view.setDualWield(solo);
+    const step = (input: SimInput = {}) => {
+      sim.step(input);
+      const snapshot = sim.getSnapshot();
+      view.update(snapshot,16/9,1/60);
+      expect(rear(), 'rear at tick ' + snapshot.tick).toBeLessThan(-1);
+      if (!solo) expect(lead(), 'support at tick ' + snapshot.tick).toBeLessThan(-1);
+      return snapshot.weapon;
+    };
+    for (const heavy of [false,true]) {
+      step({ primaryPressed: true, primaryHeld: true });
+      if (heavy) for (let i = 0; i < plan.chargeTicks; i++) step({ primaryHeld: true });
+      const release = step({ primaryReleased: true });
+      expect(release.thrust?.heavy).toBe(heavy);
+      for (let i = 0; i < release.lockTicks; i++) step();
+    }
+  }
+  view.dispose();
+});
+
+describe.each(['1x','2x','3x','10x'] as const)('%s fitted grips', tier => {
+  it('seats the six-shooter thumb on every grip', () => {
+    const kit = new WeaponAssembly(createRevolverFrame(tier));
+    const hand = kit.frame.root.getObjectByName('hand-right')!;
+    for (const id of ['rag_grip','knuckle_bow','palm_brake','ripcord_grip']) {
+      kit.fit(['gate_six','stub_iron',id]);
+      kit.frame.root.updateMatrixWorld(true);
+      for (const z of [0.2,0.21]) {
+        checkContact(hand,kit.parts.get(3)!.root,new T.Vector3(0,-0.207,z),new T.Vector3(-1,0,0),id);
+      }
+    }
+    kit.dispose();
+  });
+
+  it.each(['track_haft','piston_haft','slide_pole','dock_haft'])('%s supports every visible fingertip during the stroke', id => {
+    const view = new ViewmodelRenderer(tier);
+    const state = new GameSim().getSnapshot();
+    const w = state.weapon;
+    const plan = resolveWeapon('spear',[id,'rusted_spike']);
+    if (!plan.ok) throw new Error(plan.error);
+    w.active = 'spear';
+    w.plan = w.plans.spear = plan.value;
+    w.effectiveRange = plan.value.heavyRange ?? plan.value.range;
+    for (const solo of [false,true]) {
+      view.setDualWield(solo);
+      for (const pose of ['carry','heft','guard','charge','thrust','recovery']) {
+        w.guarding = pose === 'guard';
+        w.chargeTicks = pose === 'charge' ? plan.value.chargeTicks : 0;
+        w.thrust = pose === 'thrust' || pose === 'recovery'
+          ? { heavy: true, contact: 10, progress: pose === 'thrust' ? 1 : 0.35 } : null;
+        if (pose === 'heft') view.triggerIdleFlourish();
+        view.update(state,16/9,pose === 'heft' ? 0.6 : 0.4);
+        if (pose === 'heft') expect(view.getIdleSnapshot().weight).toBeCloseTo(1);
+        const root = view.assembly.frame.root;
+        const shaft = view.assembly.parts.get(1)!.root;
+        for (const rear of [true,false]) {
+          const hand = root.getObjectByName(rear ? 'hand-right' : 'hand-left')!;
+          expect(hand.visible).toBe(rear || !solo);
+          if (!hand.visible) continue;
+          expect(sleeveTop(hand,view.camera)(), [id,pose,solo,hand.name].join(' ')).toBeLessThan(-1);
+          // Index through little finger on the upper arc, opposed thumb on
+          // the far cheek. The lead hand closes in the other axial direction.
+          for (const [angle,mm] of [[71,-65],[63,-20],[67,25],[79,66],[3,-67]]) {
+            const a = (angle - (solo ? 5 : 0))*Math.PI/180;
+            const out = new T.Vector3(Math.cos(a),Math.sin(a),0).applyQuaternion(root.quaternion);
+            const start = new T.Vector3(0,0,hand.position.z + (rear ? mm : -mm)/1000).applyMatrix4(root.matrixWorld);
+            checkContact(hand,shaft,start,out,[id,pose,solo,hand.name,mm].join(' '));
+          }
+        }
+      }
+    }
+    view.dispose();
   });
 });

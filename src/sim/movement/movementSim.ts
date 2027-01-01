@@ -12,6 +12,7 @@ const ADS_SPEED = 2.4;
 const STOCK_ADS_SPEED = 3.1;
 const ACCEL_TICKS = 8;
 const AIR_CONTROL = 0.22;
+const WALK_RADIANS_PER_METRE = 2.08;
 export const VISE_DISTANCE = 2.4;
 export const RANGE = { left: -10, right: 10, back: 6, front: -14, floor: 0 } as const;
 export interface Box { id: string; min: Vec3; max: Vec3 }
@@ -103,6 +104,7 @@ export class MovementSim {
   yaw = 0;
   pitch = 0;
   sprinting = false;
+  private walkPhase = 0;
   private coyote = 0;
   private jumpBuffer = 0;
   private shortJump = false;
@@ -119,7 +121,7 @@ export class MovementSim {
   getSnapshot() {
     return {
       position: { ...this.position }, previousPosition: { ...this.previousPosition },
-      velocity: { ...this.velocity }, grounded: this.grounded, sprinting: this.sprinting,
+      velocity: { ...this.velocity }, grounded: this.grounded, sprinting: this.sprinting, walkPhase: this.walkPhase,
       yaw: this.yaw, pitch: this.pitch, coyoteTicks: this.coyote, jumpBufferTicks: this.jumpBuffer,
       eye: { ...this.position, y: this.position.y + EYE_HEIGHT },
     };
@@ -236,6 +238,16 @@ export class MovementSim {
     if (this.jumpBuffer && (this.grounded || this.coyote > 0)) this.jump(tick, events);
     if (this.coyote) this.coyote--;
     this.displace(v.x * FIXED_DT, v.z * FIXED_DT);
+    // Each low point of the viewmodel's cos(2 * phase) bob is one boot
+    // contact. Count actual ground travel before recoil or a forced slide.
+    if (this.grounded) {
+      const p = this.position, previous = this.previousPosition;
+      const step = Math.floor(this.walkPhase / Math.PI + 0.5);
+      this.walkPhase += WALK_RADIANS_PER_METRE * Math.hypot(p.x - previous.x, p.z - previous.z);
+      if (Math.floor(this.walkPhase / Math.PI + 0.5) !== step) {
+        events.push({ type: 'playerStep', source: 'player', tick });
+      }
+    }
     if (!this.grounded) {
       const ground = this.support();
       const g = GRAVITY * (v.y < 0 ? 1.35 : 1);
@@ -248,6 +260,7 @@ export class MovementSim {
         this.position.y = ground;
         v.y = this.coyote = 0;
         this.grounded = true;
+        this.walkPhase = 0;
         events.push({ type: 'playerLand', source: 'player', tick });
         if (this.jumpBuffer) this.jump(tick, events);
       }

@@ -143,10 +143,11 @@ export class RangeScene {
   constructor(tier: DetailTier = '1x') {
     const { scene, sun } = this;
     scene.background = new T.Color(P.skyTop);
-    scene.fog = new T.Fog(0xe1bb94, 11.6, 38);
+    // Keep the backstop in clear air even at the rear of the firing bay.
+    scene.fog = new T.Fog(0xe1bb94, 18.5, 38);
     scene.environmentIntensity = 0.64;
     scene.environmentRotation.setFromQuaternion(SKY_ROTATION);
-    scene.add(new T.HemisphereLight(0xc4d7fa, 0xb89077, 0.32));
+    scene.add(new T.HemisphereLight(0xc4d7fa, 0xb89077, 0.45));
     sun.target.position.set(0, 0, -4);
     sun.position.copy(SUN).multiplyScalar(21).add(sun.target.position);
     sun.castShadow = true;
@@ -192,9 +193,9 @@ export class RangeScene {
       for (let i = 0; i < 14; i++) yard.box(side * (3.1 - 0.21 * i), 0.007, 0, 0.075, 0.005, 0.17, P.oil, 0, 0.48);
     }
     // A dark backstop behind the cans keeps pale rims visible against the fence.
-    yard.box(0, 1.56, RANGE.front + 0.05, 8.6, 2.64, 0.08, 0x505053, 0, 0, 0, surface.girder);
+    yard.box(0, 1.56, RANGE.front + 0.05, 8.6, 2.64, 0.08, 0x51565a, 0, 0, 0, surface.girder);
     for (const x of CAN_OFFSETS) {
-      yard.box(x * 1.75, 1.45, RANGE.front + 0.108, 1.39, 2.38, 0.055, 0x3f4247, 0, 0, 0, surface.girder);
+      yard.box(x * 1.75, 1.45, RANGE.front + 0.108, 1.39, 2.38, 0.055, 0x313940, 0, 0, 0, surface.girder);
       yard.box(x * 1.75, 2.6, RANGE.front + 0.15, 0.55, 0.065, 0.04, P.wornEdge);
     }
     // Stencil the firing distance in paint at the center of the line.

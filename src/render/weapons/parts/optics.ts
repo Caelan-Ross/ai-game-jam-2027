@@ -52,7 +52,7 @@ function tube(k: ScrapKit) {
   if (!k.machined) return;
   knurl(k, [0, 99, 98], 96.4, 21, 80, undefined, P.darkSteel);
   for (const z of [-70, -30, 12, 54]) {
-    turned(k, [0,99,z], n, [[81,-3], [78.5,-1,gunmetal], [78.5,1], [81,3]], P.darkSteel);
+    turned(k, [0,99,z], n, [[80.2,-6], [79.2,-1,gunmetal], [79.2,1], [80.2,6]], P.darkSteel);
   }
   for (const z of [-57, 57]) {
     screw(k, [-48,14,z], 9, left);
@@ -92,7 +92,7 @@ function saw(k: ScrapKit) {
     k.rod(P.oil, [s*2,64,12], [s*16,76,12], 4, 5);
   }
   k.box(P.fitRing, 0, 73, 15, 3, 12, 4);
-  k.add(new T.PlaneGeometry(299,59), 0xffffff, 0,35,22,undefined,surface.saw);
+  k.add(new T.PlaneGeometry(299,59), 0xe7e7e7, 0,35,22,undefined,surface.saw);
 }
 
 export function registerSights(part: PartRegistrar) {

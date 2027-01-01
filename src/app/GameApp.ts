@@ -12,29 +12,37 @@ import { initialDetail, isDetailTier } from '../render/detailTier';
 import { RangeComposer } from '../render/post/rangeComposer';
 import { bakeSky } from '../render/post/environment';
 import { RenderMetrics } from '../render/renderMetrics';
-import { CAN_HEIGHT, EYE_HEIGHT, FIXED_HZ, GameSim, PARTS, PRESETS, TABLE,
-  type Preset, type SimEvent, type SimInput } from '../sim';
+import { CAN_HEIGHT, EYE_HEIGHT, FIXED_HZ, GameSim, PARTS, PRESETS, TABLE, VISE,
+  type Preset, type SimEvent, type SimInput, type Trace } from '../sim';
 import { RangeHud, choices, slots, type Overlay } from '../ui/hud';
 
 const BASE_FOV = 82;
 const SPRINT_FOV_BONUS = 4;
+const heldActions = ['sprint', 'aim', 'KeyW', 'KeyA', 'KeyS', 'KeyD'];
 
 const sounds: Partial<Record<SimEvent['type'], RangeSoundId>> = {
-  playerJump: 'jump', playerLand: 'land', reloadStart: 'reloadStart', reloadSeat: 'reloadSeat',
-  dryClick: 'dryClick', weaponSwitch: 'weaponSwitch', canHit: 'canHit', cansReset: 'cansReset',
+  playerJump: 'jump', playerLand: 'land', playerStep: 'footstep', reloadStart: 'reloadStart',
+  dryClick: 'dryClick', weaponSwitch: 'weaponSwitch', ammoPickup: 'ammoPickup', cansReset: 'cansReset',
   ratchetJam: 'ratchetJam', ratchetVent: 'ratchetVent', spearSwing: 'spearSwing', spearGuard: 'spearGuard',
 };
 
 function sound(e: SimEvent) {
   switch (e.type) {
     case 'shot': return e.audioCue ?? (e.weapon === 'revolver' ? 'gate_six' : 'boltShot');
-    case 'anchorChange': return e.state === 'miss' ? 'dryClick' : e.state === 'ripping' ? 'reloadStart' : 'benchClamp';
-    case 'ammoPickup': return 'reloadSeat';
+    case 'anchorChange': return e.state === 'miss' ? 'dryClick' : e.state === 'ripping' ? 'altTowHook' : 'benchClamp';
+    case 'reloadSeat': return e.final ? 'reloadSeat' : 'roundSeat';
     case 'altFire': return e.action === 'flameCone' ? 'flamePulse' : e.action === 'pull' ? 'altTowHook' : e.action === 'impale' ? 'altHarpoon' : 'spearSwing';
     case 'partSwapped': return PARTS[e.partId].mode === 'bench' ? 'benchClamp' : 'fieldFit';
     case 'canHit': return e.weapon === 'spear' ? 'spearHit' : 'canHit';
     default: return sounds[e.type];
   }
+}
+
+// A split volley can hit several steel surfaces. Play one clank per volley,
+// avoiding the sand and the two wooden worktops.
+function hitsSteel({ wall, end }: Trace) {
+  return wall && end.y > 0.001 && ![TABLE, VISE].some(({ min, max }) =>
+    end.x >= min.x && end.x <= max.x && end.z >= min.z && end.z <= max.z && end.y >= max.y - 0.05);
 }
 
 function bind(canvas: HTMLCanvasElement) {
@@ -86,6 +94,7 @@ export class GameApp {
   private overlay: Overlay = null;
   private engaged = false;
   private redrawUntil = 0;
+  private interruptIdle = false;
   private lastZoom = 1;
   private resizePending = false;
   private lastGuard = false;
@@ -141,10 +150,13 @@ export class GameApp {
 
   readonly debug = {
     getSnapshot: () => ({ ...this.sim.getSnapshot(), engaged: this.engaged, locked: this.locked,
-      detailTier: this.tier,
+      detailTier: this.tier, idle: this.weapon.getIdleSnapshot(),
       lastSound: this.audio.lastPlayed, lastShot: this.audio.lastShot,
       flameParticles: this.fx.flameParticles, overlay: this.overlay, muted: this.audio.isMuted, fov: this.camera.fov }),
     jumpToState: (preset: Preset) => this.jump(preset),
+    triggerIdleFlourish: () => {
+      if (!this.overlay && !this.sim.reducedShake) this.weapon.triggerIdleFlourish();
+    },
     setDetailTier: (tier: DetailTier) => {
       if (!isDetailTier(tier)) throw new RangeError('Unknown detail tier');
       if (tier === this.tier) return;
@@ -226,6 +238,8 @@ export class GameApp {
 
   private clearControls() {
     // Rebind at modal boundaries to discard even press/release edges queued between ticks.
+    this.interruptIdle = true;
+    this.redrawUntil = this.sim.ticks + 30;
     this.input.dispose();
     this.input = bind(this.canvas);
   }
@@ -271,11 +285,11 @@ export class GameApp {
   }
 
   private action = (id: string) => {
-    if (id === 'shake' || id.startsWith('kit:')) this.audio.play('dryClick');
+    if (id === 'shake' || id.startsWith('kit:')) this.audio.play('uiDetent');
     if (id === 'close' || id === 'resume') this.close();
     else if (id === 'reset') this.sim.resetRange();
     else if (id === 'mute') {
-      if (!this.audio.toggleMute()) this.audio.play('dryClick');
+      if (!this.audio.toggleMute()) this.audio.play('uiDetent');
     }
     else if (id === 'shake') this.sim.reducedShake = !this.sim.reducedShake;
     else if (id.startsWith('kit:')) {
@@ -329,7 +343,7 @@ export class GameApp {
         this.sim.setPaused(false);
       }
       this.overlay = code === 'KeyE' ? 'vise' : 'field';
-      this.audio.play(this.overlay === 'vise' ? 'benchClamp' : 'dryClick');
+      this.audio.play(this.overlay === 'vise' ? 'benchClamp' : 'uiDetent');
       this.releasePointer();
       this.clearControls();
     }
@@ -359,6 +373,10 @@ export class GameApp {
   private tick = () => {
     this.input.poll();
     const input: SimInput = this.overlay ? {} : this.controls();
+    // Preserve a press across multiple fixed steps in one rendered frame,
+    // even when the action is rejected (e.g. reload with a full magazine).
+    this.interruptIdle ||= Object.values(input).some(Boolean) ||
+      heldActions.some(action => this.input.wasActionPressed(action));
     this.input.clearDeltas();
     if (this.look) {
       const { yaw, pitch } = this.sim.getSnapshot().player;
@@ -376,6 +394,7 @@ export class GameApp {
     for (const e of events) {
       const id = sound(e);
       if (id) this.audio.play(id);
+      if (e.type === 'shot' && e.traces?.some(hitsSteel)) this.audio.play('metalHit');
     }
     this.hud.notify(events);
     if (events.some(e => e.type === 'shot' || e.type === 'altFire' || e.type === 'canHit' || e.type === 'ammoPickup')) {
@@ -418,14 +437,16 @@ export class GameApp {
     this.camera.updateProjectionMatrix();
     this.world.update(s.range, alpha, s.tick);
     this.weapon.lightFrom(this.camera);
-    this.weapon.update(s, this.camera.aspect, dt);
+    this.weapon.update(s, this.camera.aspect, dt, this.interruptIdle || !!this.overlay);
+    this.interruptIdle = false;
     this.fx.update(dt);
     for (const { events, eye } of this.effects) {
       this.fx.emit(events, eye, this.camera, this.weapon.muzzle, s.reducedShake);
     }
     this.effects.length = 0;
     this.renderer.info.reset();
-    this.composer.render(dt, stationary, s.reducedShake);
+    const animateHands = !s.reducedShake && !w.ads && !this.overlay && this.weapon.inspect < 1;
+    this.composer.render(dt, stationary, s.reducedShake, animateHands);
     if (dt > 0) this.metrics.record(Number(document.timeline.currentTime ?? performance.now()));
     this.perf.end();
   };

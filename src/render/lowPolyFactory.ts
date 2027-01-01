@@ -28,7 +28,7 @@ export const PALETTE = {
   tape: 0xb5aa87,
   darkSteel: 0x2c363b,
   canTin: 0xd4cfc2,
-  canStripe: 0xc9413b,
+  canStripe: 0xd84352,
   concrete: 0x7d7668,
   skyTop: 0x99b7ba,
   skyHorizon: 0xf0c99e,

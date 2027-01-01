@@ -24,11 +24,14 @@ function cylinder(k: ScrapKit, count: number, color: number): PartMounts {
       k.pipe(P.wornEdge, x, y, 133, large ? 10 : 6, 4, 6);
     }
   }
-  return { hooks: { update(w) {
-    const remaining = Math.min(1, w.cycleTicks / w.plans.revolver.cycleTicks);
-    const cycle = Math.max(0, (remaining - 0.56) / 0.44) ** 2;
-    k.root.rotation.z = (w.ammo.revolver.loaded + cycle) * Math.PI * 2 / count;
-  } } };
+  return { hooks: {
+    update(w) {
+      const remaining = Math.min(1, w.cycleTicks / w.plans.revolver.cycleTicks);
+      const cycle = Math.max(0, (remaining - 0.56) / 0.44) ** 2;
+      k.root.rotation.z = (w.ammo.revolver.loaded + cycle) * Math.PI * 2 / count;
+    },
+    rollCylinder(radians) { k.root.rotation.z += radians; },
+  } };
 }
 
 function tip(k: ScrapKit, length: number) {
@@ -256,7 +259,9 @@ export function registerRevolverParts(part: PartRegistrar) {
 
   part(3, 'rag_grip', 'Salvage', k => {
     sleeve(k, P.wood);
-    for (let i = 0; i < 4; i++) k.box(P.tape, 0, -31 - i * 38, 1+i*0.7, 114, 33, 108, [0, 0, 0.1]);
+    // The upper turn compresses under the thumb. Keep the fuller wrap on
+    // the palm and the knot clear of the index finger.
+    for (let i = 0; i < 4; i++) k.box(P.tape, 0, -31 - i * 38, 1+i*0.7, i ? 114 : 105, 33, 108, [0, 0, 0.1]);
     k.box(P.dust, -60, -126, 36, 55, 44, 53, [0.4, 0, -0.45]);
     k.box(P.tape, -80, -176, 34, 28, 97, 19, [-0.1, 0, -0.48]);
     if (k.enhanced) {
@@ -327,9 +332,9 @@ export function registerRevolverParts(part: PartRegistrar) {
         }
       }
     } else {
-      k.rod(P.darkSteel, [-58, -172, 0], [-58, -10, 0], 20);
-      for (let i = 0; i < 6; i++) k.ring(P.pipe, -58, -31 - i * 24, 0, 32, 19, 12, 8, [1.75, 0, 0]);
-      k.rod(P.tape, [-58, -175, 0], [-107, -300, 49], 9);
+      k.rod(P.darkSteel, [-48,-302,37], [-48,-185,37], 15);
+      for (let i = 0; i < 6; i++) k.ring(P.pipe, -48, -204 - i*15, 37, 26, 14, 9, 8, [1.75,0,0]);
+      k.rod(P.tape, [-61,-202,43], [-107,-300,49], 9);
     }
     k.rod(P.tape, [-107, -300, 49], [-71, -345, 32], 8);
     k.pipe(P.wood, -107, -300, 49, 22, 38, 6);

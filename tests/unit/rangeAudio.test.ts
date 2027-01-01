@@ -1,16 +1,18 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { RangeAudio, type RangeSoundId } from '../../src/audio/rangeAudio';
 
 const SHOTS = ['boltShot', 'ratchetShot', 'pileShot', 'gate_six', 'fan_wheel', 'slag_three', 'flash_drum'] as const;
 const OTHER = [
   'flamePulse', 'ratchetVent', 'ratchetJam', 'spearSwing', 'spearHit', 'spearGuard',
   'dryClick', 'reloadStart', 'reloadSeat', 'weaponSwitch', 'fieldFit', 'benchClamp',
-  'canHit', 'cansReset', 'jump', 'land', 'altHarpoon', 'altTowHook',
+  'canHit', 'metalHit', 'cansReset', 'jump', 'land', 'footstep', 'roundSeat', 'ammoPickup',
+  'uiDetent', 'altHarpoon', 'altTowHook',
 ] as const;
 const ALL: RangeSoundId[] = [...SHOTS, ...OTHER];
+type MissingCue = Exclude<RangeSoundId, typeof SHOTS[number] | typeof OTHER[number]>;
 
 class TestVoice {
-  buffer!: { data: Float32Array; sampleRate: number };
+  buffer!: { data: Float32Array; channels: Float32Array[]; sampleRate: number };
   playbackRate = { value: 1 };
   start = vi.fn();
   stop = vi.fn();
@@ -23,11 +25,12 @@ function installAudio() {
   const voices: TestVoice[] = [];
   const context = {
     state: 'running',
+    currentTime: 0,
     destination: {},
     createWaveShaper: vi.fn(() => drive),
-    createBuffer: vi.fn((_channels: number, frames: number, sampleRate: number) => {
-      const data = new Float32Array(frames);
-      return { data, sampleRate, getChannelData: () => data };
+    createBuffer: vi.fn((count: number, frames: number, sampleRate: number) => {
+      const channels = Array.from({ length: count }, () => new Float32Array(frames));
+      return { numberOfChannels: count, data: channels[0], channels, sampleRate, getChannelData: (i: number) => channels[i] };
     }),
     createBufferSource: vi.fn(() => {
       const voice = new TestVoice();
@@ -47,6 +50,27 @@ function rms(voice: TestVoice, fromMs: number, toMs: number) {
   const start = Math.round(sampleRate * fromMs / 1000);
   const end = Math.round(sampleRate * toMs / 1000);
   return Math.sqrt(data.subarray(start, end).reduce((sum, x) => sum + x * x, 0) / (end - start));
+}
+
+function crestDb(voice: TestVoice, ms: number) {
+  const peak = voice.buffer.data.reduce((p, x) => Math.max(p, Math.abs(x)), 0);
+  return 20 * Math.log10(peak / rms(voice, 0, ms));
+}
+
+// Goertzel bins for an equal 500 ms window, including silence after each shot.
+function subShare({ buffer: { data, sampleRate } }: TestVoice) {
+  let energy = 0;
+  for (let hz = 60; hz <= 82; hz += 2) {
+    const a = 2 * Math.cos(2 * Math.PI * hz / sampleRate);
+    let x = 0, y = 0;
+    for (const sample of data) {
+      const z = sample + a * x - y;
+      y = x;
+      x = z;
+    }
+    energy += x * x + y * y - a * x * y;
+  }
+  return 2 * energy / (sampleRate / 2 * data.reduce((sum, x) => sum + x * x, 0));
 }
 
 describe('RangeAudio', () => {
@@ -76,12 +100,35 @@ describe('RangeAudio', () => {
     expect(AudioContext).toHaveBeenCalledOnce();
   });
 
-  it('synthesizes every cue through a bounded saturation curve with no DC at silence', async () => {
+  it('prepares stereo shots only when idle and never spends a play or jitter step to do so', async () => {
+    const { context, voices } = installAudio();
+    const idle: IdleRequestCallback[] = [];
+    window.requestIdleCallback = callback => idle.push(callback);
+    const audio = new RangeAudio();
+    await audio.unlock();
+    idle[0]({ didTimeout: false, timeRemaining: () => 30 });
+    idle[1]({ didTimeout: false, timeRemaining: () => 2 });
+    expect(context.createBuffer).toHaveBeenCalledOnce();
+    expect(audio.totalPlayed).toBe(0);
+    expect(voices).toHaveLength(0);
+    expect(audio.play('boltShot')).toBe(true);
+    expect(context.createBuffer).toHaveBeenCalledOnce();
+    audio.dispose();
+    idle[2]({ didTimeout: false, timeRemaining: () => 30 });
+    expect(context.createBuffer).toHaveBeenCalledOnce();
+  });
+
+  it('renders every cue through a unity master below the oversampled safety ceiling', async () => {
+    expectTypeOf<MissingCue>().toBeNever();
     const { voices, drive, context } = installAudio();
     const audio = new RangeAudio();
     await audio.unlock();
     expect(drive.connect).toHaveBeenCalledWith(context.destination);
-    expect(drive.oversample).toBe('2x');
+    expect(drive.oversample).toBe('4x');
+    expect(drive.curve[0]).toBeCloseTo(-(10 ** (-1 / 20)), 6);
+    expect(drive.curve.at(-1)).toBeCloseTo(10 ** (-1 / 20), 6);
+    expect(drive.curve[1024]).toBe(-0.75);
+    expect(drive.curve[6144]).toBe(0.5);
     expect(drive.curve[Math.floor(drive.curve.length / 2)]).toBe(0);
     expect(drive.curve.every(x => Math.abs(x) < 1)).toBe(true);
     for (const id of ALL) {
@@ -92,12 +139,87 @@ describe('RangeAudio', () => {
       const { data } = voice.buffer;
       expect(data.every(Number.isFinite), id).toBe(true);
       expect(data[0]).toBe(0);
-      expect(Math.abs(data.at(-1)!)).toBeLessThan(0.001);
-      expect(rms(voice, 0, 100), id).toBeGreaterThan(0.01);
+      expect(Math.abs(data.at(-1)!), id).toBeLessThan(0.001);
+      expect(rms(voice, 0, 100), id).toBeGreaterThan(id === 'uiDetent' ? 0.003 : 0.007);
       expect(audio.lastPlayed).toBe(id);
     }
     expect(audio.totalPlayed).toBe(ALL.length);
     expect(voices).toHaveLength(ALL.length);
+  });
+
+  it('keeps heavy cracks centered, delays stereo slap and cuts rapid sub energy by about 7 dB', async () => {
+    const { voices } = installAudio();
+    const audio = new RangeAudio();
+    await audio.unlock();
+    for (const id of ['boltShot', 'pileShot', 'slag_three', 'ratchetShot', 'fan_wheel', 'flash_drum'] as const) {
+      audio.play(id);
+    }
+    const heavy = voices.slice(0, 3), rapid = voices.slice(3);
+    for (const voice of heavy) {
+      const { channels: [left, right], sampleRate } = voice.buffer;
+      expect(left.findIndex((x, i) => x !== right[i])).toBe(18 * sampleRate / 1000 + 1);
+      expect(crestDb(voice, 500)).toBeGreaterThan(17.5);
+      expect(crestDb(voice, 500)).toBeLessThan(21);
+      expect(subShare(voice)).toBeGreaterThan(0.14);
+    }
+    const sub = (group: TestVoice[]) => group.reduce((sum, voice) => sum + subShare(voice), 0);
+    expect(10 * Math.log10(sub(rapid) / sub(heavy))).toBeCloseTo(-7, 0);
+  });
+
+  it('spaces dry eject, seat and rack clicks with silent hand travel and no premature lock', async () => {
+    const { voices } = installAudio();
+    const audio = new RangeAudio();
+    await audio.unlock();
+    audio.play('reloadStart');
+    audio.play('roundSeat');
+    audio.play('reloadSeat');
+    const [eject, round, lock] = voices;
+    for (const at of [0, 54, 121, 170]) expect(rms(eject, at, at + 6)).toBeGreaterThan(0.02);
+    for (const at of [0, 198, 245, 299, 350]) expect(rms(lock, at, at + 7)).toBeGreaterThan(0.015);
+    expect(rms(eject, 210, 400)).toBe(0);
+    expect(rms(round, 60, 400)).toBe(0);
+    expect(rms(lock, 65, 197)).toBeLessThan(1e-6);
+    expect(crestDb(eject, 208)).toBeGreaterThan(20);
+    expect(crestDb(lock, 418)).toBeGreaterThan(20);
+  });
+
+  it('repeats the full rapid jitter range and seeds occasional zings on both metal contacts', async () => {
+    async function sequence() {
+      const { voices } = installAudio();
+      const audio = new RangeAudio();
+      await audio.unlock();
+      for (let i = 0; i < 100; i++) audio.play('ratchetShot');
+      for (let i = 0; i < 500; i++) audio.play(i % 2 ? 'canHit' : 'metalHit');
+      const rates = voices.slice(0, 100).map(v => v.playbackRate.value);
+      const contacts = voices.slice(100);
+      expect(contacts[0].start).toHaveBeenCalledWith(0);
+      expect(contacts[1].start).toHaveBeenCalledWith(0.016);
+      // Same impact with and without the longer FM return shares two cached variants.
+      const zing = contacts.map((v, i) => v.buffer !== contacts[i % 2].buffer);
+      return { rates, zing };
+    }
+    const { rates, zing } = await sequence();
+    expect(await sequence()).toEqual({ rates, zing });
+    expect(Math.min(...rates)).toBeGreaterThanOrEqual(0.94);
+    expect(Math.max(...rates)).toBeLessThanOrEqual(1.06);
+    expect(Math.max(...rates) - Math.min(...rates)).toBeGreaterThan(0.115);
+    for (const parity of [0, 1]) {
+      const count = zing.filter((z, i) => z && i % 2 === parity).length;
+      expect(count).toBeGreaterThan(35);
+      expect(count).toBeLessThan(65);
+    }
+  });
+
+  it('keeps menu detents below a boot step and the landing, with a 120 ms air cut', async () => {
+    const { voices } = installAudio();
+    const audio = new RangeAudio();
+    await audio.unlock();
+    for (const id of ['uiDetent', 'footstep', 'land', 'spearSwing'] as const) audio.play(id);
+    const [ui, boot, land, air] = voices;
+    expect(rms(ui, 0, 100)).toBeLessThan(rms(boot, 0, 100));
+    expect(rms(boot, 0, 100)).toBeLessThan(rms(land, 0, 100));
+    expect(rms(air, 45, 70)).toBeGreaterThan(rms(air, 0, 25) * 2);
+    expect(air.buffer.data.length).toBe(air.buffer.sampleRate * 0.12);
   });
 
   it('keeps the last successful gun profile through impacts, actions and failed starts', async () => {
@@ -132,7 +254,7 @@ describe('RangeAudio', () => {
     expect(rms(ratchet, 50, 75)).toBeLessThan(rms(ratchet, 0, 25) / 8);
     expect(rms(bolt, 225, 245)).toBeGreaterThan(2 * rms(bolt, 190, 210));
     expect(rms(bolt, 390, 410)).toBeGreaterThan(0.05);
-    expect(rms(bolt, 330, 380)).toBe(0);
+    expect(rms(bolt, 330, 380)).toBeLessThan(rms(bolt, 390, 410) / 30);
     expect(rms(clamp, 105, 150)).toBeGreaterThan(2 * rms(clamp, 0, 45));
   });
 
@@ -160,7 +282,7 @@ describe('RangeAudio', () => {
     const [gate, fan, slag, flash, hit, guard] = voices;
     expect(rms(fan, 95, 125)).toBe(0);
     expect(rms(gate, 95, 125)).toBeGreaterThan(0.02);
-    expect(rms(slag, 240, 310)).toBeGreaterThan(0.04);
+    expect(rms(slag, 240, 310)).toBeGreaterThan(0.025);
     expect(rms(flash, 62, 77)).toBeGreaterThan(rms(flash, 83, 98));
     expect(rms(guard, 160, 215)).toBeGreaterThan(2 * rms(hit, 160, 215));
   });
