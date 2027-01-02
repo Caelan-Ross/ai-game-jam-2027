@@ -22,12 +22,19 @@ import { RenderMetrics } from '../render/renderMetrics';
 import { CAN_HEIGHT, EYE_HEIGHT, FIXED_HZ, PARTS, PRESETS, TABLE,
   type Preset, type SimEvent, type SimInput, type Vec3 } from '../sim';
 import { RangeSession } from '../sim/range/rangeSession';
-import { PIT } from '../sim/range/annexGeometry';
+import { ANNEX_SPAWN, PIT } from '../sim/range/annexGeometry';
 import { inPassage } from '../sim/range/airlock';
 import type { Encounter, Settings } from '../sim/range/combatAnnex';
 import type { Role, Hostility } from '../sim/enemies/types';
 import { RangeHud, choices, slots, type Overlay } from '../ui/hud';
+import type { AdminTool } from '../ui/adminMenu';
+import type { SpaceId } from '../config/devFlags';
 
+type Bay = Exclude<SpaceId, 'demo'>;
+const jumps = [
+  ['firing-line','Firing Line'], ['at-bite-rail','Bite Rail'], ['at-vise','Vise Bench'],
+  ['spear-line','Spear Line'], ['at-ramp','Walk Ramp'],
+] as const;
 const BASE_FOV = 82;
 const SPRINT_FOV_BONUS = 4;
 const heldActions = ['sprint', 'aim', 'KeyW', 'KeyA', 'KeyS', 'KeyD'];
@@ -120,7 +127,10 @@ export class GameApp {
   private look?: { yaw: number; pitch: number };
   private effects: { events: SimEvent[]; eye: T.Vector3 }[] = [];
 
-  constructor(private readonly canvas: HTMLCanvasElement, environment: T.DataTexture) {
+  get id(): Bay { return this.bays.inAnnex ? 'annex' : 'range'; }
+
+  constructor(private readonly canvas: HTMLCanvasElement, environment: T.DataTexture,
+    initial: Bay, private readonly markSpace: (id: Bay) => void) {
     this.weapon.onHarpoonSeat = () => this.audio.play('harpoonSeat');
     this.weapon.onBrassClink = count => this.audio.play(count > 1 ? 'brassSpill' : 'brassClink');
     this.world.scene.add(this.body.rig.root);
@@ -161,11 +171,11 @@ export class GameApp {
       this.engage();
     }, options);
     this.resize();
-    this.jump('firing-line');
+    if (initial === 'annex') this.switchBay();
+    else this.jump('firing-line');
     this.tick();
     this.render(1, 0);
     this.loop.start();
-    canvas.dataset.ready = 'true';
   }
 
   readonly debug = {
@@ -291,6 +301,7 @@ export class GameApp {
   }
 
   private onCrossing() {
+    this.markSpace(this.id);
     this.look = undefined;
     this.applyTier(this.bays.inAnnex ? '10x' : this.rangeTier);
     this.clearSceneEffects();
@@ -357,15 +368,92 @@ export class GameApp {
   }
 
   private pause = () => {
-    if (this.overlay === 'pause') return;
+    if (this.overlay === 'pause' || this.overlay === 'admin') return;
     if (this.overlay === 'vise') this.sim.undockVise();
     this.sim.onBlur();
     this.overlay = 'pause';
     this.loop.setPaused(true);
     this.releasePointer();
     this.clearControls();
-    this.hud.update(this.sim.getSnapshot(), this.overlay, this.locked, this.audio.isMuted);
+    this.refreshHud();
   };
+
+  openAdmin() {
+    if (this.overlay === 'vise') this.sim.undockVise();
+    this.overlay = 'admin';
+    this.sim.setPaused(true);
+    this.loop.setPaused(true);
+    this.releasePointer();
+    this.clearControls();
+    this.refreshHud();
+  }
+
+  closeAdmin() {
+    this.overlay = null;
+    this.sim.setPaused(false);
+    this.loop.setPaused(false);
+    this.clearControls();
+    this.refreshHud();
+    if (this.engaged) this.engage();
+    else this.canvas.focus({ preventScroll: true });
+  }
+
+  teleport(id: Bay) {
+    if (id === 'range') this.jump('firing-line');
+    else if (!this.bays.inAnnex) this.switchBay();
+    else {
+      this.bays.airlock.close();
+      this.sim.moveTo(ANNEX_SPAWN, 0, -0.066);
+      this.look = undefined;
+      this.clearSceneEffects();
+    }
+    this.closeAdmin();
+  }
+
+  adminTools(): AdminTool[] {
+    const annex = this.sim.annex;
+    if (annex) {
+      const { mode, liveDamage, guaranteed } = annex.settings;
+      return [
+        { id: 'ai', label: 'Enemy AI', shortcut: 'I', enabled: mode !== 'passive', run: () => this.toggleAi() },
+        { id: 'console', label: 'Open Pit Console', shortcut: 'N', run: () => this.openConsole() },
+        { id: 'invulnerable', label: 'Invulnerable', enabled: !liveDamage,
+          run: () => annex.configure({ liveDamage: !liveDamage }) },
+        { id: 'drops', label: 'Guaranteed Drops', enabled: guaranteed,
+          run: () => annex.configure({ guaranteed: !guaranteed }) },
+        { id: 'clear', label: 'Clear Pit', run: () => { this.debug.clearPit(); this.closeAdmin(); } },
+      ];
+    }
+    const auto = this.sim.getSnapshot().range.autoResetEnabled;
+    return [
+      ...jumps.map(([id,label]) => ({ id, label, run: () => { this.jump(id); this.closeAdmin(); } })),
+      { id: 'reset', label: 'Reset Cans', run: () => { this.sim.resetRange(); this.closeAdmin(); } },
+      { id: 'auto-reset', label: 'Auto-Reset', enabled: auto, run: () => this.sim.setAutoReset(!auto) },
+    ];
+  }
+
+  private refreshHud() {
+    this.hud.update(this.sim.getSnapshot(), this.overlay, this.locked, this.audio.isMuted);
+  }
+
+  private toggleAi() {
+    this.sim.annex?.toggleAi();
+    this.audio.play('uiDetent');
+    this.redrawUntil = this.sim.ticks + 30;
+    this.refreshHud();
+  }
+
+  private openConsole() {
+    this.sim.setPaused(true);
+    this.sim.setPaused(false);
+    if (this.overlay === 'admin') this.loop.setPaused(false);
+    this.overlay = 'console';
+    if (window.requestIdleCallback && !this.prepareId) this.prepareId = window.requestIdleCallback(this.prepareEnemy);
+    this.audio.play('uiDetent');
+    this.releasePointer();
+    this.clearControls();
+    this.refreshHud();
+  }
 
   private prepareEnemy = () => {
     this.prepareId = 0;
@@ -424,10 +512,11 @@ export class GameApp {
         this.sim.equipFieldPart(part.weapon, part.socket, id);
       }
     }
-    this.hud.update(this.sim.getSnapshot(), this.overlay, this.locked, this.audio.isMuted);
+    this.refreshHud();
   };
 
   private key = (event: KeyboardEvent) => {
+    if (this.overlay === 'admin') return;
     const code = event.code;
     if (!this.overlay && (code === 'Space' || code.startsWith('Arrow'))) event.preventDefault();
     if (event.repeat) return;
@@ -441,6 +530,7 @@ export class GameApp {
     if (this.overlay === 'pause') return;
     if (this.overlay === 'console') {
       if (code === 'KeyN' || code === 'KeyE') return this.close();
+      if (code === 'KeyI' && this.sim.annex) return this.toggleAi();
       if (code === 'Enter') {
         event.preventDefault();
         this.action('annex:deploy');
@@ -466,18 +556,9 @@ export class GameApp {
       return;
     }
     if (inPassage(position)) return;
+    if (code === 'KeyI' && annex) return this.toggleAi();
     if (code === 'KeyE' && annex && this.sim.takeLoot()) return;
-    if (annex && (code === 'KeyN' || code === 'KeyE' && annex.nearConsole(position))) {
-      this.sim.setPaused(true);
-      this.sim.setPaused(false);
-      this.overlay = 'console';
-      if (window.requestIdleCallback && !this.prepareId) this.prepareId = window.requestIdleCallback(this.prepareEnemy);
-      this.audio.play('uiDetent');
-      this.releasePointer();
-      this.clearControls();
-      this.hud.update(this.sim.getSnapshot(),this.overlay,this.locked,this.audio.isMuted);
-      return;
-    }
+    if (annex && (code === 'KeyN' || code === 'KeyE' && annex.nearConsole(position))) return this.openConsole();
     if (code === 'KeyQ' || code === 'KeyE') {
       const { weapon } = this.sim.getSnapshot();
       if (weapon.clamped) return;
@@ -650,6 +731,7 @@ export class GameApp {
     this.world.dispose();
     this.mirror?.dispose();
     this.weapon.dispose();
+    this.renderer.resetState();
     this.renderer.dispose();
     this.audio.dispose();
     this.perf.dispose();

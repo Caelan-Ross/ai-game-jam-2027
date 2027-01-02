@@ -7,7 +7,7 @@ import { hide, label, safe, seal, stencil, tagName, weaponNames } from './hardwa
 import { icon, socketIcon, statusPaths } from './icons';
 
 const crew = ['pipe', 'flame', 'rail'] as const;
-const tactics = { hostile: 'Hostile', skirmish: 'Skirmish', passive: 'Passive' };
+const tactics = { hostile: 'Hostile', skirmish: 'Skirmish', passive: 'AI Off' };
 const tell: Record<Strike,string> = {
   hook: 'Hook', bell: 'Three lanes', pole: 'Thrust', barb: 'Barb', lance: 'Flame sweep',
   fan: 'Five lanes', choke: 'Choke blast', punch: 'Stopping shot', survey: 'Piercing shot', hammer: 'Hammer volley',
@@ -61,7 +61,7 @@ export function consolePanel(a: AnnexSnapshot) {
     Array.from({length:max}, (_,i) => `<i class="${i<count ? 'full' : ''}"></i>`).join('')}</span>`;
   const totals = `<div>${icon('skull')}<b>${loot.kills}</b> ${loot.kills === 1 ? 'Kill' : 'Kills'}</div>
     <div>${icon('feed')}<b>${loot.partsDropped}</b> ${loot.partsDropped === 1 ? 'Drop' : 'Drops'}</div>
-    <div title="Three dry kills prime the next drop">Dry kills ${pip(loot.pity,3)}<span class="sr-only">${loot.pity}/3</span></div>
+    <div title="After three dry kills only unowned parts are rolled">Dry kills ${pip(loot.pity,3)}<span class="sr-only">${loot.pity}</span></div>
     <div>${icon('satchel')}Satchel ${pip(loot.satchel.length,2)}<span class="sr-only">${loot.satchel.length}/2</span></div>`;
   const presets = Object.entries(PRESET_NAMES).map(([id,title]) => select('preset:'+id,title,preset===id)).join('');
   const modes = Object.entries(tactics).map(([id,title]) => select('mode:'+id,title,settings.mode===id)).join('');

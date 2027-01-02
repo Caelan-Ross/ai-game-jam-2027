@@ -7,7 +7,7 @@ import { origin, safe, seal, slots, stencil, tab, weaponNames } from './hardware
 import { icon, socketIcon, weaponDiagram, type IconName } from './icons';
 import '../styles/workshop.css';
 
-export type Overlay = 'field' | 'vise' | 'pause' | 'console' | null;
+export type Overlay = 'field' | 'vise' | 'pause' | 'console' | 'admin' | null;
 
 function pausePanel(s: SimSnapshot, muted: boolean) {
   const { annex, reducedShake, weapon: { active } } = s;
@@ -15,7 +15,7 @@ function pausePanel(s: SimSnapshot, muted: boolean) {
     ['WASD', 'Move'], ['Shift', 'Sprint'], ['Space', 'Jump'], ['Mouse / ↑↓←→', 'Look'],
     ['LMB / Enter', 'Fire · thrust'], ['RMB', 'Aim · guard'], ['F', 'Tool'], ['R', 'Reload'],
     ['1 2 3', 'Weapon'], ['Q', 'Field fit'], ['E', 'Use · salvage'], ['T', annex ? 'Clear pit' : 'Reset cans'],
-    ['G', annex ? 'Firing range' : 'Combat Annex'], ...(annex ? [['N', 'Pit console']] : []),
+    ['G', annex ? 'Firing range' : 'Combat Annex'], ...(annex ? [['N', 'Pit console'], ['I', 'Toggle enemy AI']] : []),
     ['M', 'Mute'], ['P / Esc', 'Pause'], ['H', 'Controls'],
   ];
   const toggle = (id: string, glyph: IconName, name: string, on: boolean) =>

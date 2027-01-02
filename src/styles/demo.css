@@ -1,0 +1,72 @@
+.demo-basin {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: linear-gradient(180deg, #162b3926, transparent 32%);
+}
+
+.basin-landscape {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.basin-hoist {
+  transform-origin: 1014px 302px;
+  animation: basin-swing 7s ease-in-out infinite alternate;
+}
+
+@keyframes basin-swing {
+  from { transform: rotate(-2deg); }
+  to { transform: rotate(2deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .basin-hoist { animation: none; }
+}
+
+.basin-mark {
+  position: absolute;
+  bottom: 7%;
+  left: 5%;
+  color: #f2ecda;
+  text-transform: uppercase;
+}
+
+.basin-mark span {
+  display: flex;
+  align-items: center;
+  gap: 0.9em;
+  color: #f6b651;
+  font: 700 clamp(11px, 1.6vmin, 22px)/1 var(--font-mono);
+  letter-spacing: .23em;
+}
+
+.basin-mark span::before {
+  content: '';
+  width: 2.5em;
+  height: .86em;
+  transform: skewX(-26deg);
+  background: repeating-linear-gradient(90deg, currentColor 0 16%, transparent 16% 28%);
+}
+
+.basin-mark h1 {
+  margin: .14em 0 0 -.04em;
+  font: 900 min(11vw, 8.2vh)/1 var(--font-sans);
+  letter-spacing: -.035em;
+  word-spacing: .08em;
+  transform: skewX(-7deg) scaleX(.78);
+  transform-origin: left;
+  white-space: nowrap;
+  mask-image: linear-gradient(178deg, black 45%, transparent 45%, transparent 48%, black 48%);
+}
+
+@media (max-aspect-ratio: 4/3) {
+  .basin-landscape {
+    width: 133.333vh;
+    right: calc((100vw - 133.333vh) * .2);
+  }
+}

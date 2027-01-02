@@ -67,9 +67,11 @@ export async function startSandbox(useExport: boolean) {
 
     const root = path.join(temp, 'site');
     await extract(zip, path.join(root, 'nested/game'));
+    // The export smoke test verifies range asset decodes inside the opaque iframe.
+    const entry = '/nested/game/index.html' + (useExport ? '?dev=1&space=range' : '');
     fs.writeFileSync(path.join(root, 'index.html'), `<!doctype html><link rel="icon" href="data:,">
       <iframe sandbox="allow-scripts" width="960" height="540"
-        src="/nested/game/index.html"></iframe>`);
+        src="${entry}"></iframe>`);
     const server = await preview({
       configFile: false, root: temp, build: { outDir: root }, appType: 'mpa',
       // The sandbox has an opaque origin. Let its module scripts load.
@@ -77,7 +79,7 @@ export async function startSandbox(useExport: boolean) {
     });
     const origin = new URL(server.resolvedUrls!.local[0]).origin;
     return {
-      origin, url: origin + '/nested/game/index.html',
+      origin, url: origin + entry,
       async close() {
         try { await server.close(); } finally { clean(); }
       },

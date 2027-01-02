@@ -1,5 +1,12 @@
 import { expect, type Frame, type Page } from '@playwright/test';
 
+export function rangeURL(baseURL: string) {
+  const url = new URL(baseURL);
+  url.searchParams.set('dev', '1');
+  url.searchParams.set('space', 'range');
+  return url;
+}
+
 /** Attach before navigation so errors in the first script or stylesheet are included. */
 export function monitorPage(page: Page) {
   const errors: string[] = [];

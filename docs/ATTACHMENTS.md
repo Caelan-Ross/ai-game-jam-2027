@@ -23,7 +23,9 @@ registerAttachment({
 
 ## Range checks
 
-Open the range with `?detail=2x`, `?detail=3x` or `?detail=10x` (default). Use `?detail=1x` for the lightweight geometry with current lighting and sight fixes. In the browser console, `window.__RANGE_DEBUG__.setDetailTier('3x')` keeps your current loadout. Use `setInspection(true)` on the same object for a side view and `setInspection(false)` to return. A number between 0 and 1 blends between these poses for smooth inspection in a recording.
+The default route shows Demo Basin. Use `?dev=1` or `?dev=true` to enable the Admin Menu, then press **F9** or **Backquote** to teleport. Setting `VITE_DEV_SPACES=1` or `VITE_DEV_SPACES=true` when starting Vite or building enables the same tools. The range and annex load on first entry.
+
+Open `?dev=1&space=range` to jump directly to the firing line. Append `&detail=2x`, `&detail=3x` or `&detail=10x` (default). Use `&detail=1x` for the lightweight geometry with current lighting and sight fixes. In the browser console, `window.__RANGE_DEBUG__.setDetailTier('3x')` keeps your current loadout. Use `setInspection(true)` on the same object for a side view and `setInspection(false)` to return. A number between 0 and 1 blends between these poses for smooth inspection in a recording.
 
 During inspection, the center reticle and prompts clear the receiver while the loadout and ammo remain visible. Calling `setDualWield(true)` shows the one-handed grip. Use `setDualWield(false)` to restore the normal pose.
 
@@ -39,7 +41,7 @@ The four authored WebP files in `assets/authored/range/` are ready for the build
 
 `getRenderMetrics()` reports the last submission and up to 180 delivered frame intervals. Scene triangles count each visible instance once, including the active weapon and hands. Submitted triangles and draw calls include repeat passes, culling and shadows. When both the yard and hands are still, the compositor can present the cached scene and dust in two draws. Breathing and flourishes require a fresh scene. The comparison script forces a complete firing-line frame for geometry and draw counts, then warms up for two seconds and measures three three-second pans. It computes p95 from all intervals, including long frames.
 
-On a hardware GPU, the range starts at native resolution. Above 720p, sustained slow frames can reduce the internal resolution during motion. Standing still resolves the full frame again. CPU rasterizers start at a lower moving resolution and refine up to 720p when the camera and hands settle. The canvas, HUD, geometry and textures stay unchanged. Check `renderWidth` and `renderHeight` for the actual pass size. To compare native performance, use `?detail=10x&resolution=native` or add `--native` to the comparison script.
+On a hardware GPU, the range starts at native resolution. Above 720p, sustained slow frames can reduce the internal resolution during motion. Standing still resolves the full frame again. CPU rasterizers start at a lower moving resolution and refine up to 720p when the camera and hands settle. The canvas, HUD, geometry and textures stay unchanged. Check `renderWidth` and `renderHeight` for the actual pass size. To compare native performance, use `?dev=1&space=range&detail=10x&resolution=native` or add `--native` to the comparison script.
 
 Use Q to change field parts and E near the vise to change cores. Tabs select which weapon to edit. Number keys cycle the selected weapon’s sockets while the menu is open. Close the menu to draw with 1, 2 or 3.
 

@@ -1,17 +1,19 @@
 # East Spur · Combat Annex
 
-Start on the normal firing line. Press **G** for the pit or walk east to the **Combat Annex** shutter. Press **E** at each gate and follow the signs through the blind bend. The two shutters interlock. Shots, enemies and salvage stay on their own side.
+Open `?dev=1&space=annex` to start in the pit. From Demo Basin, use `?dev=1` and press **F9** or **Backquote** to open the Admin Menu. Choose **Dev: Combat Annex**. Returning to **Demo Map** ends the developer session and clears both bays.
+
+From `?dev=1&space=range`, press **G** for the pit or walk east to the **Combat Annex** shutter. Press **E** at each gate and follow the signs through the blind bend. The two shutters interlock. Shots, enemies and salvage stay on their own side.
 
 ## Try a two-minute drill
 
 1. In the pit, open **N** or press **E** by the Deploy stand. Choose **Three-way skirmish** and deploy. Watch Pipe and Flame trade fire while the Rail surveyor takes the high lane. The player can spectate until a direct hit, hook or shove provokes a squad.
-2. Open **N**, choose **Fan Gunner**, **Passive dummy** and **Guaranteed drops**, then deploy. The bright fastener above the split barrel takes double firearm damage. Use the starter Bolt for a 144-point hit. Try the **F** harpoon before firing or borrow the Tow Hook from the **Q** field roll.
+2. Open **N**, choose **Fan Gunner**, **AI Off** and **Guaranteed drops**, then deploy. The bright fastener above the split barrel takes double firearm damage. Use the starter Bolt for a 144-point hit. Try the **F** harpoon before firing or borrow the Tow Hook from the **Q** field roll.
 3. Look down at the gold pull-ring within 2 m. Press **E** to collect the Sawblade Wide Sight. Repeat with the cyan vise jaws to carry Split Chute. An owned duplicate stays on the ground.
 4. Follow the vise bearing, press **E** near the bench and select **Install Split Chute**. The old barrel takes its place in the satchel. Undock with **E** and shoot five lanes. The stand and vise are beside each other on the south wall.
 5. To test ammunition, switch to the Open-Bottom Magnet Magazine with **Q**. Walk at 1 m/s or faster with the rifle out within 3 m of loose cartridges. A regular feed collects rounds into reserve on contact.
 6. Switch to **Hostile to player** for a captain duel. Aim at an exposed fastener, circle the guard or charge the Breaker Wedge for 24 ticks. Try two weak-point shots within 90 ticks to open the plate. Hold steady aim for 24 ticks before a Bolt finisher to extend the opening from 60 to 96 ticks.
 
-**God mode is on by default.** Live damage gives the player 100 HP. Defeat restores HP at the pit spawn with 120 ticks of protection. The console and Annex vise suspend combat. A field refit takes 18 live ticks. **T** or **Clear pit** removes the active encounter and ground items, resets health and counters, and preserves acquired equipment. Deploying a new squad retains ground items and counters.
+**I** toggles enemy AI in the pit, the Pit Console and the Admin Menu. Turning AI back on restores the previous hostile or skirmish mode. **Invulnerable** starts on. Live damage gives the player 100 HP. Defeat restores HP at the pit spawn with 120 ticks of protection. The console and Annex vise suspend combat. A field refit takes 18 live ticks. **T** or **Clear pit** removes the active encounter and ground items, resets health and counters, and preserves acquired equipment. Deploying a new squad retains ground items and counters.
 
 ## Isolation and tuning
 
@@ -21,7 +23,7 @@ Start on the normal firing line. Press **G** for the pit or walk east to the **C
 - [Navigation](../src/sim/enemies/navigation.ts) scores hiding and firing positions separately, reserves cover and checks sight at the peek. Telegraph sounds come from the attacker. The first half of the wind-up tracks aim. The second half lets the target dodge. A planted Rail volley has a limited tracking arc and a 120-tick release.
 - Near cover, a Light turns the gun across the chest before crouching. During the wind-up the weapon clears the lip before it swings toward the target. The [cover pose](../src/sim/enemies/targeting.ts) drives the exposed fastener, weapon and both hands. The [geometry tests](../tests/unit/enemyModels.test.ts) check the fitted lids, grips, fastener placement and muzzle clearance through a full reload.
 - [Enemy anatomy](../src/sim/enemies/anatomy.ts) supplies head and weak-point positions to both combat and the [articulated rigs](../src/render/enemies/motion.ts). Raised guards stop frontal body and head hits. Visible weak points remain vulnerable. Heavy enemies resist displacement, pin and stagger. The sandbox enables the precision pair and shear duration rules directly for testing. It grants no class points or progression.
-- [LootTable](../src/sim/loot/lootTable.ts) uses the live attachment registry. A normal roll has a 55% part chance, a 60% preference for carried hardware when available and fourfold weight for missing parts. When useful parts remain, the first kill and the kill after three dry results guarantee a useful drop. A duplicate counts as dry. Guaranteed mode draws one missing Fit and one missing Carry when available. Each kill also ejects six rifle rounds.
+- [LootTable](../src/sim/loot/lootTable.ts) uses the live attachment registry. Normal kills select a candidate, then roll its socket chance, from 10% for receivers and cylinders to 40% for rifle grips and stocks. Selection favors carried hardware 60% of the time when available and gives missing parts fourfold weight. The first kill and rolls after three dry kills prefer unowned carried parts, with the same socket odds. A duplicate counts as dry. Guaranteed mode draws one missing Fit and one missing Carry when available. Each kill also ejects six rifle rounds.
 - The [satchel](../src/sim/loot/lootSim.ts) physically ejects the oldest spare on a third pickup. A vise exchange replaces the installed core and returns the old one to the same cell. Loan fittings are available for repeatable weapon tests. The [ground models](../src/render/lootRenderer.ts) reuse the registered 10× meshes and share geometry across duplicate pickups.
 - Reload the page to restart both seeded streams. Clearing the pit leaves their sequences running. The selection stream is independent of physical scatter.
 

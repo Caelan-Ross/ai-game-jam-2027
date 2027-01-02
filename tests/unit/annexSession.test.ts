@@ -347,4 +347,23 @@ describe('encounter controls, player damage and salvage', () => {
     expect(balance(warning,listener,0).pan).toBeGreaterThan(0.75);
     expect(balance(warning,listener,Math.PI).pan).toBeLessThan(-0.75);
   });
+
+  it('toggles enemy AI off into passive inspection mode and restores the prior active mode', () => {
+    const { annex, sim, s, pit } = start();
+    annex.deploy('single', 'pipe_captain', sim.position);
+    expect(annex.settings.mode).toBe('hostile');
+    expect(annex.toggleAi()).toBe(false);
+    expect(annex.settings.mode).toBe('passive');
+    const before = structuredClone(pit().enemies[0].position);
+    run(s, 30);
+    expect(pit().enemies[0].position).toEqual(before);
+    expect(pit().enemies[0].state).toBe('idle');
+    expect(annex.toggleAi()).toBe(true);
+    expect(annex.settings.mode).toBe('hostile');
+    annex.configure({ mode: 'skirmish' });
+    expect(annex.toggleAi()).toBe(false);
+    expect(annex.settings.mode).toBe('passive');
+    expect(annex.toggleAi()).toBe(true);
+    expect(annex.settings.mode).toBe('skirmish');
+  });
 });

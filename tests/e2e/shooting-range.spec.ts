@@ -1,7 +1,7 @@
 import { expect, test as base, type Page } from '@playwright/test';
 import type { GameApp } from '../../src/app/GameApp';
 import { listParts, type Preset, type WeaponId } from '../../src/sim';
-import { monitorPage, restrictOrigin } from './helpers';
+import { monitorPage, rangeURL, restrictOrigin } from './helpers';
 import { checkLayout, expectClearView, hudSizes } from './hudLayout';
 import { checkContrast } from './rangeContrast';
 
@@ -14,7 +14,7 @@ const test = base.extend<{ captureImpact: boolean }>({
     const blocked = await restrictOrigin(page, new URL(baseURL).origin);
     try {
       if (captureImpact) await page.clock.install();
-      await page.goto(baseURL);
+      await page.goto(rangeURL(baseURL).href);
       await expect(page.locator('#game-canvas')).toHaveAttribute('data-ready', 'true', { timeout: 15_000 });
       await use(page);
     } finally {
@@ -1663,7 +1663,7 @@ test('inspection hides the reticle and tool indicator while keeping ammunition v
 
 test('live detail changes preserve the fitted rifle, aim, ammunition and both five-can sightlines', async ({ page, baseURL }) => {
   test.setTimeout(100_000);
-  const url = new URL(baseURL!);
+  const url = rangeURL(baseURL!);
   url.searchParams.set('detail','2x');
   // The canvas is interactive before the first HUD finishes loading its fonts.
   // Let that request batch finish before replacing the page with the 2× build.

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
-import { expectAnimationFrames, expectCanvas, monitorPage, restrictOrigin } from './helpers';
+import { expectAnimationFrames, expectCanvas, monitorPage, rangeURL, restrictOrigin } from './helpers';
 import { startSandbox } from './sandbox';
 
 const harness = 'data:text/html,' + encodeURIComponent(
@@ -55,7 +55,7 @@ test('the range signals startup, reports a missing texture and retries with a pe
   const canvas = page.locator('#game-canvas');
   const loading = page.locator('#range-loading');
   try {
-    await page.goto(baseURL!, { waitUntil: 'commit' });
+    await page.goto(rangeURL(baseURL!).href, { waitUntil: 'commit' });
     await expect.poll(() => held.size).toBe(2);
     await expect(loading).toBeVisible();
     await expect(canvas).toHaveAttribute('data-ready', 'false');

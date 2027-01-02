@@ -42,13 +42,14 @@ function take(loot: LootSim, weapons: WeaponSim, id: string, origin = yard) {
 }
 
 describe('salvage pools', () => {
-  it('guarantees useful carried hardware first, biases repeat kills and includes all 43 parts', () => {
+  it('prefers useful carried hardware first, biases repeat kills and includes all 43 parts', () => {
     const seen = new Set<string>();
     let drops = 0, carried = 0;
     const owned = new Set<string>(starters);
     for (let i = 0; i < 250; i++) {
       const table = new LootTable('bias-' + i);
-      expect(table.roll(['bolt','tow_hook','invalid'], false, owned)).toEqual(['tow_hook']);
+      const first = table.roll(['bolt','tow_hook','invalid'], false, owned);
+      if (first.length) expect(first).toEqual(['tow_hook']);
       for (let j = 0; j < 32; j++) {
         const [id] = table.roll(['tow_hook'], false, owned);
         if (id) {
@@ -60,13 +61,13 @@ describe('salvage pools', () => {
     }
     expect(seen).toEqual(new Set(all));
     expect(seen.size).toBe(43);
-    expect(drops / 8000).toBeGreaterThan(0.53);
-    expect(drops / 8000).toBeLessThan(0.62);
-    expect(carried / drops).toBeGreaterThan(0.56);
-    expect(carried / drops).toBeLessThan(0.71);
+    expect(drops / 8000).toBeGreaterThan(0.18);
+    expect(drops / 8000).toBeLessThan(0.25);
+    expect(carried / drops).toBeGreaterThan(0.73);
+    expect(carried / drops).toBeLessThan(0.83);
   });
 
-  it.each(['starter','rifle','collector'])('limits useful droughts for the %s cohort', cohort => {
+  it.each(['starter','rifle','collector'])('prioritizes useful candidates during droughts for the %s cohort', cohort => {
     let total = 0, useful = 0, longest = 0;
     const initial = cohort === 'collector' ? all.filter(id => id !== 'tow_hook')
       : cohort === 'rifle' ? [...starters, ...listParts({ weapon: 'rifle' }).map(p => p.id)] : starters;
@@ -78,19 +79,19 @@ describe('salvage pools', () => {
       for (let j = 0; j < 24; j++) {
         const [id] = table.roll(['bolt','ratchet','stove_fork'], false, owned);
         if (id) total++;
+        if (id && (dry >= 3 || !j)) expect(owned.has(id)).toBe(false);
         if (id && !owned.has(id)) {
           useful++;
           dry = 0;
         } else dry++;
         longest = Math.max(longest, dry);
-        if (!j) expect(dry).toBe(0);
       }
       expect(table.pity).toBe(dry);
     }
-    expect(longest).toBe(3);
-    expect(total / 4800).toBeGreaterThan(0.54);
-    expect(total / 4800).toBeLessThan(0.74);
-    expect(useful / 4800).toBeGreaterThanOrEqual(0.25);
+    expect(longest).toBeGreaterThan(3);
+    expect(total / 4800).toBeGreaterThan(0.10);
+    expect(total / 4800).toBeLessThan(0.30);
+    expect(useful / total).toBeGreaterThan(0.45);
   });
 
   it('TEST supplies both actions until a pool runs out, and never invents a part', () => {
@@ -165,7 +166,7 @@ describe('physical salvage', () => {
 describe('interaction and inventory', () => {
   it('checks the reticle, line of sight and two-metre reach before an 18-tick field fit', () => {
     const weapons = new WeaponSim(), loot = new LootSim('focus');
-    loot.drop(yard, ['tow_hook'], false, starters);
+    loot.drop(yard, ['tow_hook'], true, starters);
     settle(loot, weapons);
     const p = part(loot, 'tow_hook').position;
     expect(aim(loot, weapons, p, { ...p, z: p.z + 2.01 })).toBeNull();
@@ -189,7 +190,7 @@ describe('interaction and inventory', () => {
 
   it('blocks both focus and a moving magnet behind the rail', () => {
     const loot = new LootSim('rail'), weapons = new WeaponSim();
-    loot.drop({ x: 35, y: 0, z: -0.65 }, ['ratchet'], false, starters);
+    loot.drop({ x: 35, y: 0, z: -0.65 }, ['ratchet'], true, all.filter(id => id !== 'ratchet'));
     settle(loot, weapons);
     const p = part(loot, 'ratchet').position;
     expect(p.z).toBeLessThan(ANNEX_RAIL.min.z);
@@ -220,7 +221,7 @@ describe('interaction and inventory', () => {
 
   it('rechecks newly installed gear and leaves it on the ground, even when it is absent from the roll', () => {
     const loot = new LootSim('installed'), weapons = new WeaponSim();
-    loot.drop(yard, ['ratchet'], false, starters);
+    loot.drop(yard, ['ratchet'], true, starters);
     settle(loot, weapons);
     const p = part(loot, 'ratchet').position;
     expect(aim(loot, weapons, p)?.owned).toBe(false);

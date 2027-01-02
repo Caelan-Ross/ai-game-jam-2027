@@ -86,7 +86,7 @@ async function capture(browser, url, tier, pictures) {
     await settle();
   };
   const ready = async () => {
-    await page.goto(url + '?detail=' + tier + (native ? '&resolution=native' : ''));
+    await page.goto(url + '?dev=1&space=range&detail=' + tier + (native ? '&resolution=native' : ''));
     await page.waitForSelector('#game-canvas[data-ready=true]');
     await page.mouse.click(width/2, height/2);
     await locked();

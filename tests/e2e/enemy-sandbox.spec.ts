@@ -4,7 +4,7 @@ import type { GameApp } from '../../src/app/GameApp';
 import { ROLES, type Role } from '../../src/sim/enemies/types';
 import type { Vec3 } from '../../src/sim';
 import { checkLayout, expectClearView, hudSizes } from './hudLayout';
-import { monitorPage, restrictOrigin } from './helpers';
+import { monitorPage, rangeURL, restrictOrigin } from './helpers';
 
 type State = ReturnType<GameApp['debug']['getSnapshot']>;
 const test = base.extend<{ fixed: boolean }>({
@@ -15,7 +15,7 @@ const test = base.extend<{ fixed: boolean }>({
     const blocked = await restrictOrigin(page,new URL(baseURL).origin);
     try {
       if (fixed) await page.clock.install();
-      await page.goto(baseURL);
+      await page.goto(rangeURL(baseURL).href);
       await expect(page.locator('#game-canvas')).toHaveAttribute('data-ready','true',{ timeout: 20_000 });
       await page.mouse.click(640,360);
       await expect.poll(() => page.evaluate(() => window.__RANGE_DEBUG__.getSnapshot().engaged)).toBe(true);

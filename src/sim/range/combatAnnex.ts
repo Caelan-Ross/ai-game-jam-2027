@@ -41,6 +41,7 @@ export class CombatAnnex {
   readonly ai = new EnemySim();
   readonly loot = new LootSim('east-spur');
   readonly settings: Settings = { mode: 'hostile', liveDamage: false, guaranteed: false };
+  private activeMode: Exclude<Hostility, 'passive'> = 'hostile';
   private hp = 100;
   private deaths = 0;
   private safeUntil = 0;
@@ -61,7 +62,10 @@ export class CombatAnnex {
     if (!Object.hasOwn(PRESET_NAMES, preset)) return;
     this.scenario = preset;
     if (preset === 'captain') this.selected = ROLES[Math.floor(ROLES.indexOf(this.selected)/3)*3+2];
-    if (preset === 'mixed') this.settings.mode = 'skirmish';
+    if (preset === 'mixed') {
+      this.settings.mode = 'skirmish';
+      this.activeMode = 'skirmish';
+    }
   }
 
   selectRole(role: Role) {
@@ -80,7 +84,15 @@ export class CombatAnnex {
       this.settings.liveDamage = settings.liveDamage;
       if (!settings.liveDamage) this.hp = 100;
     }
-    if (settings.mode && ['hostile','skirmish','passive'].includes(settings.mode)) this.settings.mode = settings.mode;
+    if (settings.mode && ['hostile','skirmish','passive'].includes(settings.mode)) {
+      this.settings.mode = settings.mode;
+      if (settings.mode !== 'passive') this.activeMode = settings.mode;
+    }
+  }
+
+  toggleAi() {
+    this.configure({ mode: this.settings.mode === 'passive' ? this.activeMode : 'passive' });
+    return this.settings.mode !== 'passive';
   }
 
   spawn(role: Role, position: Vec3, yaw = 0, squad?: number) {

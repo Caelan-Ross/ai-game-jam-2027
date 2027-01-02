@@ -40,15 +40,16 @@ flowchart TD
 | Role | Responsibility | Handoff |
 | --- | --- | --- |
 | Neon orchestrator and initial reviewer | Align on feature briefs with the user, handle small-task fast-path edits directly, define interfaces, coordinate writers, integrate changes and review the full diff and test evidence. | Coordinate fixes and retesting, approve the change and own commits and PRs. |
-| Astra 6.3 Primary Engineer | Architecture, implementation, gameplay and engine systems, tooling, shaders, physics, debugging and integration. | Run unit and live E2E tests and return the diff and evidence to Neon. |
-| Astra 6.3 Primary Designer | Game systems, level and encounter layout, UX and HUD, art and audio direction, visual readability, polish specifications, assets and visual design representations (SVG schematics, annotated HTML visual sheets, UI/HUD wireframes, silhouette boards and Mermaid diagrams) that communicate design intent clearly. | Run unit and live E2E tests and return design decisions, deliverables (including visual intent sheets when helpful), diff and evidence to Neon. |
+| Astra 6.3 Primary Engineer | Architecture, implementation, gameplay and engine systems, tooling, shaders, physics, debugging and integration. | Run unit tests, delegate straightforward written-out E2E validation runs to a Neon (`gemini-4-neon`, `high`) leaf subagent, and return the diff and full evidence to Neon. |
+| Astra 6.3 Primary Designer | Game systems, level and encounter layout, UX and HUD, art and audio direction, visual readability, polish specifications, assets and visual design representations (SVG schematics, annotated HTML visual sheets, UI/HUD wireframes, silhouette boards and Mermaid diagrams) that communicate design intent clearly. | Delegate straightforward E2E/visual validation runs to a Neon (`gemini-4-neon`, `high`) leaf subagent when applicable, and return design decisions, deliverables (including visual intent sheets when helpful), diff and evidence to Neon. |
+| Neon E2E Testing Leaf Subagent | Spawned by Astra (or Neon) to execute straightforward, written-out live E2E and Playwright validation against the running Chromium build (real inputs, gameplay loops, UI/HUD, rendering, console/page errors and edge cases) without modifying production feature files. | Return concrete E2E verdicts, commands, screenshots/logs and failure reproductions to its parent agent. |
 | Clean-room PR reviewers | Inspect the PR head against its base in isolated checkouts after publication. | Return independent verdicts through the [deployment pipeline](DEPLOYMENT_PIPELINE.md). |
 
 Count concurrent workers across both Astra roles together. The Neon orchestrator and each direct subagent may spawn up to **5 concurrent subagents** at their own discretion; obtain explicit user confirmation before exceeding 5. **Direct Astra workers are explicitly encouraged to fan out across multiple parallel leaf subagents whenever a task splits cleanly** (for example: geometry/models, shaders/textures, audio, UI, and tests) to maximize speed and fidelity. Subagents spawned by a direct subagent (sub-subagents) are leaf workers and **must not spawn any further subagents** unless explicitly directed by the user.
 
 | Model | Setting | Use |
 | --- | --- | --- |
-| `gemini-4-neon` | `thought_level: high` | Orchestration, initial review and small-task fast-path edits |
+| `gemini-4-neon` | `thought_level: high` | Orchestration, initial review, small-task fast-path edits and Astra-spawned leaf E2E validation subagents |
 | `gpt-6-luna` | `reasoningEffort: medium` | Clean-room review of verified Dependabot dependency bumps to `uat` |
 | `gpt-6.3-astra` | `reasoningEffort: medium` | Scoped engineering or design tasks beyond the fast path |
 | `gpt-6.3-astra` | `reasoningEffort: high` | Substantial features or designs |
@@ -86,7 +87,7 @@ Count concurrent workers across both Astra roles together. The Neon orchestrator
 ### Astra completion & E2E report → orchestrator
 
 - [ ] Identify the worktree, base SHA, runtime environment, changed, deleted and new files, and any existing commits. Return the complete diff and summarize decisions.
-- [ ] Run unit tests (`npm test`) and literal E2E tests during execution. Boot the live build in Chromium via Playwright, drive real inputs through gameplay loops, inspect UI/HUD and rendering, check console and page errors, and exercise failure and recovery edge cases. Static checks and code reading cannot establish live behavior.
+- [ ] Run unit tests (`npm test`) and coordinate literal E2E validation during execution. **Delegate straightforward, well-specified E2E validation runs to a Neon (`gemini-4-neon`, `high`) leaf subagent** to boot the live build in Chromium via Playwright, drive real inputs through gameplay loops, inspect UI/HUD and rendering, check console and page errors, and exercise failure and recovery edge cases. Static checks and code reading cannot establish live behavior.
 - [ ] Pre-jam, before a playable entry point exists, use the in-memory Playwright smoke harness (`npm run test:smoke`) plus repository and CLI probes. Include supporting checks as applicable (typecheck, lint, script syntax, build, ZIP packaging and Markdown links).
 - [ ] Report commands, results, input sequences, expected and observed behavior and a verdict for each criterion. Include logs or captures, failure reproduction steps, skipped or blocked checks and remaining risks.
 

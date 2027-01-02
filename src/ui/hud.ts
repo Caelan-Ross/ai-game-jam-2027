@@ -138,7 +138,8 @@ export class RangeHud {
   private tally(s: SimSnapshot) {
     const { annex:a, range } = s;
     const live = a?.enemies.filter(e => e.hp > 0).length;
-    const station = s.gate?.passage ? 'gate' : a ? 'pit'+live+'/'+a.loot.kills : 'range';
+    const aiOff = a?.settings.mode === 'passive';
+    const station = s.gate?.passage ? 'gate' : a ? 'pit'+live+'/'+a.loot.kills+(aiOff ? 'p' : '') : 'range';
     if (this.station !== station) {
       this.station = station;
       this.node('.can-strip').hidden = station !== 'range';
@@ -147,7 +148,8 @@ export class RangeHud {
       pit.innerHTML = station === 'gate' ? icon('door') + icon('lock') + '<span class="sr-only">Airlock · weapons safe</span>'
         : a ? `${icon('helmet')}<b>${live}</b><span class="sr-only"> live</span>
           ${icon('skull')}<b>${a.loot.kills}</b><span class="sr-only"> ${a.loot.kills === 1 ? 'kill' : 'kills'}</span>
-          <span class="pit-key"><kbd>N</kbd>${icon('console')}<span class="sr-only">PIT CONSOLE</span></span>` : '';
+          <span class="pit-key"><kbd>N</kbd>${icon('console')}<span class="sr-only">PIT CONSOLE</span></span>
+          <span class="pit-key pit-ai${aiOff ? ' off' : ''}" data-testid="annex-ai-status"><kbd>I</kbd>${aiOff ? 'AI OFF' : 'AI'}</span>` : '';
     }
     if (station !== 'range') return !!a && a.tick - a.hitAt < 11;
     let knocked = 0, recentHit = false;
@@ -205,7 +207,7 @@ export class RangeHud {
     this.root.classList.toggle('muted', muted);
     this.root.classList.toggle('locked', locked);
     this.annexHud.update(s,!!mode);
-    this.workshop.update(s,mode,muted);
+    this.workshop.update(s,mode === 'admin' ? null : mode,muted);
     hide(this.node('.lock-hint'),locked || !!mode);
     hide(this.node('.vise-near'),!s.nearVise || !!mode || !!a?.loot.focus || w.clamped ||
       !!s.gate?.near || !!w.fit || !!w.drawTicks || !!w.lockTicks);

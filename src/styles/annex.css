@@ -9,9 +9,11 @@
 .pit-score b { font: 900 19px var(--font-sans); }
 .pit-score .glyph-skull { margin-left: 9px; }
 .pit-key { margin-left: 6px; padding: 3px 7px; text-shadow: none; color: var(--fit); }
+.pit-ai { font: 800 12px/1 var(--font-mono); letter-spacing: .04em; color: var(--worn); }
+.pit-ai.off { color: var(--carry); }
 .vise-bearing {
   position: absolute;
-  left: calc(50% + 133px);
+  left: calc(50% + 178px);
   top: 7px;
   display: flex;
   gap: 7px;

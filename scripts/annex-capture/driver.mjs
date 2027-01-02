@@ -96,7 +96,7 @@ export async function drive(browser,url,output,film,encoder) {
     return route.abort();
   });
   await page.addInitScript(installClock,film);
-  await page.goto(url+'?detail=10x&resolution=native');
+  await page.goto(url+'?dev=1&space=range&detail=10x&resolution=native');
   await page.waitForFunction(() => !!window.__RANGE_DEBUG__,null,{polling:100,timeout:15000});
   await page.evaluate(() => document.fonts.ready.then(()=>true));
   const state=() => page.evaluate(()=>window.__RANGE_DEBUG__.getSnapshot());
