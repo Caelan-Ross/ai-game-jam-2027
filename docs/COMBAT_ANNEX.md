@@ -7,7 +7,7 @@ From `?dev=1&space=range`, press **G** for the pit or walk east to the **Combat 
 ## Try a two-minute drill
 
 1. In the pit, open **N** or press **E** by the Deploy stand. Choose **Three-way skirmish** and deploy. Watch Pipe and Flame trade fire while the Rail surveyor takes the high lane. The player can spectate until a direct hit, hook or shove provokes a squad.
-2. Open **N**, choose **Fan Gunner**, **AI Off** and **Guaranteed drops**, then deploy. The bright fastener above the split barrel takes double firearm damage. Use the starter Bolt for a 144-point hit. Try the **F** harpoon before firing or borrow the Tow Hook from the **Q** field roll.
+2. Open **N**, choose **Fan Gunner**, **AI Off** and **Guaranteed drops**, then deploy. The bright fastener above the split barrel takes `1.5×` firearm damage. Use the starter Bolt for a 54-point hit. Try the **F** harpoon before firing or borrow the Tow Hook from the **Q** field roll.
 3. Look down at the gold pull-ring within 2 m. Press **E** to collect the Sawblade Wide Sight. Repeat with the cyan vise jaws to carry Split Chute. An owned duplicate stays on the ground.
 4. Follow the vise bearing, press **E** near the bench and select **Install Split Chute**. The old barrel takes its place in the satchel. Undock with **E** and shoot five lanes. The stand and vise are beside each other on the south wall.
 5. To test ammunition, switch to the Open-Bottom Magnet Magazine with **Q**. Walk at 1 m/s or faster with the rifle out within 3 m of loose cartridges. A regular feed collects rounds into reserve on contact.

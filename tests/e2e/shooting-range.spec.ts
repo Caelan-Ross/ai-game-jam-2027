@@ -15,7 +15,7 @@ const test = base.extend<{ captureImpact: boolean }>({
     try {
       if (captureImpact) await page.clock.install();
       await page.goto(rangeURL(baseURL).href);
-      await expect(page.locator('#game-canvas')).toHaveAttribute('data-ready', 'true', { timeout: 15_000 });
+      await expect(page.locator('#game-canvas')).toHaveAttribute('data-ready', 'true', { timeout: 30_000 });
       await use(page);
     } finally {
       expect.soft(blocked).toEqual([]);
@@ -23,7 +23,7 @@ const test = base.extend<{ captureImpact: boolean }>({
     }
   },
 });
-test.setTimeout(60_000);
+test.setTimeout(process.env.CI ? 180_000 : 60_000);
 
 const snapshot = (page: Page) => page.evaluate(() => window.__RANGE_DEBUG__.getSnapshot());
 const key = (page: Page, code: string) => page.keyboard.press(code);
@@ -35,7 +35,7 @@ const capture = (page: Page, name: string) => page.screenshot({ path: 'test-resu
 
 async function until(page: Page, predicate: (s: State) => boolean, message: string) {
   await expect.poll(async () => predicate(await snapshot(page)), {
-    intervals: [15, 25, 40], timeout: 12_000, message,
+    intervals: [15, 25, 40], timeout: 30_000, message,
   }).toBe(true);
 }
 
@@ -584,7 +584,7 @@ async function fit(page: Page, id: string) {
 }
 
 test('vise and field tabs list the registry and fit all 43 parts, including holstered weapons', async ({ page }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(process.env.CI ? 180_000 : 120_000);
   await engage(page);
   await dock(page);
   const seen = new Set<string>();
@@ -795,7 +795,7 @@ test.describe('attachment impact frames', () => {
   });
 
   test('all four spear handles follow the underarm line to the reticle with or without the guide hand', async ({ page }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(process.env.CI ? 180_000 : 120_000);
     await engage(page);
     await equip(page,3);
     await freeze(page);
@@ -1662,14 +1662,14 @@ test('inspection hides the reticle and tool indicator while keeping ammunition v
 });
 
 test('live detail changes preserve the fitted rifle, aim, ammunition and both five-can sightlines', async ({ page, baseURL }) => {
-  test.setTimeout(100_000);
+  test.setTimeout(process.env.CI ? 180_000 : 100_000);
   const url = rangeURL(baseURL!);
   url.searchParams.set('detail','2x');
   // The canvas is interactive before the first HUD finishes loading its fonts.
   // Let that request batch finish before replacing the page with the 2× build.
   await page.evaluate(() => document.fonts.ready);
   await page.goto(url.href);
-  await expect(page.locator('#game-canvas')).toHaveAttribute('data-ready','true',{ timeout: 15_000 });
+  await expect(page.locator('#game-canvas')).toHaveAttribute('data-ready','true',{ timeout: 30_000 });
   expect((await snapshot(page)).detailTier).toBe('2x');
   await engage(page);
   const tiers = ['1x','2x','3x','10x'] as const;
@@ -1736,7 +1736,7 @@ test.describe('enamel at distance', () => {
   // resolve at 720p, including on machines using software WebGL.
   test.use({ reducedMotion: 'reduce', viewport: { width: 1280, height: 720 } });
   test('all five 10× stripes clear the backstop, scrap and murals at 8 m and beyond 12 m', async ({ page }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(process.env.CI ? 180_000 : 120_000);
     await engage(page);
     await page.evaluate(() => window.__RANGE_DEBUG__.setDetailTier('10x'));
     await checkContrast(page, 'near');

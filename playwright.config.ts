@@ -11,8 +11,10 @@ const hardware = chrome && existsSync('/dev/dri/renderD128');
 
 export default defineConfig({
   testDir: './tests/e2e',
-  // Avoid benchmarking two games sharing the same physical GPU.
-  workers: 1,
+  // Distribute individual tests evenly across CI shards and workers while
+  // keeping local runs single-worker so benchmarks never share the physical GPU.
+  fullyParallel: true,
+  workers: process.env.CI ? 2 : 1,
   // Keep Playwright's clean-on-start artifact directory separate from the
   // archived tier comparisons, budget measurements and manual audit shots.
   outputDir: 'test-results/playwright',

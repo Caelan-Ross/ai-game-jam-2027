@@ -65,6 +65,13 @@ class YardInk extends Effect {
   }
 }
 
+export function isSoftwareWebGL(renderer: T.WebGLRenderer): boolean {
+  const gl = renderer.getContext();
+  const debug = gl.getExtension('WEBGL_debug_renderer_info');
+  return !!debug && /SwiftShader|llvmpipe|lavapipe|Software Rasterizer|Microsoft Basic Render Driver/i
+    .test(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL));
+}
+
 export class RangeComposer {
   private readonly composer: EffectComposer;
   private readonly present: EffectPass | CopyPass;
@@ -84,10 +91,7 @@ export class RangeComposer {
       depthTexture: new T.DepthTexture(1, 1, T.UnsignedIntType),
     });
     this.dust = makeDust(target.depthTexture!);
-    const gl = renderer.getContext();
-    const debug = gl.getExtension('WEBGL_debug_renderer_info');
-    this.software = !!debug && /SwiftShader|llvmpipe|lavapipe|Software Rasterizer|Microsoft Basic Render Driver/i
-      .test(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL));
+    this.software = isSoftwareWebGL(renderer);
     const composer = this.composer = new EffectComposer(renderer, {
       frameBufferType: renderer.extensions.has('EXT_color_buffer_float') ? T.HalfFloatType : T.UnsignedByteType,
     });

@@ -73,7 +73,7 @@ test('the range signals startup, reports a missing texture and retries with a pe
     miss();
     finish();
   }
-  await expect(canvas).toHaveAttribute('data-ready', 'true', { timeout: 15_000 });
+  await expect(canvas).toHaveAttribute('data-ready', 'true', { timeout: 30_000 });
   await expect(loading).toBeHidden();
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(page.locator('.hud-layer')).toHaveCount(1);
@@ -97,7 +97,7 @@ test('extracted ZIP runs inside a sandbox under a nested path', async ({ page },
     // Export contract: the interactive canvas declares data-ready="true" and
     // increments data-input-count from 0 when handling a click or Space.
     const canvas = frame.locator('canvas:visible[data-ready="true"]').first();
-    await expect(canvas).toHaveAttribute('data-input-count', /^\d+$/, { timeout: 15_000 });
+    await expect(canvas).toHaveAttribute('data-input-count', /^\d+$/, { timeout: 30_000 });
     if (await canvas.getAttribute('id') === 'game-canvas') {
       // Verify actual decodes from the nested, opaque-origin export. Sealed
       // third-party access plus data-ready ensures there's no CDN fallback.

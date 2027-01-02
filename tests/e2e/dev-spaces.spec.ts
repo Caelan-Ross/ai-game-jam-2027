@@ -20,7 +20,7 @@ const test = base.extend<{ gameURL: URL }>({
 
 async function expectSpace(page: Page, space: 'demo' | 'range' | 'annex') {
   await expect(page.locator(`canvas[data-space="${space}"][data-ready="true"]`))
-    .toBeVisible({ timeout: 20_000 });
+    .toBeVisible({ timeout: 30_000 });
   await expect(page.locator('#game-canvas')).toHaveCount(1);
   await expect(page.locator('.fight-captions')).toHaveCount(space === 'demo' ? 0 : 1);
   await expect(page.locator('.hud-layer')).toHaveCount(space === 'demo' ? 0 : 1);
@@ -87,7 +87,7 @@ test('admin shortcuts, teleport round trip and annex AI controls', async ({ page
     await toggle.click();
     await expect(menu).toBeVisible();
     await menu.locator(`[data-teleport="${space}"]`).click();
-    await expect(menu).toBeHidden();
+    await expect(menu).toBeHidden({ timeout: 30_000 });
     await expectSpace(page, space);
     await expect(toggle).toHaveCount(1);
   }

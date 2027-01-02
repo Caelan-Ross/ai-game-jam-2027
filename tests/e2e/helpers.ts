@@ -45,14 +45,14 @@ export async function expectCanvas(frame: Page | Frame) {
         canvas instanceof HTMLCanvasElement && canvas.width > 0 && canvas.height > 0,
       ),
     ),
-    { message: 'Expected a visible canvas with non-zero dimensions', timeout: 10_000 },
+    { message: 'Expected a visible canvas with non-zero dimensions', timeout: 30_000 },
   ).toBe(true);
 }
 
 /** Sample browser delivery inside the tested document, including long frames. */
 export async function expectAnimationFrames(frame: Frame) {
   const intervals = await frame.evaluate(() => new Promise<number[]>((resolve, reject) => {
-    const timeout = setTimeout(() => reject(new Error('Animation frames stalled')), 10_000);
+    const timeout = setTimeout(() => reject(new Error('Animation frames stalled')), 45_000);
     const samples: number[] = [];
     requestAnimationFrame(function start(previous) {
       requestAnimationFrame(now => {

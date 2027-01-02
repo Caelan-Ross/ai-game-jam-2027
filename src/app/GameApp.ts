@@ -16,7 +16,7 @@ import { ViewmodelRenderer } from '../render/viewmodelRenderer';
 import { FxRenderer } from '../render/fxRenderer';
 import type { DetailTier } from '../render/weapons';
 import { initialDetail, isDetailTier } from '../render/detailTier';
-import { RangeComposer } from '../render/post/rangeComposer';
+import { isSoftwareWebGL, RangeComposer } from '../render/post/rangeComposer';
 import { bakeSky } from '../render/post/environment';
 import { RenderMetrics } from '../render/renderMetrics';
 import { CAN_HEIGHT, EYE_HEIGHT, FIXED_HZ, PARTS, PRESETS, TABLE,
@@ -137,7 +137,8 @@ export class GameApp {
     this.renderer = createWebGLRenderer(canvas);
     this.renderer.autoClear = false;
     this.renderer.info.autoReset = false;
-    this.renderer.shadowMap.enabled = true;
+    const native = new URLSearchParams(location.search).get('resolution') === 'native';
+    this.renderer.shadowMap.enabled = native || !isSoftwareWebGL(this.renderer);
     // Three r188 folds the former PCFSoftShadowMap into filtered PCF.
     this.renderer.shadowMap.type = T.PCFShadowMap;
     this.renderer.toneMapping = T.NoToneMapping;
