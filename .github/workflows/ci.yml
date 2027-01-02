@@ -11,14 +11,59 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  e2e:
+    timeout-minutes: 25
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    env:
+      REQUIRE_GAME_EXPORT: ${{ vars.REQUIRE_GAME_EXPORT || 'false' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - run: npm ci
+
+      - name: Detect root index.html
+        id: entry
+        run: |
+          if [ -f index.html ]; then
+            echo "has_index=true" >> "$GITHUB_OUTPUT"
+          elif [ "$REQUIRE_GAME_EXPORT" = "true" ]; then
+            echo "::error::REQUIRE_GAME_EXPORT is true but root index.html is missing"
+            exit 1
+          else
+            echo "has_index=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build
+        if: steps.entry.outputs.has_index == 'true'
+        run: npm run build
+      - name: Package and validate ZIP
+        if: steps.entry.outputs.has_index == 'true'
+        run: npm run package:itch
+      - run: npx playwright install --with-deps chromium
+      - name: Browser smoke and resilience tests
+        run: npx playwright test --shard=${{ matrix.shard }}/8
+
   checks:
+    needs: [e2e]
+    if: always()
     timeout-minutes: 15
     # Required checks must never skip via a job-level `if:` on `edited`,
     # because GitHub treats a `skipped` conclusion as passing.
-    concurrency:
-      group: ${{ github.workflow }}-${{ github.ref }}
-      cancel-in-progress: true
     runs-on: ubuntu-latest
     env:
       REQUIRE_GAME_EXPORT: ${{ vars.REQUIRE_GAME_EXPORT || 'false' }}
@@ -36,7 +81,7 @@ jobs:
       - run: npm test
       - name: Check utility script syntax
         run: |
-          for script in scripts/*.mjs; do node --check "$script"; done
+          find scripts -name '*.mjs' -print0 | xargs -0 -n1 node --check
 
       - name: Lint GitHub Actions workflows
         run: node scripts/lint-workflows.mjs
@@ -59,9 +104,12 @@ jobs:
       - name: Package and validate ZIP
         if: steps.entry.outputs.has_index == 'true'
         run: npm run package:itch
-      - run: npx playwright install --with-deps chromium
-      - name: Browser smoke and resilience tests
-        run: npm run test:smoke
       - name: Report ZIP and browser budgets
         if: always() && steps.entry.outputs.has_index == 'true' && hashFiles('release/game-html5.zip') != ''
         run: npm run report:budget
+      - name: Verify browser E2E shards passed
+        run: |
+          if [ "${{ needs.e2e.result }}" != "success" ]; then
+            echo "::error::Browser E2E shards did not succeed (result: ${{ needs.e2e.result }})"
+            exit 1
+          fi

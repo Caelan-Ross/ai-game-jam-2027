@@ -207,7 +207,7 @@ A bright exposed fastener marks the weak collider. Check its position against th
   Sweep movement against solids. A pin keeps its own deadline. Staggers take the later deadline.
 - **Heavy** · No forced pull, pin, shove or stagger. A raised guard blocks hits and effects on its covered face.
   Flank or wait for an opening. A heavy Breaker Wedge breaks guard before damage. Never require a particular drop.
-- **Precision** · Exposed firearm weak hits deal ×2. Agile B1 pairs consecutive weak volleys on one foe within 90t, 120t with B2's settled Survey opener.
+- **Precision** · Exposed firearm weak hits deal ×1.5. A Bolt hits for 36 on a body and 54 on an exposed fastener. Agile B1 pairs consecutive weak volleys on one foe within 90t, 120t with B2's settled Survey opener.
   Shear suppresses guard for 60t, or 96t on B3's settled Bolt finish. No stagger on heavies. A blocked shot cannot start the pair.
   Keep fasteners exposed for two Bolt presses 54t apart. Leave a close angle for Gunslinger to step and fire.
 

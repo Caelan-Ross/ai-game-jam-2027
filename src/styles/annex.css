@@ -1,0 +1,179 @@
+.fight-captions {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.pit-score { min-height: 26px; padding-inline: 4px; }
+.pit-score b { font: 900 19px var(--font-sans); }
+.pit-score .glyph-skull { margin-left: 9px; }
+.pit-key { margin-left: 6px; padding: 3px 7px; text-shadow: none; color: var(--fit); }
+.pit-ai { font: 800 12px/1 var(--font-mono); letter-spacing: .04em; color: var(--worn); }
+.pit-ai.off { color: var(--carry); }
+.vise-bearing {
+  position: absolute;
+  left: calc(50% + 178px);
+  top: 7px;
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  padding: 6px 14px;
+  color: var(--carry);
+  font-size: 14px;
+}
+.vise-bearing .glyph-arrow { transform: rotate(var(--angle)); width: 16px; height: 16px; color: var(--ivory); }
+
+/* The tag sits in the gap between the two hip plates, even at 4:3. */
+.salvage-card {
+  --swipe: polygon(0 13%,12% 5%,10% 0,61% 5%,88% 0,85% 6%,100% 4%,98% 47%,100% 46%,97% 92%,72% 98%,74% 93%,34% 100%,37% 94%,0 99%,2% 60%,0 62%);
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 12px;
+  display: grid;
+  align-items: center;
+  grid-template-columns: 66px 1fr auto;
+  gap: 12px;
+  width: min(370px,34%);
+  min-height: 76px;
+  padding: 4px 16px 6px 4px;
+  color: var(--tag);
+  filter: drop-shadow(0 3px #10131670);
+}
+.salvage-card::before { background: var(--wear), var(--ink); }
+.salvage-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--tag);
+  clip-path: polygon(47% 0,91% 0,63% 5%,74% 3%,48% 6%,47% 0,0 100%,41% 94%,22% 100%,0 100%);
+  z-index: -1;
+}
+.salvage-stamp {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  height: 100%;
+  padding-right: 7px;
+  color: var(--ink);
+  --cutout: var(--tag);
+  font: 900 13px/1 var(--font-sans);
+  background: var(--wear),var(--tag);
+  clip-path: polygon(3% 9%,100% 0,94% 15%,100% 13%,84% 93%,64% 93%,69% 96%,0 100%,6% 71%,0 78%);
+}
+.salvage-stamp .glyph { color: inherit; width: 33px; height: 33px; margin-bottom: 4px; }
+.salvage-info small { display: flex; align-items: center; gap: 5px; text-transform: uppercase; font-size: 11px; }
+.salvage-info .glyph { width: 17px; height: 17px; }
+.salvage-info strong {
+  display: block;
+  font: 900 17px/1.1 var(--font-sans);
+  letter-spacing: -.03em;
+  color: var(--ivory);
+  margin: 2px 0;
+}
+.salvage-info span { display: block; font: 600 12px/1.17 var(--font-sans); color: var(--worn); }
+.salvage-card em { display: grid; justify-items: center; width: min-content; font: 700 12px var(--font-mono); }
+.salvage-card em small { padding-top: 5px; text-align: center; line-height: 1; }
+
+/* Dispatch switchboard */
+.overlay-panel.console { gap: 14px; width: min(992px,calc(100% - 38px)); }
+.console .overlay-title { font-size: 26px; gap: 10px; padding-left: 15px; }
+.loot-totals, .loot-totals > div, .pips, .preset-row, .crew strong,
+.annex-filters, .annex-mode, .tray-head, .exchange {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.loot-totals { gap: 16px; text-transform: uppercase; font: 700 12px/1.1 var(--font-mono); color: var(--worn); }
+.loot-totals b { font: 900 19px var(--font-sans); color: var(--ivory); }
+.loot-totals .glyph { height: 19px; width: 19px; }
+.loot-totals .glyph-satchel { color: var(--carry); }
+.pips { gap: 3px; padding-inline: 2px; }
+.pips i { width: 7px; height: 16px; background: #617174; clip-path: polygon(0 100%,46% 8%,100% 0,75% 89%); }
+.pips .full { background: var(--fit); }
+.loot-totals > div:last-child .full { background: var(--carry); }
+.console .btn { font-size: 13px; padding: 8px 12px; }
+.preset-row .btn, .annex-mode .btn { flex: 1 0 auto; }
+.preset-row .btn[aria-pressed="true"], .annex-mode .btn[aria-pressed="true"] {
+  background: var(--wear),var(--paint);
+  color: var(--ink);
+  clip-path: var(--swipe);
+}
+.crew-grid, .core-trays { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 13px; }
+.crew {
+  padding: 0 7px 7px;
+  background: #0b1012;
+  border: 2px solid var(--ink);
+}
+.crew strong {
+  height: 47px;
+  gap: 10px;
+  margin-inline: -7px;
+  justify-content: center;
+  font-size: 20px;
+  background: var(--wear),var(--stripe);
+  color: var(--ink);
+  clip-path: var(--swipe);
+  transform: skew(-3deg);
+}
+.crew strong .glyph { --cutout: var(--stripe); width: 26px; height: 26px; }
+.crew .role-choice {
+  width: 100%;
+  min-height: 60px;
+  margin-top: 6px;
+  justify-content: flex-start;
+  gap: 11px;
+  padding: 5px 9px;
+  text-transform: none;
+}
+.helmet { width: 42px; height: 42px; color: var(--stripe); }
+.role-choice b { font: 700 17px/1.18 var(--font-display); }
+.role-choice small { display: block; margin-top: 2px; font: 700 11px/1.2 var(--font-mono); color: var(--worn); }
+.role-choice:hover small, .role-choice:focus-visible small { color: inherit; }
+.role-choice .glyph-check { visibility: hidden; width: 18px; margin-left: auto; }
+.role-choice[aria-pressed="true"] {
+  border-color: var(--stripe);
+  box-shadow: inset 5px 0 var(--stripe);
+  background: color-mix(in srgb, var(--stripe) 19%, var(--oil));
+}
+.role-choice[aria-pressed="true"] .glyph-check { visibility: visible; color: inherit; }
+.annex-mode { flex: 1; }
+.annex-filters { gap: 12px; }
+.annex-filters .toggle { width: 222px; white-space: nowrap; padding: 8px; gap: 6px; }
+.annex-filters .toggle .glyph-health { color: var(--danger); }
+.console .reset-pit { margin-right: auto; }
+.console .primary { min-width: 282px; }
+
+/* A full satchel always shows the core going back into each cell. */
+.overlay-panel.annex-vise { width: min(774px,calc(100% - 38px)); }
+.core-trays { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.core-tray {
+  display: flex;
+  flex-direction: column;
+  min-height: 200px;
+  padding: 17px;
+  background: var(--wear), #202b2d;
+  border-top: 4px solid var(--carry);
+}
+.core-tray.vacant {
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-transform: uppercase;
+  font: 700 14px var(--font-mono);
+  color: var(--worn);
+}
+.vacant .glyph { width: 54px; height: 54px; }
+.tray-head, .exchange { color: var(--carry); font: 700 13px var(--font-mono); }
+.tray-head { text-transform: uppercase; }
+.exchange { margin-top: auto; padding: 20px 0 10px; }
+.core-tray .primary { background: var(--wear),var(--carry); clip-path: var(--swipe); }
+.core-tray .glyph-carry { color: var(--ink); --cutout: var(--carry); }
+
+@media (max-width: 1000px) {
+  .crew-grid { grid-template-columns: repeat(auto-fit,minmax(220px,1fr)); }
+  .loot-totals { padding: 10px; }
+  .preset-row, .annex-filters, .loot-totals { flex-wrap: wrap; }
+  .annex-mode { flex-basis: 100%; }
+}

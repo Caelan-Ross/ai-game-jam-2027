@@ -39,21 +39,22 @@ flowchart TD
 
 | Role | Responsibility | Handoff |
 | --- | --- | --- |
-| Neon orchestrator and initial reviewer | Align on feature briefs with the user, handle small-task fast-path edits directly, define interfaces, coordinate writers, integrate changes and review the full diff and test evidence. | Coordinate fixes and retesting, approve the change and own commits and PRs. |
-| Astra 6.3 Primary Engineer | Architecture, implementation, gameplay and engine systems, tooling, shaders, physics, debugging and integration. | Run unit and live E2E tests and return the diff and evidence to Neon. |
-| Astra 6.3 Primary Designer | Game systems, level and encounter layout, UX and HUD, art and audio direction, visual readability, polish specifications, assets and visual design representations (SVG schematics, annotated HTML visual sheets, UI/HUD wireframes, silhouette boards and Mermaid diagrams) that communicate design intent clearly. | Run unit and live E2E tests and return design decisions, deliverables (including visual intent sheets when helpful), diff and evidence to Neon. |
+| Neon orchestrator, general engineer & reviewer | Align on briefs with the user, handle general gameplay/UI/menu/systems/state/balance/test/docs engineering (directly or via up to 5 Neon subagents), define interfaces, integrate changes, review all diffs/evidence, and own commits and PRs. | Run unit + live E2E tests (or delegate to a Neon E2E subagent), approve the change, and own commits and PRs. |
+| Astra 6.3 Primary Visual / 3D Engineer | High-leverage 3D procedural geometry/models, shaders, materials, lighting, complex physics/AI architecture and hard debugging. Run on its main thread (or at most 1–2 targeted Astra subagents) to conserve weekly ChatGPT quota. | Run unit tests, delegate straightforward written-out E2E validation runs to a Neon (`gemini-4-neon`, `high`) leaf subagent, and return the diff and full evidence to Neon. |
+| Astra 6.3 Primary Designer | Level and world blueprints, game/art/UX direction, visual readability, polish specifications and visual design representations (SVG schematics, annotated HTML visual sheets, UI/HUD wireframes, silhouette boards and Mermaid diagrams). Run on its main thread (or at most 1–2 targeted Astra subagents). | Delegate straightforward E2E/visual validation runs to a Neon (`gemini-4-neon`, `high`) leaf subagent when applicable, and return design decisions, deliverables, diff and evidence to Neon. |
+| Neon E2E Testing & Review Leaf Subagent | Spawned by Astra or Neon to execute straightforward, written-out live E2E and Playwright validation, screenshot/visual audits, and context-rich or minimal-context reviews without consuming ChatGPT quota. | Return concrete E2E verdicts, commands, screenshots/logs and failure reproductions to its parent agent. |
 | Clean-room PR reviewers | Inspect the PR head against its base in isolated checkouts after publication. | Return independent verdicts through the [deployment pipeline](DEPLOYMENT_PIPELINE.md). |
 
-Count concurrent workers across both Astra roles together. The Neon orchestrator and each direct subagent may spawn up to **5 concurrent subagents** at their own discretion; obtain explicit user confirmation before exceeding 5. Subagents spawned by a direct subagent (sub-subagents) are leaf workers and **must not spawn any further subagents** unless explicitly directed by the user.
+**Quota-smart concurrency:** Neon may spawn up to **5 concurrent Neon subagents** at its discretion. Keep **Astra 6.3** focused on visuals, design, and hard 3D/architecture work—prefer Astra's main thread or at most **1–2 targeted Astra subagents** instead of broad Astra fan-out (obtain explicit user confirmation before exceeding 3 concurrent direct Astra workers). Subagents spawned by a direct subagent (sub-subagents) are leaf workers and **must not spawn any further subagents** unless explicitly directed by the user.
 
 | Model | Setting | Use |
 | --- | --- | --- |
-| `gemini-4-neon` | `thought_level: high` | Orchestration, initial review and small-task fast-path edits |
+| `gemini-4-neon` | `thought_level: high` | Orchestration, general gameplay/UI/systems engineering, unit tests, visual/design reviews and all live E2E validation subagents |
 | `gpt-6-luna` | `reasoningEffort: medium` | Clean-room review of verified Dependabot dependency bumps to `uat` |
-| `gpt-6.3-astra` | `reasoningEffort: medium` | Scoped engineering or design tasks beyond the fast path |
-| `gpt-6.3-astra` | `reasoningEffort: high` | Substantial features or designs |
-| `gpt-6.3-astra` | `reasoningEffort: xhigh` | Complex architecture or debugging |
-| `gpt-6.3-astra` | `reasoningEffort: persistent` | Huge, self-verifiable autonomous runs only |
+| `gpt-6.3-astra` | `reasoningEffort: medium` | Scoped visual/3D or design tweaks |
+| `gpt-6.3-astra` | `reasoningEffort: high` | Primary 3D geometry/shaders/materials, level/visual design and hard architecture/debugging (default for Astra) |
+| `gpt-6.3-astra` | `reasoningEffort: xhigh` | Major visual/level design or complex 3D architecture milestones |
+| `gpt-6.3-astra` | `reasoningEffort: persistent` | Huge autonomous 3D/visual runs only with explicit owner approval |
 
 ## Isolate and integrate work
 
@@ -71,9 +72,9 @@ Count concurrent workers across both Astra roles together. The Neon orchestrator
 - [ ] For new features, multi-file changes or open-ended design requests, post a brief summary of proposed scope, key assumptions, owned areas and measurable acceptance criteria.
 - [ ] Wait for explicit user approval before dispatching Astra. Skip this gate only when the user already supplied a complete spec or explicitly asked Neon to proceed directly (for example, "just build it").
 
-### Small-task fast path (Neon direct edit)
+### Neon general engineering & fast path
 
-- [ ] Use only for small, low-risk edits: docs or copy updates, minor config tweaks, or tiny 1–2 file mechanical fixes. Route substantive features, gameplay/engine implementation, non-trivial debugging and design work to Astra.
+- [ ] Use Neon (directly or via Neon subagents) for general gameplay/UI/menu wiring, state machines, balance/loot/audio parameter tweaks, save/load, docs, unit tests, reviews, and live E2E validations. Reserve Astra 6.3 for 3D procedural geometry/models, shaders/materials, level/visual/art design, and genuinely hard architecture or debugging.
 - [ ] Work in a dedicated `feature/*` worktree branched from `origin/uat`.
 - [ ] For docs/config-only edits, run applicable repository checks (`npm run typecheck`, `npm test`, script syntax, `node scripts/lint-workflows.mjs` and Markdown link checks) instead of browser E2E tests. For runtime or code edits, run unit tests and live E2E tests before committing.
 - [ ] Present the verified changes in the Status-Column Dashboard and wait for user approval before opening the `uat` PR. Once opened, the PR still requires `checks` and clean-room `agent-review/neon` before auto-merging into `uat`.
@@ -86,7 +87,7 @@ Count concurrent workers across both Astra roles together. The Neon orchestrator
 ### Astra completion & E2E report → orchestrator
 
 - [ ] Identify the worktree, base SHA, runtime environment, changed, deleted and new files, and any existing commits. Return the complete diff and summarize decisions.
-- [ ] Run unit tests (`npm test`) and literal E2E tests during execution. Boot the live build in Chromium via Playwright, drive real inputs through gameplay loops, inspect UI/HUD and rendering, check console and page errors, and exercise failure and recovery edge cases. Static checks and code reading cannot establish live behavior.
+- [ ] Run unit tests (`npm test`) and coordinate literal E2E validation during execution. **Delegate straightforward, well-specified E2E validation runs to a Neon (`gemini-4-neon`, `high`) leaf subagent** to boot the live build in Chromium via Playwright, drive real inputs through gameplay loops, inspect UI/HUD and rendering, check console and page errors, and exercise failure and recovery edge cases. Static checks and code reading cannot establish live behavior.
 - [ ] Pre-jam, before a playable entry point exists, use the in-memory Playwright smoke harness (`npm run test:smoke`) plus repository and CLI probes. Include supporting checks as applicable (typecheck, lint, script syntax, build, ZIP packaging and Markdown links).
 - [ ] Report commands, results, input sequences, expected and observed behavior and a verdict for each criterion. Include logs or captures, failure reproduction steps, skipped or blocked checks and remaining risks.
 

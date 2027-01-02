@@ -78,7 +78,7 @@ All traces are hitscan. Bolts, trailing smoke and visible cables are render effe
    If the barrel intersects cover, lower the model and stop the trace at the first wall from the shoulder. No near-wall bypass.
 4. For ordinary fire rotate the central direction by each lane offset. For delayed burst trace one trunk through 12 m inclusive, then branch as specified below.
    Order Rapier hits by distance then stable entity ID. Ignore the shooter. Count a body once per lane, stop at solid world geometry.
-5. Split damage equally across lanes. Preserve fractional HP. Apply ×2 on weak points per lane. A planted bolt can hit a second body
+5. Split damage equally across lanes. Preserve fractional HP. Apply ×1.5 on exposed weak points per firearm lane. A planted bolt can hit a second body
    for the same lane damage, never through scenery. Aggregate per victim and volley before emitting one hit event per victim.
 6. After traces, apply pitch and alternating ±yaw in degrees, starting right. Multiply both by 0.05 when clamped.
    Decay each kick contribution linearly over 24 ticks, preserving independent look input. Cap cumulative pitch offset at 12°.
@@ -113,9 +113,9 @@ Read each row as a model brief and an acceptance test. The tradeoff must be play
 
 | Part | Origin | Tier | First-person cue | Behavior and cost |
 | --- | --- | --- | --- | --- |
-| ★ Bolt | Pipe | S | Taped elbow lever crosses the thumb | Press, 54 ticks, 72 damage, 2° pitch, zero yaw. Work the lever after every shot. |
-| Ratchet Core | Flame | S | Exposed spinning teeth and hot pawl | Hold, 3 ticks, 9 damage, 1.6° pitch, 0.6° yaw. Vent on release or jam. |
-| Pile Driver | Rail | C | Red fin and outsized piston by the cheek | Hold, 40 ticks, 58 damage, 8° pitch, zero yaw. Dead straight between hammer blows. |
+| ★ Bolt | Pipe | S | Taped elbow lever crosses the thumb | Press, 54 ticks, 36 damage, 2° pitch, zero yaw. Work the lever after every shot. |
+| Ratchet Core | Flame | S | Exposed spinning teeth and hot pawl | Hold, 3 ticks, 5 damage, 1.6° pitch, 0.6° yaw. Vent on release or jam. |
+| Pile Driver | Rail | C | Red fin and outsized piston by the cheek | Hold, 40 ticks, 29 damage, 8° pitch, zero yaw. Dead straight between hammer blows. |
 
 #### [2] Barrel Assembly · Carry
 
@@ -137,7 +137,7 @@ Read each row as a model brief and an acceptance test. The tradeoff must be play
 
 | Part | Origin | Tier | First-person cue | Behavior and cost |
 | --- | --- | --- | --- | --- |
-| ★ Tubular Stock | Pipe | S | Two rails and stitched wrist cuff | Walk at full speed in ADS and retain brake travel. No planted shot. |
+| ★ Tubular Stock | Pipe | S | Two rails and stitched wrist cuff | Aim at 3.1 m/s instead of 2.4 m/s and retain brake travel. No planted shot. |
 | Spade Stock | Rail | C | Hinged foot and striped wrist linkage | Grounded ADS drops the foot immediately and locks movement. Pierce one extra body until aim or ground contact ends. Airborne aim gives neither benefit nor lock. |
 | Spring Sling | Salvage | C | Coil beside the wrist and frayed strap | Enter ADS while sprinting to slide 2 m along the ground over 18 ticks. Collision ends travel. No steering, 60-tick reset, ordinary walk otherwise. |
 
@@ -164,9 +164,9 @@ A trunk that hits a body stays a single bolt for the rest of its path, obeying t
 
 | Part | Origin | Tier | First-person cue | Behavior and cost |
 | --- | --- | --- | --- | --- |
-| ★ Rusted Harpoon | Salvage | S | Pitted fore-end barb and rusty spare | Tap to impale the first body within 16 m for 18 plus rust. Barb stays in. Winch a spare for 240 ticks, including misses. |
+| ★ Rusted Harpoon | Salvage | S | Pitted fore-end barb and rusty spare | Tap to impale the first body within 16 m for 9 plus rust. The barb stays in. Winch the carriage back, then hand-seat a spare. Reset in 240 ticks, including misses. |
 | Tow Hook | Pipe | S | Hook, yellow pulley and braided cable | Tap to reel a light target up to 6 m toward you from within 18 m. Stop at walls or 1.5 m separation. Heavy targets hold ground. 180-tick reset. |
-| Flame Lance | Flame | C | Side-mounted twin soot tanks and looping hose | Hold to sweep a 6 m, 30° cone. Hit visible bodies for 4 plus scorch every 6 ticks. Spend one of 20 fuel pulses each time. Recover one per 12 idle ticks. |
+| Flame Lance | Flame | C | Side-mounted twin soot tanks and looping hose | Hold to sweep a 6 m, 30° cone. Hit visible bodies for 2 plus scorch every 6 ticks. Spend one of 20 fuel pulses each time. Recover one per 12 idle ticks. |
 | Barrier Clamp | Rail | C | Red lever and broad toothed jaws below rail | Tap to fix position against cover. Pivot ±45° horizontally, fire or reload. Near-zero recoil costs a committed two-second rip. No piercing of its own. |
 
 ### Six-shooter · three sockets, 12 parts
@@ -174,7 +174,7 @@ A trunk that hits a body stays a single bolt for the rest of its path, obeying t
 **Bolt the cylinder and barrel.** Changing chamber timing or bore alignment needs a vise.
 **Pin the grip.** A single loose sleeve slips over the fixed tang without disturbing either.
 **Resolve 4 × 4 × 4 = 64 tuples.** [1] supplies trigger, chambers, charge cost, damage and recoil. [2] sets sprint permission, lanes, range and aim effects. [3] sets draw time and right-hand action.
-Default to six chambers, one reserve round per charge, 36 damage, 3° rise, zero yaw, one lane at 30 m and 1.5× ADS. Only Stub Iron fires at a sprint.
+Default to six chambers, one reserve round per charge, 18 damage, 3° rise, zero yaw, one lane at 30 m and 1.5× ADS. Only Stub Iron fires at a sprint.
 Seat only whole charges that fit, debiting reserve on each seat. A volley spends one charge. Reuse the rifle trace, lane split, weak-point, recoil decay and event rules. No penetration.
 Use hip rules whenever dual. Grip actions require a free right hand and leave the spear free. The palm latch can be set during recoil. Draw, refit and stance changes never skip the cylinder cycle.
 
@@ -182,9 +182,9 @@ Use hip rules whenever dual. Grip actions require a free right hand and leave th
 | --- | --- | --- | --- | --- | --- |
 | [1] Cylinder · Carry | ★ Gate Six | Salvage | S | Open gate and six mismatched caps | Press every 21 ticks. Seat one round per 24 ticks. Fire to interrupt after any seat. |
 | [1] Cylinder · Carry | Fan Wheel | Pipe | C | Toothed thumb wheel | Hold to fan every 9 ticks, alternating ±3° yaw. Swap all missing rounds at tick 108 or cancel for none. |
-| [1] Cylinder · Carry | Slag Three | Rail | C | Three oversize brass caps and red locking ribs | Press every 42 ticks for 84 damage and 7° rise. Three chambers, each packed from two reserve rounds in 32 ticks. A lone round cannot seat. |
-| [1] Cylinder · Carry | Flash Drum | Flame | C | Copper pilot line loops over six black chambers | Press every 18 ticks for 18 damage and scorch per victim. Cool the drum before seating all missing rounds together at tick 120. Cancel for none. |
-| [2] Barrel · Carry | ★ Stub Iron | Pipe | S | Sawed lip and taped front bead | Keep base shot and fire during sprint. No extra reach. |
+| [1] Cylinder · Carry | Slag Three | Rail | C | Three oversize brass caps and red locking ribs | Press every 42 ticks for 42 damage and 7° rise. Three chambers, each packed from two reserve rounds in 32 ticks. A lone round cannot seat. |
+| [1] Cylinder · Carry | Flash Drum | Flame | C | Copper pilot line loops over six black chambers | Press every 18 ticks for 9 damage and scorch per victim. Cool the drum before seating all missing rounds together at tick 120. Cancel for none. |
+| [2] Barrel · Carry | ★ Stub Iron | Pipe | S | Sawed lip and taped front bead | Keep base shot and sprint while firing, aiming or reloading. No extra reach. |
 | [2] Barrel · Carry | Ticket Punch | Rail | C | Square shroud and red punch tab | Stop sprint to shoot. Aimed hits interrupt one light enemy wind-up at up to 45 m. Hip range stays 30 m. |
 | [2] Barrel · Carry | Scrap Bell | Pipe | C | Hammered yellow funnel with three holes in the lip | Fan at −9°, 0°, +9° out to 12 m even in ADS. Split the charge three ways. Missed lanes waste their share. |
 | [2] Barrel · Carry | Counterweight | Rail | C | Long top rib over a hanging iron block | Reach 65 m after 18 consecutive stationary ADS ticks. Otherwise 18 m. Movement or losing ADS resets the count. |
@@ -198,7 +198,7 @@ Use hip rules whenever dual. Grip actions require a free right hand and leave th
 | Build | [1] Cylinder | [2] Barrel | [3] Grip | Gunslinger and dual-wield comparison |
 | --- | --- | --- | --- | --- |
 | Stop Order | Gate Six | Ticket Punch | Rag Grip | Draw in 9 ticks and interrupt a wind-up at 45 m. Dual draw takes 12, loses the interrupt and tops out at 30 m. Break reload after one 24-tick seat. |
-| Alley Fan | Fan Wheel | Scrap Bell | Knuckle Bow | Hold for six 12 × 3 volleys at ticks 0, 9, 18, 27, 36 and 45. Shove to make room or cover the 30-tick lock with a left thrust. |
+| Alley Fan | Fan Wheel | Scrap Bell | Knuckle Bow | Hold for six 6 × 3 volleys at ticks 0, 9, 18, 27, 36 and 45. Shove to make room or cover the 30-tick lock with a left thrust. |
 | Deadweight | Slag Three | Counterweight | Palm Brake | Settle for 65 m. Latch before each shot for 3.5° every 54 ticks, or leave it open for 7° every 42. Dual caps range at 18 m. Pin at spear reach before firing. Three shots cost six rounds. |
 | Running Fuse | Flash Drum | Stub Iron | Ripcord Grip | Sprint and light separate targets every 18 ticks. Sidestep behind cover while the left hand fights. Lower both hands for the 120-tick batch reload. |
 
@@ -209,18 +209,18 @@ Use hip rules whenever dual. Grip actions require a free right hand and leave th
 
 | Socket / action | Part | Origin | Tier | First-person cue | Behavior and cost |
 | --- | --- | --- | --- | --- | --- |
-| [1] Handle · Carry | ★ Track Haft | Salvage | S | Tape and old spike tally marks | Tap for 2.4 m reach, contact at tick 8, ready at 26. Hold for a heavy thrust. |
-| [1] Handle · Carry | Piston Haft | Rail | C | Red piston sleeve at lead hand | 2 m reach, contact at 12, ready at 36. Heavy lunges 1.5 m over the 12 ticks before contact, swept against solids. Commit to the line. |
-| [1] Handle · Carry | Slide Pole | Pipe | C | Three nested pipe sleeves and yellow stop bands | Reach 2.2 m, contact at 14, ready at 40. Heavy extends to 3.8 m and roots you from release through contact. Slow to retract even on a miss. |
-| [1] Handle · Carry | Dock Haft | Salvage | C | Short grip with a chain-wrapped counterbalance | Reach 1.6 m, contact at 6, ready at 20. After heavy contact or miss recoil 0.9 m backward over 9 ticks. No steering during retreat. |
+| [1] Handle · Carry | ★ Track Haft | Salvage | S | Tape and old spike tally marks | Tap for 3.6 m reach, contact at tick 8, ready at 26. Heavy reaches 4.2 m. |
+| [1] Handle · Carry | Piston Haft | Rail | C | Red piston sleeve at lead hand | Light reaches 3.2 m, contact at 12, ready at 36. Heavy lunges up to 2 m over 12 ticks, swept against solids, then strikes 4 m from the new position. |
+| [1] Handle · Carry | Slide Pole | Pipe | C | Three nested pipe sleeves and yellow stop bands | Reach 3.6 m, contact at 14, ready at 40. Heavy extends to 5.6 m and roots you from release through contact. Slow to retract even on a miss. |
+| [1] Handle · Carry | Dock Haft | Salvage | C | Short grip with a chain-wrapped counterbalance | Light and heavy reach 2.8 m in either stance, contact at 6, ready at 20. After heavy contact or miss recoil 0.9 m backward over 9 ticks. No steering during retreat. |
 | [2] Tip · Fit | ★ Rusted Rail-Spike Tip | Salvage | S | Bent orange spike and struck head | Impale for rust. One body stops the thrust. |
 | [2] Tip · Fit | Stove Fork | Flame | S | Twin blackened prongs and copper tie | Catch two bodies side by side in a 0.7 m wide fork. Split direct damage across those hit. No rust. |
 | [2] Tip · Fit | Crook Barb | Pipe | C | Downturned hook with a chipped yellow back | On a light thrust, if the first body is light, catch it and drag it up to 1.2 m toward you over 12 ticks starting at contact. Stop at 1 m separation. Heavy pins instead. No rust. |
 | [2] Tip · Fit | Breaker Wedge | Rail | C | Broad red-edged hammer wedge and riveted cheek | Heavy knocks down a raised guard before damage and adds 12 recovery ticks even on a miss. Light hits stop on guard. No rust. |
 
 **Resolve 4 × 4 = 16 tuples.** [1] owns reach, motion and contact/ready clocks. [2] owns contact shape, hit response and extra recovery. Use the same plan in either hand.
-Release before 24 held ticks for a light thrust (32). At 24 ticks latch heavy (68), then release to attack with 12 extra recovery ticks.
-Measure contact and ready ticks from release. Sweep the guided point from hand to reach at contact, radius 0.08 m.
+Release before 24 held ticks for a light thrust (16). At 24 ticks latch heavy (34), then release to attack with 12 extra recovery ticks.
+Measure contact and ready ticks from release. At contact, sweep along the reticle ray from the current eye position to the listed reach, radius 0.08 m. Guide the visible tip to the reticle on that tick.
 Use two parallel tines for the fork, stop each at first obstruction and deduplicate victims. Heavy hits pin light targets in place for 36 ticks.
 A single point stops on the first body. A raised guard absorbs direct damage and blocks on-hit effects unless broken. Add all recovery costs to the handle’s ready tick.
 Sweep all forced travel against solids. Stop a pull when blocked. Resolve spear travel before a simultaneous grip step, clipping each independently. Rooting ends active steps and blocks new ones until free.
@@ -230,10 +230,10 @@ Solo spear aim guards the front 90° against one melee strike, then drops for 48
 
 | Build | [1] Handle | [2] Tip | Contact → ready from release | What changes in a fight |
 | --- | --- | --- | --- | --- |
-| Spike Driver | Track Haft | Rusted Rail-Spike Tip | Light 8 → 26, heavy 8 → 38 | Tag at 2.4 m and leave rust ticking. A heavy pin sets up a right-hand shot on the contact tick. |
-| Wrecking Ram | Piston Haft | Breaker Wedge | Light 12 → 36, heavy 12 → 60 | “Unga Bunga” heavy closes 1.5 m then strikes 2 m through guard. A miss costs a full second from release. |
-| Line Fisher | Slide Pole | Crook Barb | Light 14 → 40, heavy 14 → 52 | Fish a light foe out of line at 2.2 m or plant for a 3.8 m pin. Choose before release. |
-| Dock Fork | Dock Haft | Stove Fork | Light 6 → 20, heavy 6 → 32 | Work inside 1.6 m. Split a heavy for 34 each across two bodies, retreat 0.9 m and fire the revolver while backing out. |
+| Spike Driver | Track Haft | Rusted Rail-Spike Tip | Light 8 → 26, heavy 8 → 38 | Tag at 3.6 m and leave rust ticking. A 4.2 m heavy pin sets up a right-hand shot on the contact tick. |
+| Wrecking Ram | Piston Haft | Breaker Wedge | Light 12 → 36, heavy 12 → 60 | “Unga Bunga” heavy closes up to 2 m then strikes 4 m through guard. A miss costs a full second from release. |
+| Line Fisher | Slide Pole | Crook Barb | Light 14 → 40, heavy 14 → 52 | Fish a light foe out of line at 3.6 m or plant for a 5.6 m pin. Choose before release. |
+| Dock Fork | Dock Haft | Stove Fork | Light 6 → 20, heavy 6 → 32 | Work inside 2.8 m. Split a heavy for 17 each across two bodies, retreat 0.9 m and fire the revolver while backing out. |
 
 ### Routes to hardware
 
@@ -346,8 +346,8 @@ Process due damage through the expiry tick, then remove. Clear on death. Damage 
 
 | Key | Base trigger | Base effect | Readable tell |
 | --- | --- | --- | --- |
-| rust · rust-poison name TBD | Rusted Rail-Spike Tip or Rusted Harpoon impales | 4 every 30 ticks for 180 ticks, 24 total without refresh. Either tool refreshes the same timer. | Orange flakes fall from the stuck point on each pulse. |
-| scorch · burn | Flame Lance pulse or Flash Drum volley connects | 3 every 30 ticks for 120 ticks, 12 total after a single contact. Coexists with rust. | Soot edge, ember and short hiss. |
+| rust · rust-poison name TBD | Rusted Rail-Spike Tip or Rusted Harpoon impales | 2 every 30 ticks for 180 ticks, 12 total without refresh. Either tool refreshes the same timer. | Orange flakes fall from the stuck point on each pulse. |
+| scorch · burn | Flame Lance pulse or Flash Drum volley connects | 1.5 every 30 ticks for 120 ticks, 6 total after a single contact. Coexists with rust. | Soot edge, ember and short hiss. |
 | shear · reserved industrial hook | Disabled by default. Candidate trigger is firing on a pinned victim. | No base proc or damage. Accept a class definition for duration, trigger, expiry and one response. | Candidate tell is a popped rivet. Name and effect open. |
 
 Publish shot, weak-point hit, thrust contact, pin, vent, anchor change, reload seat and status events with deterministic IDs.
@@ -375,6 +375,7 @@ Leave class names, pairings and final status specializations to the class page. 
 - [ ] Test clamp alone, foot alone and both. Assert 0.08° Ratchet pitch anchored, no brake translation and no extra body without the foot.
 - [ ] Fit Slag Three, Scrap Bell and Palm Brake. Load from five reserve rounds. Expect two charges and one spare after 64 ticks. Fire for three lanes of 28. Latch once and check the 54-tick cycle returns to 42.
 - [ ] Test Counterweight at ADS ticks 17/18 and dual hip. Fire Flash Drum through three lanes at one target and assert one scorch timer.
+- [ ] Tap Track Haft from 3.5 m. Charge Slide Pole from 5.3 m. Check the tip against the reticle at contact and confirm the center can falls once per thrust.
 - [ ] Sweep Slide Pole into a wall. Verify no pull through cover. Release Piston Haft + Breaker Wedge at charge ticks 23/24 and assert ready at 36/60 from release.
 - [ ] Count rust ticks 30…180 and scorch 30…120. Refresh rust at 29 and still tick at 30. Simultaneous dual contact precedes fire.
 - [ ] Assert conserved part IDs and ammo through interrupted reload, full exchange, duplicate, failed floor query, checkpoint restore and Test exit.

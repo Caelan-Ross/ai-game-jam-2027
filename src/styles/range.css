@@ -1,0 +1,305 @@
+/* HUD Layer — never blocks pointer except interactive overlays */
+.hud-layer {
+  --ui-scale: 1;
+  zoom: var(--ui-scale);
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  font-family: var(--font-mono);
+}
+
+/* The debug inspection pose puts the receiver at the focus point. Keep
+   peripheral loadout information visible without painting over the model. */
+.hud-layer.inspecting :is(.reticle, .optic-mark, .hud-feedback, .tool-state) {
+  visibility: hidden;
+}
+
+/* Center Fixed Reticle (0.50, 0.50) */
+.reticle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 36px;
+  height: 36px;
+}
+
+.reticle-dot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  margin: -2px 0 0 -2px;
+  background: var(--ivory);
+  box-shadow: 0 0 0 1px rgba(10, 14, 16, 0.9);
+}
+
+.reticle-tick {
+  position: absolute;
+  background: var(--ivory);
+  box-shadow: 0 0 0 1px rgba(10, 14, 16, 0.85);
+}
+
+.reticle-tick.top {
+  left: 50%;
+  top: 2px;
+  width: 2px;
+  height: 7px;
+  margin-left: -1px;
+}
+
+.reticle-tick.bottom {
+  left: 50%;
+  bottom: 2px;
+  width: 2px;
+  height: 7px;
+  margin-left: -1px;
+}
+
+.reticle-tick.left {
+  top: 50%;
+  left: 2px;
+  width: 7px;
+  height: 2px;
+  margin-top: -1px;
+}
+
+.reticle-tick.right {
+  top: 50%;
+  right: 2px;
+  width: 7px;
+  height: 2px;
+  margin-top: -1px;
+}
+
+.reticle.hit .reticle-dot,
+.reticle.hit .reticle-tick {
+  background: var(--fit);
+}
+
+/* An open etched center leaves the precise point of impact visible. */
+.optic-mark {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 6px;
+  height: 6px;
+  border: 1px solid #ffdfa0;
+  box-shadow: 0 0 0 1px #191512cc;
+  border-radius: 50%;
+}
+
+.reticle.spread-fan {
+  width: 78px;
+}
+
+.hud-layer [hidden] { display: none !important; }
+.hud-layer.menu > :not(.overlay-backdrop) { visibility: hidden; }
+.glyph { display: block; width: 22px; height: 22px; flex: none; }
+.glyph:is(.glyph-rifle,.glyph-revolver,.glyph-spear) { width: 56px; }
+.hud-layer kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--oil);
+  background: var(--wear),var(--ivory);
+  font: 700 13px/1 var(--font-mono);
+  clip-path: polygon(5% 6%,100% 0,96% 89%,84% 96%,0 100%,4% 69%,0 72%);
+  padding: 3px 5px;
+  min-width: 18px;
+  min-height: 19px;
+}
+
+/* Use torn cuts only for the ink behind a mark, never clip the glyphs. */
+.plate, .stance, .satchel, .weapon-slot, .part-chip, .hud-controls, .pit-key, .instrument, .ammo-mark, .hud-feedback {
+  position: relative;
+  isolation: isolate;
+}
+.plate::before, .stance::before, .satchel::before, .weapon-slot::before, .part-chip::before,
+.hud-controls::before, .pit-key::before, .instrument::before, .ammo-mark::before, .hud-feedback::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  clip-path: var(--swipe);
+  pointer-events: none;
+  background: var(--ink);
+}
+.core { --tag: var(--carry); }
+.fit { --tag: var(--fit); }
+.pipe { --stripe: var(--pipe); }
+.rail { --stripe: var(--rail); }
+.flame { --stripe: var(--flame); }
+
+/* Leave the top edge open between individual stencils. */
+.hud-controls, .hud-top, .lock-hint, .use-prompt {
+  position: absolute;
+  display: flex;
+  align-items: center;
+}
+.hud-controls, .hud-top, .lock-hint { top: 8px; }
+.hud-controls {
+  left: 15px;
+  padding: 4px 8px;
+  border: none;
+  background: none;
+  gap: 5px;
+  cursor: pointer;
+  pointer-events: auto;
+  transform: rotate(-5deg);
+}
+.hud-controls kbd, .pit-key kbd { min-width: 22px; font: 900 16px/1 var(--font-sans); }
+.locked :is(.hud-controls, .weapon-slot) { pointer-events: none; }
+.hud-controls:hover kbd, .hud-controls:focus-visible kbd { background: var(--fit); }
+.hud-controls .glyph-mute { display: none; color: #ff9975; }
+.muted .hud-controls .glyph-mute { display: block; }
+.hud-top, .use-prompt { left: 50%; transform: translateX(-50%); }
+.can-strip, .pit-score, .pit-key { display: flex; align-items: center; gap: 6px; text-shadow: var(--keyline); }
+.can-strip { padding: 0 2px 4px; }
+.can-pip { position: relative; width: 25px; height: 28px; transform: rotate(-6deg); }
+.can-pip:nth-child(odd) { transform: rotate(5deg) translateY(2px); }
+.can-pip svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.can-pip .glyph-can { transition: transform 150ms ease-out; }
+.can-pip .glyph-can path:first-child, .pit-score > .glyph path:first-child { stroke-width: 4; stroke: var(--ink); }
+.can-pip.down .glyph-can { transform: rotate(-32deg) scale(.83); color: #a29e91; }
+.can-pip:not(.down) .glyph-can + svg { display: none; }
+.badge-tag { color: var(--fit); font-size: 13px; padding-inline: 5px; }
+.lock-hint {
+  right: 14px;
+  padding: 6px 14px;
+  color: var(--fit);
+  font-size: 12px;
+  gap: 7px;
+}
+.use-prompt { bottom: 15px; padding: 10px 20px; gap: 9px; }
+.use-prompt .glyph { width: 29px; height: 29px; }
+.use-prompt kbd, .salvage-card kbd { min-width: 26px; min-height: 25px; font-size: 18px; }
+.use-prompt .glyph-arrow { width: 14px; transform: rotate(-90deg); }
+.use-prompt.lower .glyph-arrow { transform: rotate(90deg); }
+
+.hud-bottom-left { position: absolute; bottom: 10px; left: 16px; width: 226px; }
+.hearts { display: block; width: 100%; }
+.heart-fill { transition: clip-path 160ms ease-out; }
+.critical .heart-fill path:first-child { fill: #ff4737; }
+.condition, .stance, .satchel { display: flex; align-items: center; gap: 4px; }
+.condition { margin: -5px 6px 0; padding-bottom: 2px; justify-content: space-between; }
+.condition .glyph-shield { width: 29px; transform: rotate(-8deg); }
+.hud-bottom-left:not(.invulnerable) .glyph-shield { display: none; }
+.stance, .satchel { padding: 2px 8px; font-size: 12px; }
+.stance-mark .glyph { width: 18px; height: 18px; color: var(--fit); }
+.satchel { color: var(--carry); font-size: 13px; }
+.satchel b { margin-left: 3px; }
+.carry-slot .glyph { width: 19px; height: 19px; }
+.carry-slot.occupied { background: var(--carry); color: var(--ink); --cutout: var(--carry); }
+
+/* The upper swipe is a single composition. Only the active profile appears
+   above the keys. Each key keeps its own stationary hit area below. */
+.hud-bottom-right { position: absolute; right: 15px; bottom: 9px; }
+.ammo-card { position: relative; width: 315px; height: 91px; }
+.ammo-swipe { position: absolute; right: 0; width: 266px; }
+.weapon-slots, .part-tags, .hud-feedback { position: absolute; bottom: 0; height: 22px; display: flex; }
+.weapon-slots { left: 1px; gap: 2px; }
+.weapon-slot {
+  pointer-events: auto;
+  cursor: pointer;
+  background: none;
+  padding: 0;
+  border: none;
+  color: var(--ivory);
+  width: 24px;
+}
+.weapon-slot kbd { background: none; color: inherit; font-size: 14px; }
+.weapon-slot.active kbd { background: var(--fit); color: var(--ink); }
+.weapon-slot:is(:hover,:focus-visible) kbd { background: var(--ivory); color: var(--ink); }
+.weapon-slot svg { display: none; }
+.weapon-slot.active svg {
+  display: block;
+  position: absolute;
+  pointer-events: none;
+  width: 105px;
+  top: -70px;
+  left: 50px;
+  transform: rotate(-7deg);
+}
+.weapon-slot:nth-child(2) svg { left: 24px; }
+.weapon-slot:nth-child(3) svg { left: -2px; }
+.tallies { position: absolute; top: 44px; left: 60px; width: 96px; transform: rotate(-4deg); color: var(--fit); }
+.tallies svg { display: block; width: 100%; }
+.ammo-count, .reserve, .instrument, .tool-state { display: flex; align-items: center; }
+.ammo-count { position: absolute; top: 11px; left: 156px; height: 46px; gap: 2px; }
+.loaded { font-size: 43px; width: 71px; text-align: center; line-height: 1; }
+.loaded .stencil { vertical-align: top; }
+.loaded .glyph { width: 41px; height: 41px; margin: auto; }
+.ammo-count .stencil svg { transform: skew(-9deg); stroke: var(--ink); stroke-width: 2; paint-order: stroke; stroke-linejoin: round; overflow: visible; }
+.reserve { font-size: 21px; gap: 2px; }
+.reserve .stencil { margin-top: 11px; }
+.reserve .stencil:has(path:nth-child(3)) { font-size: 17px; }
+.sack { width: 36px; }
+.reserve.empty, .low :is(.loaded,.tallies,.ammo-mark) { color: #ff7659; }
+.tool-state, .ammo-mark { position: absolute; right: 270px; color: var(--carry); }
+.tool-state { top: 12px; gap: 2px; }
+.instrument { padding: 3px 5px; gap: 2px; font-size: 13px; }
+.instrument .glyph-fuel, .instrument .glyph-magnet { color: var(--fit); }
+.instrument kbd { font-size: 11px; padding: 2px; min-width: 13px; min-height: 14px; }
+.ammo-mark { top: 40px; padding: 3px 5px; color: var(--fit); }
+.ammo-card[data-state="loaded"] .ammo-mark { display: none; }
+.status-bar-track {
+  position: absolute;
+  left: 62px;
+  top: 62px;
+  height: 6px;
+  width: 90px;
+  background: #575553;
+  clip-path: polygon(2% 21%,100% 0,97% 77%,0 100%);
+}
+.status-bar-fill { width: var(--level); height: 100%; background: var(--fit); }
+.ammo-card:is([data-state="loaded"],[data-state="low"]) .status-bar-track { display: none; }
+.ammo-card[data-weapon="spear"] .status-bar-track { top: 45px; height: 15px; transform: rotate(-4deg); }
+.ammo-card[data-weapon="spear"] .loaded:has(path:nth-child(3)) { width: auto; font-size: 36px; }
+.ammo-card:is([data-state="heat"],[data-state="venting"]) .status-bar-fill { background: var(--flame); }
+.ammo-card:is([data-state="warning"],[data-state="jammed"]) :is(.loaded,.ammo-mark) { color: #ff8968; }
+.ammo-card:is([data-state="warning"],[data-state="jammed"]) .status-bar-fill { background: var(--danger); }
+.ammo-card:is([data-state="reloading"],[data-state="fitting"]) :is(.status-bar-fill,.tallies) {
+  animation: feed-rounds .45s ease-in-out alternate infinite;
+}
+.ammo-card:is([data-state="reloading"],[data-state="fitting"]) .status-bar-fill {
+  background: currentColor; color: var(--fit);
+}
+.ammo-card[data-state="reloading"] .glyph-reload { animation: wind 1.2s linear infinite; }
+@keyframes wind { to { transform: rotate(360deg); } }
+@keyframes feed-rounds { to { color: var(--ivory); } }
+.part-tags, .hud-feedback { right: 0; gap: 1px; align-items: center; }
+.part-chip { padding: 3px; color: var(--tag); display: flex; align-items: center; }
+.part-chip .glyph { width: 16px; height: 16px; }
+.part-chip .glyph + .glyph { width: 10px; height: 10px; margin: -8px 0 0 -4px; }
+.part-chip:has(b) .glyph + .glyph { display: none; }
+.part-chip b { font-size: 11px; color: var(--ivory); }
+.part-chip.lit { --cutout: var(--tag); color: var(--ink); }
+.part-chip.lit::before { background: var(--tag); }
+.part-chip.lit b { color: inherit; }
+.part-tags.has-fuel .part-chip:last-child::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 3px;
+  width: var(--fuel);
+  background-color: var(--flame);
+}
+.hud-feedback {
+  display: block;
+  max-width: calc(100% - 82px);
+  padding: 0 9px;
+  color: var(--fit);
+  font: 700 12px/22px var(--font-display);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hud-feedback:empty { visibility: hidden; }
+.ammo-card:has(.hud-feedback:not(:empty)) .part-tags { visibility: hidden; }
+@media (prefers-reduced-motion: reduce) {
+  .hud-layer * { animation: none !important; transition: none !important; }
+}

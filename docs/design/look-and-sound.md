@@ -5,7 +5,7 @@
 A hand has rubbed the lever bright. A new weld runs straight through someone’s old tally.
 See which piece comes off, hear what it does, then decide whether to keep it.
 
-Owner direction covers the look, hardware and combat reads below. Numeric art and mix targets are proposed Slice 1 gates.
+Owner direction covers the look, hardware and combat reads below. **Treat this Design Bible as a general reference point for vibe and direction—not a rigid 1-to-1 3D conversion blueprint.** Always compare live 3D gameplay directly against the locked visual target ([concept-art/01-style-target-yard.jpg](concept-art/01-style-target-yard.jpg)) and bold *Gachiakuta*-inspired trash-world grunge first. Numeric art and mix targets are flexible working targets, not hard barriers against visual quality.
 Use the Overview for the campaign, Weapons §2–5 for mounts and framing and Classes §5 for the current status ledger.
 Crew, class and status display names remain TBD. Leave plot, lines and consequences to the story page.
 
@@ -37,7 +37,11 @@ Crew, class and status display names remain TBD. Leave plot, lines and consequen
 - Put brown rust under bolt heads and below drains. Put soot above hot outlets. Rub only the thumb latch, grips and step noses bright.
   Run a short bead across one tally, leaving at least three strokes intact. Tape must end in a visible torn flap.
 - Allow one deadpan joke per sight. Weld teeth up on the Sawblade Wide Sight and scrawl “KILL THIS WAY” toward the player.
-  Stamp “NEXT OF KIN” on the cracked spoon of Widow’s Mirror. Tip the spoon mechanically. Never render a second view.
+  Etch translucent “NEXT OF KIN” lettering into the cracked spoon of Widow’s Mirror.
+  Its hinge tips a live rear view into the player's sightline. At the hip it catches the yard,
+  and in aim it frames a goggle and the ground behind the left shoulder. Render the reflection
+  only while the player carries the rifle with this sight in view. The 320² reflection
+  updates at 30 Hz. The main camera cannot see the face or cap.
 
 ### Never do
 
@@ -92,9 +96,16 @@ Each atlas set is one sRGB base color and one linear packed mask of equal dimens
 
 ### Standalone itch.io export
 
+**Quality first, optimize to fit later.** Push visual, geometry, texture, shader and audio fidelity as high as browser WebGL can render cleanly first; trim and compress assets to fit the 512 MiB itch.io ZIP cap later only when approaching the limit.
+
+**First-person asset budget.** Weapons, attachments, player and hand models, and their high-resolution PBR textures
+may use up to **10% of the project’s 512 MiB itch.io ZIP cap (about 51 MiB compressed)** in total as a quality floor/headroom guide.
+Spend that allowance on close-up geometry and material detail. Measure shared assets once in the packaged ZIP.
+The table plans for 40 MiB. Draw up to another 11.2 MiB from the reserve if the close-up assets need it.
+
 | Payload including meshes, clips and maps | ZIP MiB | Unpacked MiB |
 | --- | ---: | ---: |
-| 43 parts, chassis, hands and poses | 40 | 160 |
+| Weapons, attachments, player, hands, poses and PBR maps | 40 | 160 |
 | Three crews and shared rigs | 36 | 144 |
 | Reusable props, pickups and benches | 24 | 96 |
 | Four lighting stages, including both territory routes | 120 | 480 |
@@ -196,6 +207,25 @@ Keep the latch outside the part contour. Color and lettering can vanish without 
 - Keep rifle [6] on [2]’s final straight 40 mm × 50 mm diameter boss. Keep [7] on the chassis with 5 mm moving clearance.
   Share anchors across all 43 parts. Never scale a mount, slide a grip or point the barrel away from the reticle to fix clipping.
 
+### Shooting range · hands, sights and contact
+
+- Match the bootfalls to the hips and the hands. Walk with the rifle shouldered, tuck the Six-Shooter on a run and
+  lower the spear into a forward drive. On a spear thrust, the left palm faces up and guides the sliding shaft.
+  Keep the rear thumb forward. Let the elbow open under load with both arm segments at their resting lengths.
+- Bring either gun up from the hip in 150 ms. Fade the white crosshair with the same motion and leave only the
+  physical sight at full aim. Keep firing recoil in the hands. Only the Pile Driver shakes the camera, and only
+  with reduced shake off. Keep the hydraulic housing fixed while the inner rod travels.
+- Fire the jacket from the fitted muzzle and eject one case from the right side of the rifle per volley.
+  The Six-Shooter holds its spent cases until the cylinder swings out. Its open chambers show which rounds
+  have seated if the player interrupts the reload. The Magnet accepts loose rounds on the ground.
+- Start the spike, cable and flame at their respective fittings. Read the next spike on the rail, cable on
+  the moving spool and fuel in the sight glass. The impact tick drives the can's visible motion, sparks,
+  sound and score together. A spike stays in the struck surface as the player moves around it.
+  The hook drags a loose can or cartridge tray, then reels free. Fixed steel holds its ground.
+  A hauled tray keeps its rounds until the player reaches it.
+- Lower the eye with the Barrier Clamp until the jaws seat on the striped rail. Show the two-second release
+  through three pulls on the cam, flying sparks and the final snap. Keep the sightline free of a countdown.
+
 ### Three motion tests · 60 ticks per second
 
 - **Rust** stays stuck as a jagged wedge. Every 30 ticks for 180 ticks drop three chips ≥10 px. Heavy B1 folds them inward
@@ -206,6 +236,40 @@ Keep the latch outside the part contour. Color and lettering can vanish without 
   fling the hex sideways ≥12 px and hold the seam open for 60 ticks. Follow B2/B3’s extended clocks when earned. Close with one clack.
 - Attach to the struck plate. Separate coexisting effects above, below and outboard. Hide behind cover. Stop with the authoritative effect.
   Measure travel at 12 m. Reduced motion keeps direction and endpoints in two poses. Never move the camera to sell a pulse.
+
+### Recognize weapons by ear
+
+Use the same parts to identify the weapon in silhouette and in motion. The bolt has two distinct stops,
+the pile driver exhales on return and the cylinder rattles as it indexes. The following targets come from the
+supplied live *Borderlands 2* measurements on MAIN-PC. All range Foley is synthesized locally from noise,
+oscillators and short resonators. No recorded game audio, third-party samples or music enter this mix.
+
+| Reference | MAIN-PC baseline |
+| --- | --- |
+| Master dynamics | 18–22 dB crest. Asymmetric soft waveshaping per gun, clean summed transients and a −1 dBTP safety ceiling. |
+| Bolt, Pile Driver, Slag Three · crack | White noise, 0.3 ms attack (under 1 ms), 12 ms exponential decay, 2.1 kHz band-pass at Q 1.2 and hard waveshaping. |
+| Heavy · sub | Dominant sine/triangle, 135 → 58 Hz over 55 ms, 160–220 ms decay. Listen for weight at 59–82 Hz. |
+| Heavy · body | Saturated 260 Hz band-pass noise at Q 1.4, 120 ms decay. Cut 4–5 dB at 1.2 kHz with Q 1.0. |
+| Heavy · canyon return | Decorrelated stereo, 18 ms left and 27 ms right pre-delay. Low-pass at 2.8 kHz, 350–400 ms decay, 14 dB below the crack. |
+| Ratchet, Fan Wheel, Flash Drum · low end | Two-pole 120–140 Hz high-pass. About 7 dB less sub energy than the heavy family. |
+| Rapid · body and breech | 320 → 220 Hz over 40 ms. Saturated 250–600 Hz noise for 65–85 ms. Metal at 2.2–2.4 kHz, Q 2.2, 18–25 ms. Deterministic ±6% pitch and filter variation per shot. |
+| Can or steel contact | About 20% trigger a metallic FM ricochet, 3.8 → 1.4 → 2.6 kHz, 120–220 ms, 14 dB below shot peak. |
+| Reload · dynamics | No reverb. High-pass at 250 Hz, +4 dB presence at 2.5–4.5 kHz, crest at least 20 dB. Leave air for hand travel between clusters. |
+| Reload · eject | 3–5 clicks spaced 45–75 ms apart, ring-modulated pings at 2.7, 4.1 and 5.5 kHz. |
+| Reload · magazine lock | 60 ms click with a damped 680 Hz thud and 3.8 kHz latch snap. |
+| Reload · bolt or cylinder | 3–4 ticks spaced 45–60 ms apart, finishing with a sharp lock clink. |
+| Spear, UI and movement | 400 → 1800 → 300 Hz air cut over 120 ms. Crunch on metal contact, small dry detents on controls, gravel under boots and a heavier landing. |
+
+Drive eject from `reloadStart`, each intermediate round from `roundSeat` and the final seat and rack from
+`reloadSeat`. A canceled reload never schedules a future lock. The magnet has its own pickup clink.
+A trace striking steel gets a lighter tick than a crushed can. Neither sound implies a spear hit on a miss.
+
+Run `node scripts/audit-range-audio.mjs` to render the live mix through Chrome’s stereo OfflineAudioContext.
+The WAV and JSON in `test-results/range-audit/` include a 20 Hz burst, same-tick contacts, steps, landings and
+both reload patterns. Measure crest as sample peak minus stereo RMS over each complete scene. Compare
+59–82 Hz power as a fraction of total power for each 500 ms shot, averaging the fractions in each family
+before converting the ratio to dB. The 4× interpolated true peak is an estimate. The reference provides
+filter settings and relative sub weight, with no absolute band levels or reference recording.
 
 ## 6 · Play-size release gate
 
@@ -246,8 +310,10 @@ Only sight air and reticle marks overlap the box. Use separate viewmodel project
 ## 8 · Sound, music and silence
 
 Put steel close to the ear, boots on the ground and engines beyond the fence. A tool gives itself away before the next shot.
-Howler plays pooled positional one-shots and short local loops. Pre-render ZzFX clicks, pressure noise and short resonances once.
-Start from the CC0 Kenney Impact Sounds tin, wood and soft hits and Interface Sounds clicks and switches. Trim and layer only selected clips.
+The shooting range synthesizes its mechanical sounds locally with Web Audio. Cache each mix of filtered noise,
+bass transients and short metal resonances on first use. Saturate each gun independently before summing voices.
+See the [MAIN-PC reference in section 5](#recognize-weapons-by-ear) for the measured profile.
+Keep the hammer, bolt and piston timing distinct. The range uses no sampled effects.
 Unlock audio on input. Pause on focus loss. Discard stale tails on restore. Keep muted play fully legible.
 
 ### Foley score
@@ -255,10 +321,10 @@ Unlock audio on input. Pause on focus loss. Discard stale tails on restore. Keep
 | Event | Attack, body and release |
 | --- | --- |
 | Bolt | One hard rifle crack, lever scrape across the thumb, then a dry double stop within the 54-tick cycle. |
-| Ratchet Core | One short tooth every 3 ticks. Accent 10 and 11. Clean release vents for 6 ticks. Shot 12 lands with a dead jam knock and 48 ticks of locked wheel. |
-| Pile Driver | Low anvil blow every 40 ticks, piston wheeze on return. Leave clear air before the next planted blow. |
-| Six-shooter | Narrow cap snap and hollow chamber ring. Click on each actual seat or one batch lock. Dry press gets one dull click. |
-| Spear | Tape creak on draw, shaft swish, hard stopped wood on plate or wet bite and withdrawal on flesh. No contact thunk on a miss. |
+| Ratchet Core | One short tooth every 3 ticks. Clean release vents for 6 ticks. Shot 12 stops the wheel for 48 ticks with a steel crash, a short grind and a burst of escaping steam. |
+| Pile Driver | A steel die slams against the anvil every 40 ticks. Follow the low impact and iron ring with a pressure release on the return stroke. |
+| Six-shooter | Gate Six snaps, Fan Wheel slaps, Slag Three adds a deep impact and a wide 412 ms return, and Flash Drum rattles. Let the brass fall before the first seat. |
+| Spear | Swish at release, metallic crunch on contact and a sharp steel clank when the guard comes up. No contact thunk on a miss. |
 | Open-Bottom Magnet | Rising metal clink through the hole on accepted collection. Cluster pickups within 60 ms. No hand reload sound. |
 | Barrier Clamp | Opposed teeth bite once on latch. Two-second tearing scrape on detach, release clunk at tick 120. |
 | Field / vise | Small pin drop on committed Fit. Heavy screw turn on docked exchange. Cancel leaves out the seat. |

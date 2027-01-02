@@ -332,7 +332,7 @@ const profiles = [
       A1:['Crossbar','thrustContact','Land a heavy spear thrust.','Sweep a 120° sector within 1.2 m of impact for 24 damage to one other exposed foe.','Shaft cracks sideways. Add 8t recovery even if alone.','Track Haft + Rusted Rail-Spike Tip','spear'],
       A2:['Return Stroke','pin → thrustContact','Pin a light, then land a heavy on a different foe within 108t.','Stagger one light caught by Crossbar for 24t.','Two grip dents clunk shut. Commit to a second heavy.','Piston Haft + Breaker Wedge','spear'],
       A3:['Gang Hammer','thrustContact','Trigger Return Stroke on a different foe.','Widen Crossbar to 1.8 m. Catch up to two bystanders for 24 each and stagger lights for 24t.','Twin anvil ring. Pay another 12t recovery on the chain.','Piston Haft + Breaker Wedge','spear'],
-      B1:['Shake Loose','weakPointHit','Hit a weak point with a gun on a foe carrying your rust.','Consume up to three unpaid pulses for 4 each now. Stagger a light for 12t.','Crust crunches inward. Forfeit every later pulse.','Rusted Harpoon + Bolt','rifle'],
+      B1:['Shake Loose','weakPointHit','Hit a weak point with a gun on a foe carrying your rust.','Consume up to three unpaid pulses for 2 each now. Stagger a light for 12t.','Crust crunches inward. Forfeit every later pulse.','Rusted Harpoon + Bolt','rifle'],
       B2:['Dead Centre','shot','Fire Pile Driver while planted, then again exactly 40t later.','Keep an aim notch for 40t. On each repeat stagger the first light hit for 18t.','Foot rings. Losing plant or missing a beat breaks the chain.','Pile Driver + Spade Stock','pile'],
       B3:['Shrapnel','weakPointHit','Cash out your rust with Shake Loose.','Apply fresh rust for 180t to the nearest exposed clean foe within 2 m of the victim.','Orange chips scrape sideways. Without a neighbor the transfer is wasted.','Rusted Harpoon + Pile Driver','pile'],
       X:['Cold Chisel','statusTick → thrustContact / shot','Your rust pulses. Hit that foe with a heavy thrust or planted shot within 30t.','Spend the flag to stagger a light for 18t.','Barb knocks. Only the last pulse is marked. Close or plant.','Rusted Rail-Spike Tip + Spade Stock','spear']
@@ -428,12 +428,12 @@ $('classes').querySelectorAll('button').forEach((button,i) => button.onclick = (
 setClass(0)
 
 const statuses = [
-  ['rust','Falling flakes','Rusted Rail-Spike Tip or Rusted Harpoon impales.','4 every 30t for 180t. Six pulses pay 24. Refresh keeps the next pulse.',
+  ['rust','Falling flakes','Rusted Rail-Spike Tip or Rusted Harpoon impales.','2 every 30t for 180t. Six pulses pay 12. Refresh keeps the next pulse.',
    'Heavy Bruiser (TBD)','A weak hit spends up to three unpaid pulses. B3 spreads fresh rust to one clean foe within 2 m.',
-   'Impale at 0t → pulse at 30t → weak point at 45t','Shake Loose pays 12 immediately. Total rust damage is 16. The last two pulses are lost.'],
-  ['scorch','Rising ember','Flame Lance or Flash Drum hits. Pilot Jet also lights the target.','3 every 30t for 120t. Four pulses pay 12. Can coexist with rust.',
+   'Impale at 0t → pulse at 30t → weak point at 45t','Shake Loose pays 6 immediately. Total rust damage is 8. The last two pulses are lost.'],
+  ['scorch','Rising ember','Flame Lance or Flash Drum hits. Pilot Jet also lights the target.','1.5 every 30t for 120t. Four pulses pay 6. Can coexist with rust.',
    'Tech Rigger (TBD)','A clean Ratchet vent consumes a burn for 9 and 18t light stagger. A pre-lit dual pin can flare with A3.',
-   'Ignite at −12t → pulse at 18t → vent ends at 34t','Pre-light with Pilot Jet. Fire ten Ratchet shots from 0t through 27t, release at 28t. Blowdown flares once at 34t. Total burn damage is 12.'],
+   'Ignite at −12t → pulse at 18t → vent ends at 34t','Pre-light with Pilot Jet. Fire ten Ratchet shots from 0t through 27t, release at 28t. Blowdown flares once at 34t. Total burn damage is 10.5.'],
   ['shear','Sideways rivet','Two consecutive weak-point volleys on the same foe.','Disabled on every base weapon. No damage, pulse or passive armor break.',
    'Agile Outrider (TBD)','B1 pairs hits 1–90t apart. Suppress guard 60t and stagger a light 24t. B2 extends the pairing window to 120t.',
    'Bolt at 0t → Bolt at 54t → guard returns at 114t','The second weak hit ejects the rivet. A light can move at 78t. A miss between the two resets the pair.']
