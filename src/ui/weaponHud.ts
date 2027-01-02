@@ -1,28 +1,19 @@
 import { catalogRevision, FIELD_SWAP_TICKS, PARTS, SOCKETS, type SimSnapshot } from '../sim';
-import { bolts, label, safe, slots, stencil, weaponNames } from './hardware';
+import { safe, slots, stencil, weaponNames } from './hardware';
 import { icon, socketIcon, type IconName } from './icons';
+import { sack, silhouette, swipe, tallies } from './paint';
 
 type Weapon = SimSnapshot['weapon'];
 
-// The rifle has seven adjacent tabs. Keep the shop names in the accessible
-// labels and distinguish each installed variant with a short tool stamp.
-const tags: Record<string,string> = {
-  bolt:'Bolt', ratchet:'Auto', pile_driver:'Pile', welded_pipe:'Pipe', split_chute:'Split', survey_barrel:'Long',
-  box_mag:'Box', magnet_mag:'Mag', drum_feed:'Drum', tubular_stock:'Tube', spade_stock:'Dig', spring_sling:'Slide',
-  tube_sight:'3×', sawblade_sight:'Wide', wire_cage:'Mark', widows_mirror:'Rear',
-  whistle_cap:'Call', scrap_brake:'Kick', choke_cone:'Cone',
-  rusted_harpoon:'Barb', tow_hook:'Tow', flame_lance:'Fire', barrier_clamp:'Jaw',
-};
-
 export const chassis = `<div class="hud-bottom-right">
-  <div class="ammo-card plate">${bolts}
-    <div class="weapon-slots">${slots.map((weapon, i) => `<div class="weapon-slot" role="img"
-      aria-label="${i+1} ${weaponNames[weapon]}"><kbd>${i+1}</kbd>${icon(weapon)}</div>`).join('')}</div>
+  <div class="ammo-card">
+    ${swipe}
+    <div class="weapon-slots">${slots.map((weapon, i) => `<button type="button" class="weapon-slot"
+      aria-label="${i+1} ${weaponNames[weapon]}"><kbd>${i+1}</kbd>${silhouette(weapon)}</button>`).join('')}</div>
+    <div class="tallies"></div>
     <div class="tool-state" data-testid="tool-state"></div>
-    <div class="readout">
-      <span class="ammo-mark"></span>
-      <div class="ammo-count" data-testid="ammo-counter"><span class="loaded"></span><span class="reserve"></span></div>
-    </div>
+    <div class="ammo-count" data-testid="ammo-counter"><span class="loaded"></span><span class="reserve"></span></div>
+    <div class="ammo-mark"></div>
     <div class="status-bar-track" role="meter" aria-valuemin="0" aria-valuemax="100"><div class="status-bar-fill"></div></div>
     <div class="part-tags"></div>
     <div class="hud-feedback" role="status"></div>
@@ -37,26 +28,26 @@ function socketChips(s: SimSnapshot) {
   return plan.partIds.map(id => {
     const p = PARTS[id];
     let title = SOCKETS[p.weapon][p.socket-1] + ' · ' + p.name;
-    let name = tags[id] ?? p.name;
+    let detail = '';
     let glyph = socketIcon(p.weapon,p.socket);
     let lit = false;
     if (p.socket === 2 && plan.weapon !== 'spear' &&
         (plan.settleTicks || plan.weapon === 'revolver' && plan.interruptWindupRange)) {
-      name = w.effectiveRange+'m';
-      title += ' · ' + name;
+      detail = w.effectiveRange+'m';
+      title += ' · ' + detail;
     } else if (plan.weapon === 'rifle' && p.socket === 4 && w.planted) {
       glyph = icon('pierce');
       title += ' · Planted, extra pierce';
       lit = true;
     } else if (plan.weapon === 'rifle' && p.socket === 5 && range.mirror) {
       glyph = icon('mirror');
-      name = range.mirror === 'left' ? '◀' : '▶';
+      detail = range.mirror === 'left' ? '◀' : '▶';
       title += ' · Rear ' + range.mirror;
       lit = true;
     }
     return `<span role="img" aria-label="${safe(title)}"
       class="part-chip ${p.mode === 'bench' ? 'core' : 'fit'}${lit ? ' lit' : ''}">
-      ${glyph}<b>${safe(name)}</b></span>`;
+      ${glyph}${icon(p.mode === 'bench' ? 'carry' : 'fit')}${detail ? `<b>${detail}</b>` : ''}</span>`;
   }).join('');
 }
 
@@ -116,6 +107,9 @@ export class WeaponHud {
   private readonly reserve: HTMLElement;
   private readonly tools: HTMLElement;
   private readonly parts: HTMLElement;
+  private readonly strokes: HTMLElement;
+  private magazine = '';
+  private spare = '';
   private current = '';
   private instrumentKey = '';
   private readout = '';
@@ -123,6 +117,16 @@ export class WeaponHud {
 
   constructor(root: HTMLElement) {
     this.card = root.querySelector('.ammo-card')!;
+    this.strokes = this.card.querySelector('.tallies')!;
+    this.card.querySelectorAll<HTMLButtonElement>('.weapon-slot').forEach((button,i) => {
+      // Route unlocked pointer selections through the same binding and draw locks as 1–3.
+      button.addEventListener('click', () => {
+        button.blur();
+        const code = 'Digit'+(i+1);
+        window.dispatchEvent(new KeyboardEvent('keydown',{ code }));
+        window.dispatchEvent(new KeyboardEvent('keyup',{ code }));
+      });
+    });
     this.loaded = this.card.querySelector('.loaded')!;
     this.reserve = this.card.querySelector('.reserve')!;
     this.meter = this.card.querySelector('.status-bar-track')!;
@@ -155,7 +159,18 @@ export class WeaponHud {
       this.readout = readout;
       this.loaded.innerHTML = readout ? stencil(readout) : icon('shield');
     }
-    label(this.reserve, ammo ? ' / ' + ammo.reserve : w.guarding ? '' : '%');
+    const spare = ammo ? String(ammo.reserve) : w.guarding ? '' : '%';
+    if (this.spare !== spare) {
+      this.spare = spare;
+      this.reserve.innerHTML = ammo ? `<span class="sr-only"> / </span>${sack}${stencil(spare)}` : spare;
+      this.reserve.classList.toggle('empty',spare === '0');
+    }
+    const capacity = plan.weapon === 'spear' ? 0 : plan.capacity;
+    const magazine = capacity + '/' + (ammo ? ammo.loaded : 0);
+    if (magazine !== this.magazine) {
+      this.magazine = magazine;
+      this.strokes.innerHTML = ammo ? tallies(capacity,ammo.loaded) : '';
+    }
     this.card.classList.toggle('low', !!low);
     if (state + glyph !== this.state) {
       this.state = state + glyph;

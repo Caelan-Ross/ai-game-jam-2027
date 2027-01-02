@@ -3,7 +3,7 @@ import { PARTS, SOCKETS, type SimSnapshot, type Vec3 } from '../sim';
 import { ROLES, type Role, type Strike } from '../sim/enemies/types';
 import { ENEMY_LABELS, PRESET_NAMES, type AnnexSnapshot } from '../sim/range/combatAnnex';
 import { ANNEX_VISE, annexVisible } from '../sim/range/annexGeometry';
-import { bolts, hide, label, safe, seal, stencil, weaponNames } from './hardware';
+import { hide, label, safe, seal, stencil, tagName, weaponNames } from './hardware';
 import { icon, socketIcon, statusPaths } from './icons';
 
 const crew = ['pipe', 'flame', 'rail'] as const;
@@ -160,7 +160,7 @@ export class AnnexHud {
     hide(this.prompt,menu || !interaction);
     if (interaction && this.prompt.dataset.actionName !== interaction) {
       this.prompt.dataset.actionName = interaction;
-      this.prompt.innerHTML = `${bolts}<kbd>E</kbd>${icon(gate?.near ? 'door' : 'console')}
+      this.prompt.innerHTML = `<kbd>E</kbd>${icon(gate?.near ? 'door' : 'console')}
         <span class="sr-only">${interaction}</span>${gate?.near ? icon('arrow') : ''}`;
       this.prompt.classList.toggle('lower', !!gate?.opening);
     }
@@ -185,9 +185,9 @@ export class AnnexHud {
     const action = focus.owned ? 'Owned' : s.weapon.clamped ? icon('lock') :
       `<kbd>E</kbd>${!fit && cores?.length === 2 ? '<small>Drop oldest</small>' : ''}`;
     this.card.className = 'salvage-card plate '+(fit ? 'fit' : 'core');
-    this.card.innerHTML = `${bolts}<div class="salvage-stamp">${icon(fit ? 'fit' : 'carry')}<b>${fit ? 'FIT' : 'CARRY'}</b></div>
+    this.card.innerHTML = `<div class="salvage-stamp">${icon(fit ? 'fit' : 'carry')}<b>${fit ? 'FIT' : 'CARRY'}</b></div>
       <div class="salvage-info"><small>${socketIcon(part.weapon,part.socket)} ${weaponNames[part.weapon]} · ${part.socket} / ${SOCKETS[part.weapon][part.socket-1]}</small>
-      <strong>${part.id === 'magnet_mag' ? 'Magnet Magazine' : safe(part.name)}</strong>
+      <strong>${safe(tagName(part))}</strong>
       <span>${safe(tagDetails[part.id] ?? part.summary)}</span></div><em>${action}</em>`;
   }
 

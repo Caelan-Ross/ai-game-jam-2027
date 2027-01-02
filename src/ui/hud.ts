@@ -3,8 +3,9 @@ import {
 } from '../sim';
 import type { Camera } from 'three';
 import { AnnexHud } from './annexHud';
-import { bolts, hide, label, safe, weaponNames } from './hardware';
+import { hide, label, safe, tagName, weaponNames } from './hardware';
 import { icon, socketIcon } from './icons';
+import { hearts } from './paint';
 import { chassis, WeaponHud } from './weaponHud';
 import { Workshop, type Overlay } from './workshop';
 import '../styles/annex.css';
@@ -20,29 +21,22 @@ const reticle = `<div class="reticle"><div class="reticle-dot"></div>
   ${['top','right','bottom','left'].map(d => `<i class="reticle-tick ${d}"></i>`).join('')}
   </div><div class="optic-mark" aria-hidden="true" hidden></div>`;
 
-// The bolted crossing sign caps the left end of a ten-sleeper health rail.
-const crossing = `<div class="crossing">
-  <svg aria-hidden="true" viewBox="0 0 72 72">
-    <path fill="#162125" stroke="#101618" stroke-width="2" d="M35 1H38L71 34V38L38 71H34L1 38V34Z"/>
-    <path fill="currentColor" d="M36 3L69 36L54 51L50 52L51 54L36 69L3 36L12 27L15 26L15 24Z"/>
-    <path fill="none" stroke="var(--oil)" stroke-width="2" d="M36 7L65 36L36 65L7 36Z"/>
-    <path fill="#fff4c5" d="M8 33L35 5L18 25ZM46 17L56 25L54 25Z"/>
-    <path fill="var(--oxide)" d="M16 46L26 53L23 54ZM53 49L64 38L62 43ZM30 59L34 62L32 62Z"/>
-    ${[12,60].map(y => `<g transform="translate(36 ${y})"><circle r="3.5" fill="var(--steel)" stroke="var(--oil)" stroke-width="2"/><path d="M-2 1L2 -1" stroke="var(--ivory)"/></g>`).join('')}
-  </svg>${icon('health')}${icon('shield')}</div>`;
-
 const left = `<div class="hud-bottom-left">
-  <div class="condition plate">${bolts}
-    <div class="vitals"><div class="health-rail"><i></i></div><b class="hud-value"></b></div>
+  ${hearts}<span class="hud-value sr-only"></span>
+  <div class="condition">
     <div class="stance"><span class="stance-mark"></span><span class="speed"></span></div>
+    <svg class="glyph-shield" aria-hidden="true" viewBox="0 0 36 24">
+      <path d="M18 12C11 1 4 4 4 12S12 22 18 12S32 2 32 12S25 23 18 12Z" stroke="var(--ink)" stroke-width="9" fill="none"/>
+      <path d="M18 12C11 1 4 4 4 12S12 22 18 12S32 2 32 12S25 23 18 12Z" stroke="currentColor" stroke-width="4" fill="none"/>
+    </svg>
     <div class="satchel"></div>
-  </div>${crossing}
+  </div>
 </div>`;
 
 const canStrip = `<span class="sr-only can-count"></span>${CAN_OFFSETS.map((_,i) =>
   `<span class="can-pip" data-can="${i}">${icon('can')}<svg aria-hidden="true" viewBox="0 0 26 26">
-    <path stroke="var(--oil)" stroke-width="2" paint-order="stroke" fill="#fa594b"
-      d="M2 4L6 2L13 10L21 1L24 4L16 13L25 22L21 24L13 17L4 25L1 22L10 13Z"/></svg></span>`
+    <path stroke="var(--ink)" stroke-width="3" paint-order="stroke" fill="#fa594b"
+      d="M0 3L6 2L13 10L22 1L26 3L16 14L25 24L19 22L13 17L4 26L2 22L10 13ZM2 8L5 7L8 12ZM19 16L26 20L21 19Z"/></svg></span>`
 ).join('')}<span hidden class="badge-tag"></span>`;
 
 export class RangeHud {
@@ -51,6 +45,8 @@ export class RangeHud {
   private readonly workshop: Workshop;
   private readonly weapons: WeaponHud;
   private readonly pips: NodeListOf<HTMLElement>;
+  private readonly fills: NodeListOf<SVGGElement>;
+  private health = -1;
   private feedbackUntil = 0;
   private message = '';
   private station = '';
@@ -67,22 +63,23 @@ export class RangeHud {
   constructor(parent: HTMLElement, action: (name: string) => void) {
     this.root.className = 'hud-layer';
     this.root.innerHTML = `
-      <button class="hud-controls plate" type="button" aria-label="Controls and pause (H)">${bolts}
-        <kbd>H</kbd>${icon('controls')}${icon('mute')}</button>
+      <button class="hud-controls" type="button" aria-label="Controls and pause (H)">
+        <kbd>H</kbd>${icon('mute')}</button>
       <div class="hud-top">
-        <div class="hud-pill plate" data-testid="cans-counter" role="status">${bolts}
+        <div class="hud-pill" data-testid="cans-counter" role="status">
           <div class="can-strip">${canStrip}</div><div class="pit-score" hidden></div>
         </div>
       </div>
       <div class="vise-near use-prompt plate" data-testid="vise-prompt" hidden>
-        ${bolts}<kbd>E</kbd>${icon('carry')}<span class="sr-only">Dock vise</span>
+        <kbd>E</kbd>${icon('carry')}<span class="sr-only">Dock vise</span>
       </div>
-      <div class="lock-hint plate">${bolts}${icon('mouse')}CLICK VIEWPORT TO LOCK AIM</div>
+      <div class="lock-hint plate">${icon('mouse')}CLICK VIEWPORT TO LOCK AIM</div>
       ${reticle}${left}${chassis}`;
     parent.appendChild(this.root);
     this.annexHud = new AnnexHud(this.root);
     this.workshop = new Workshop(this.root,action);
     this.weapons = new WeaponHud(this.root);
+    this.fills = this.root.querySelectorAll('.heart-fill');
     this.pips = this.root.querySelectorAll('.can-pip');
     this.node('.hud-controls').addEventListener('click', () => action('help'));
   }
@@ -111,7 +108,7 @@ export class RangeHud {
     for (const e of events) {
       switch (e.type) {
         case 'salvage':
-          show(e.tick,75,PARTS[e.partId].name + (PARTS[e.partId].mode === 'bench' ? ' · satchel' : ' · roll'));
+          show(e.tick,75,tagName(PARTS[e.partId]) + (PARTS[e.partId].mode === 'bench' ? ' · satchel' : ' · roll'));
           break;
         case 'respawn': show(e.tick,75,'Protected · 2s'); break;
         case 'pitReset': show(e.tick,75,'Pit cleared'); break;
@@ -126,7 +123,7 @@ export class RangeHud {
           break;
         case 'pistolPickup': show(e.tick,54,'+' + e.rounds + ' Six-Shooter reserve'); break;
         case 'dryClick': show(e.tick,36,'Empty'); break;
-        case 'partSwapped': show(e.tick,36,PARTS[e.partId].name + ' fitted'); break;
+        case 'partSwapped': show(e.tick,36,tagName(PARTS[e.partId]) + ' fitted'); break;
         case 'cansReset': show(e.tick,36,'Targets reset'); break;
       }
     }
@@ -182,7 +179,13 @@ export class RangeHud {
     const gauge = this.node('.hud-bottom-left');
     gauge.classList.toggle('invulnerable',shield);
     gauge.classList.toggle('critical',hp <= 25);
-    this.node('.health-rail i').style.width = hp+'%';
+    if (hp !== this.health) {
+      this.health = hp;
+      this.fills.forEach((fill,i) => {
+        const empty = Math.max(0,Math.min(100,(i+1)*100 - hp*5));
+        fill.style.clipPath = `inset(0 ${empty}% 0 0) fill-box`;
+      });
+    }
     label(this.node('.hud-value'), a?.settings.liveDamage ? Math.ceil(hp)+' HP' : '∞');
     const bag = a?.loot.satchel ?? [];
     const key = JSON.stringify([catalogRevision(),...bag]);

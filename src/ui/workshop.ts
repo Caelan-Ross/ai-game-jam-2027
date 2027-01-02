@@ -3,7 +3,7 @@ import {
   type Part, type SimSnapshot, type WeaponId, type WeaponPlan,
 } from '../sim';
 import { consolePanel, visePanel } from './annexHud';
-import { bolts, origin, safe, seal, slots, stencil, tab, weaponNames } from './hardware';
+import { origin, safe, seal, slots, stencil, tab, weaponNames } from './hardware';
 import { icon, socketIcon, weaponDiagram, type IconName } from './icons';
 import '../styles/workshop.css';
 
@@ -215,7 +215,7 @@ export class Workshop {
     }
     const annexVise = mode === 'vise' && a;
     panel.className = 'overlay-panel plate ' + (annexVise ? 'annex-vise' : mode);
-    panel.innerHTML = bolts + (mode === 'console' && a ? consolePanel(a)
+    panel.innerHTML = (mode === 'console' && a ? consolePanel(a)
       : annexVise ? visePanel(annexVise,s)
       : mode === 'pause' ? pausePanel(s,muted)
       : fittingPanel(s,selected,mode === 'vise'));

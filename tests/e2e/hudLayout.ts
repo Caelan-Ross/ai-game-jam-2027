@@ -24,16 +24,17 @@ export async function checkLayout(page: Page, selector: string) {
   expect(problems).toEqual([]);
 }
 
-/** Except for the reticle, keep the middle 75% of the view clear, including prompts.
+/** Except for the reticle, keep the middle 80% of the view clear, including prompts.
  * The combat canvas carries temporary, world-projected hits and enemy markers. */
 export async function expectClearView(page: Page) {
   const plates = '.hud-layer > :not(canvas,.overlay-backdrop,.reticle,.optic-mark)';
   await checkLayout(page, plates + ',.reticle');
+  await checkLayout(page, '.weapon-slot kbd,.part-chip,.hud-feedback');
   const intrusions = await page.locator(plates).evaluateAll(nodes => {
     const visible = nodes.filter(n => n.getClientRects().length && getComputedStyle(n).visibility === 'visible');
     return visible.filter(n => {
       const box = n.getBoundingClientRect();
-      return box.bottom > innerHeight / 8 && box.top < innerHeight * 7 / 8;
+      return box.bottom > innerHeight * 0.06 && box.top < innerHeight * 0.86;
     }).map(n => n.className);
   });
   expect(intrusions).toEqual([]);

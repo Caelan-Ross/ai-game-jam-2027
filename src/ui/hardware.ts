@@ -68,7 +68,6 @@ export function stencil(text: string) {
     fill="currentColor" fill-rule="evenodd">${paths}</svg></span>`;
 }
 
-export const bolts = '<i class="bolts" aria-hidden="true"></i>';
 export function tab(weapon: WeaponId, active: boolean) {
   return `<button class="btn kit-tab" data-action="kit:${weapon}" aria-pressed="${active}">
     ${icon(weapon)}${weaponNames[weapon]}</button>`;
@@ -76,6 +75,11 @@ export function tab(weapon: WeaponId, active: boolean) {
 
 export function seal(core: boolean) {
   return `<span class="seal ${core ? 'core' : 'fit'}">${icon(core ? 'carry' : 'fit')}${core ? 'Carry' : 'Fit'}</span>`;
+}
+
+// Ground tags and transient fit notices share the same narrow reading area.
+export function tagName(part: Part) {
+  return part.id === 'magnet_mag' ? 'Magnet Magazine' : part.name;
 }
 
 export function origin(part: Part) {
