@@ -195,9 +195,11 @@ test('a hostile gunner takes cover, peeks, telegraphs, attacks and ducks to relo
   await aim(page,{ ...body,y:1.18 });
   await key(page,'Enter');
   await until(page,s => s.annex?.enemies[0]?.state==='stagger','body hit interrupts a Light');
-  await until(page,s => !s.weapon.cycleTicks,'bolt returns');
-  await key(page,'Enter');
-  await until(page,s => s.annex?.enemies[0]?.state==='dead','second body hit kills');
+  for (const hp of [96,60,24]) {
+    await until(page,s => !s.weapon.cycleTicks && s.annex?.enemies[0].hp===hp,'36 damage and a full bolt cycle');
+    await key(page,'Enter');
+  }
+  await until(page,s => s.annex?.enemies[0]?.state==='dead','fourth body hit kills');
   expect((await pit(page)).loot.kills).toBe(1);
 });
 
@@ -222,7 +224,7 @@ test('Pipe and Flame attack each other, Rail hunts Pipe, and the player can spec
   expect((await pit(page)).recent.some(c=>c.victim===0)).toBe(false);
 });
 
-test('a weak hit bursts into two actual attachments and ammo, with Fit pickup and Carry-to-vise exchange', async ({ page }) => {
+test('three weak hits release two actual attachments and ammo, with Fit pickup and Carry-to-vise exchange', async ({ page }) => {
   await enter(page);
   await key(page,'KeyN');
   await action(page,'mode:passive');
@@ -231,10 +233,31 @@ test('a weak hit bursts into two actual attachments and ammo, with Fit pickup an
   await action(page,'deploy');
   const [gunner] = (await pit(page)).enemies;
   await aim(page,gunner.weak);
+  // Observe what actually reaches the HUD canvas, including the multiplier
+  // glyph. Restore its original paint method on the first critical label.
+  const caption = await page.evaluateHandle(() => {
+    const ctx = document.querySelector<HTMLCanvasElement>('.fight-captions')!.getContext('2d')!;
+    const paint = ctx.fillText, label = { text:'' };
+    ctx.fillText = (...args) => {
+      if (args[0].includes('×')) {
+        label.text = args[0];
+        ctx.fillText = paint;
+      }
+      paint.apply(ctx,args);
+    };
+    return label;
+  });
+  for (const hp of [66,12]) {
+    await key(page,'Enter');
+    await until(page,s=>s.annex?.enemies[0].hp===hp && !s.weapon.cycleTicks,'one 54-damage critical and no early drop');
+    expect((await pit(page)).loot.kills).toBe(0);
+  }
+  expect(await caption.evaluate(label=>label.text)).toBe('54 ×1.5');
+  await caption.dispose();
   await key(page,'Enter');
-  await until(page,s => s.annex?.loot.kills===1,'one critical bolt hit');
+  await until(page,s => s.annex?.loot.kills===1,'third critical bolt hit');
   const a=await pit(page);
-  expect(a.recent).toContainEqual(expect.objectContaining({ kind:'impact', zone:'weak', amount:144 }));
+  expect(a.recent).toContainEqual(expect.objectContaining({ kind:'impact', zone:'weak', amount:54, critMultiplier:1.5 }));
   expect(a.loot.drops).toHaveLength(3);
   expect(a.loot.drops.some(d=>d.velocity.y>0)).toBe(true);
   await until(page,s => s.annex!.loot.drops.every(d=>d.settled && d.bounces>0),'hardware bounces and settles');
@@ -286,7 +309,7 @@ test('enemy ammunition only feeds a moving Magnet Magazine and cannot cross bays
   await until(page,s=>s.weapon.active==='revolver' && !s.weapon.drawTicks,'draw Gate Six');
   await place(page,32,0);
   await aim(page,(await pit(page)).enemies[0].weak);
-  for (let i=0; i<3 && !(await pit(page)).loot.kills; i++) {
+  for (let i=0; i<4 && !(await pit(page)).loot.kills; i++) {
     await key(page,'Enter');
     await until(page,s=>!!s.weapon.cycleTicks,'fire');
     await until(page,s=>!s.weapon.cycleTicks,'cycle');
@@ -421,7 +444,7 @@ test.describe('precise physical contacts', () => {
     await page.keyboard.up('Enter');
     const s=await frames(page,224);
     expect(s.annex!.recent).toContainEqual(expect.objectContaining({ kind:'break',victim:captain.id }));
-    expect(s.annex!.enemies[0]).toMatchObject({ guard:false,guardBroken:true,hp:captain.maxHp-68,state:'idle' });
+    expect(s.annex!.enemies[0]).toMatchObject({ guard:false,guardBroken:true,hp:captain.maxHp-34,state:'idle' });
   });
 
   test('a lodged harpoon pulses rust, then a tether visibly reels the Light while the Heavy stays planted', async ({ page }) => {
@@ -430,7 +453,7 @@ test.describe('precise physical contacts', () => {
     await spawn(page,'brakeman');
     await key(page,'KeyF');
     await until(page,s=>s.fx.tools.some(d=>d.latched&&d.enemyId===1&&d.kind==='impale'),'barb lodged in armour');
-    await until(page,s=>s.annex!.recent.some(c=>c.kind==='status'&&c.amount===4),'rust ticks');
+    await until(page,s=>s.annex!.recent.some(c=>c.kind==='status'&&c.amount===2),'rust ticks');
     const impaled=await snapshot(page);
     expect(impaled.annex!.enemies[0].statuses.rust).toBeTruthy();
     expect(impaled.fx.tools[0].latched).toBe(true);
@@ -482,6 +505,12 @@ test.describe('precise physical contacts', () => {
     await until(page,s=>s.weapon.plan.partIds[6]==='tow_hook','seat pulley');
     await key(page,'KeyQ');
     await aim(page,(await pit(page)).enemies[0].weak);
+    // Soften the gunner before launching the hook. The last shot must kill
+    // during its flight, leaving the original tug and breakaway windows intact.
+    for (const hp of [66,12]) {
+      await key(page,'Enter');
+      await until(page,s=>s.annex?.enemies[0].hp===hp && !s.weapon.cycleTicks,'prepare the hooked target');
+    }
     await freeze(page);
     await key(page,'KeyF');
     expect((await frames(page,64)).fx.tools[0]).toMatchObject({ enemyId:1,phase:'flight' });

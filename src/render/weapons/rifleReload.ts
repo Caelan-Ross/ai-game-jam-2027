@@ -3,6 +3,7 @@ import { FIXED_HZ } from '../../sim';
 import { PALETTE as P } from '../lowPolyFactory';
 import { ScrapKit, disposeHardware } from './frames';
 import { turned } from './machining';
+import { poseBolt } from './parts/action';
 import type { WeaponAssembly } from './registry';
 import type { ReloadHand } from './reloadHand';
 
@@ -14,16 +15,14 @@ function workAction(handle: Object3D, age: number) {
   const lift = smoothstep(age,0.149,0.198) - smoothstep(age,0.299,0.35);
   const pull = smoothstep(age,0.198,0.245) - smoothstep(age,0.258,0.299);
   const moving = handle.parent!;
-  if (handle.name === 'bolt-grip') {
-    moving.rotation.z = -0.89*lift;
-    moving.position.z = 0.078 + 0.183*pull;
-  } else if (handle.name === 'ratchet-grip') {
+  if (handle.name === 'bolt-grip') return { lift, travel: poseBolt(moving,lift,pull) };
+  if (handle.name === 'ratchet-grip') {
     moving.rotation.z += 1.17*lift + 0.32*pull;
   } else {
     moving.rotation.z = 0.31*lift;
     moving.position.z = 0.099 + 0.167*pull;
   }
-  const rest = handle.name === 'bolt-grip' ? 0.078 : handle.name === 'ram-grip' ? 0.099 : moving.position.z;
+  const rest = handle.name === 'ram-grip' ? 0.099 : moving.position.z;
   return { lift, travel: moving.position.z-rest };
 }
 

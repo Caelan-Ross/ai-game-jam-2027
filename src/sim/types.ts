@@ -81,7 +81,8 @@ export type SimEvent = { tick: number; source: 'player' | 'range' } & (
   | { type: 'combat'; cue: CombatCue }
   | { type: 'salvage'; partId: string }
   | Kind<'lootClatter' | 'respawn' | 'pitReset'>
-  | Kind<'playerJump' | 'playerLand' | 'playerStep' | 'spearSwing' | 'spearGuard'>
+  | { type: 'playerStep'; sprinting: boolean }
+  | Kind<'playerJump' | 'playerLand' | 'spearSwing' | 'spearGuard'>
 );
 
 export function direction(yaw: number, pitch: number): Vec3 {

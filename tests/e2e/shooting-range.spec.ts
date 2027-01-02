@@ -689,6 +689,7 @@ test.describe('attachment impact frames', () => {
       expect(await opacity()).toBe(1);
       await page.mouse.down({button:'right'});
       const mid = await timed(page,80);
+      expect(mid.lastSound).toBe('adsIn');
       expect(mid.adsBlend).toBeGreaterThan(0.15);
       expect(mid.adsBlend).toBeLessThan(0.85);
       expect(await opacity()).toBeCloseTo(1-mid.adsBlend,5);
@@ -697,6 +698,7 @@ test.describe('attachment impact frames', () => {
       expect(await opacity()).toBe(0);
       await page.mouse.up({button:'right'});
       const reverse = await timed(page,64);
+      expect(reverse.lastSound).toBe('adsOut');
       expect(reverse.adsBlend).toBeGreaterThan(0);
       expect(reverse.adsBlend).toBeLessThan(1);
       expect(await opacity()).toBeCloseTo(1-reverse.adsBlend,5);
@@ -863,15 +865,12 @@ test.describe('attachment impact frames', () => {
     const shot = await timed(page,48);
     expect(shot.camera).toEqual(start.camera);
     expect(shot.pose.z-start.pose.z).toBeGreaterThan(0.035);
-    expect(shot.fx.ejected).toBe(1);
+    expect(shot.fx.ejected).toBe(0);
     expect(shot.fx.impacts).toHaveLength(0);
     expect(shot.range.cans[2].position).toEqual(start.range.cans[2].position);
     await expect(score(page)).toHaveText('CANS: 0 / 5');
-    const shell = shot.fx.cases[0], slug = shot.fx.bullets[0];
-    onSocket(slug); onSocket(shell);
-    expect(shell.startNdc[0]).toBeGreaterThan(slug.startNdc[0]+0.1);
-    expect(shell.velocity[0]).toBeGreaterThan(0);
-    expect(shell.velocity[1]).toBeGreaterThan(0);
+    const slug = shot.fx.bullets[0];
+    onSocket(slug);
     expect(slug.position[2]).toBeLessThan(slug.start[2]);
     expect(slug.position[2]).toBeGreaterThan(slug.end[2]);
     expect(distance(slug.trail[0],slug.trail[1])).toBeGreaterThan(0.1);
@@ -879,10 +878,23 @@ test.describe('attachment impact frames', () => {
     expect(air.bullets).toHaveLength(0);
     expect(air.impacts).toContainEqual(expect.objectContaining({kind:'can',canId:2}));
     await expect(score(page)).toHaveText('CANS: 1 / 5');
-    expect(air.cases[0].rotation).not.toEqual(shell.rotation);
-    expect(air.cases[0].velocity[1]).toBeLessThan(shell.velocity[1]);
-    const bounced = (await timed(page,640)).fx;
-    expect(bounced.cases[0].bounces).toBeGreaterThan(0);
+    expect(air.cases).toHaveLength(0);
+    const rear = await timed(page,176);
+    expect(rear.fx.ejected).toBe(1);
+    const shell = rear.fx.cases[0];
+    onSocket(shell);
+    expect(shell.startNdc[0]).toBeGreaterThan(slug.startNdc[0]+0.1);
+    expect(shell.velocity[0]).toBeGreaterThan(0);
+    expect(shell.velocity[1]).toBeGreaterThan(0);
+    const spin = (await timed(page,128)).fx.cases[0];
+    expect(spin.rotation).not.toEqual(shell.rotation);
+    expect(spin.velocity[1]).toBeLessThan(shell.velocity[1]);
+    // The first floor contact is about 0.8 s after ejection. Sample the
+    // actual bounce, allowing for the render phase relative to the 60 Hz tick.
+    let bounced = (await timed(page,512)).fx;
+    for (let i=0; i<5 && !bounced.clinks; i++) bounced = (await timed(page,64)).fx;
+    expect(bounced.cases[0].bounces).toBe(1);
+    expect(bounced.cases[0].velocity[1]).toBeGreaterThan(0);
     expect(bounced.clinks).toBe(1);
     await timed(page,128);
     await key(page,'KeyR');
@@ -957,6 +969,7 @@ test.describe('attachment impact frames', () => {
     }
     await key(page,'Enter');
     const dry = await timed(page,48);
+    expect(dry.lastSound).toBe('dryClick');
     expect(dry.range.totalShots).toBe(30);
     expect(dry.weapon.ammo.revolver).toEqual({loaded:0,reserve:0});
     await expect(page.locator('.hud-feedback')).toContainText('blue pistol box');
@@ -1024,10 +1037,24 @@ test.describe('attachment impact frames', () => {
     expect(distance(follow.fx.tools[0].position,[can.x,can.y+0.2,can.z])).toBeLessThan(0.25);
     expect(distance(follow.fx.tools[0].position,contact.fx.tools[0].position)).toBeGreaterThan(0.05);
     const feeding = await timed(page,2160);
-    expect(feeding.instruments!.loaded).toBe(true);
+    expect(feeding.reload).toMatchObject({ active:true, phase:'lift', contact:'harpoon' });
+    expect(feeding.reload.contactError).toBeLessThan(1e-6);
+    expect(feeding.instruments!.loaded).toBe(false);
+    expect(feeding.instruments!.latch).toBeLessThan(-1);
+    expect(feeding.instruments!.grip).not.toBeNull();
     expect(feeding.instruments!.progress).toBeGreaterThan(0.2);
     expect(feeding.instruments!.needle).toBeGreaterThan(0.55);
-    expect((await timed(page,1504)).instruments).toMatchObject({ loaded:true, needle:1, progress:0 });
+    const press = await timed(page,704);
+    expect(press.reload).toMatchObject({ phase:'press', contact:'harpoon' });
+    expect(press.instruments!.progress).toBeCloseTo(-0.018);
+    const seat = await timed(page,208);
+    expect(seat.lastSound).toBe('harpoonSeat');
+    expect(seat.instruments).toMatchObject({ loaded:true, progress:0 });
+    expect(seat.instruments!.latch).toBeCloseTo(0);
+    const recovered = await timed(page,592);
+    expect(recovered.instruments).toMatchObject({ loaded:true, needle:1, progress:0 });
+    expect(recovered.reload.hand).toEqual(ready.reload.hand);
+    expect(recovered.weapon.ammo).toEqual(ready.weapon.ammo);
     await key(page,'KeyT');
     await page.evaluate(() => window.__RANGE_DEBUG__.setLook(0.034,0.004));
     expect((await timed(page,64)).fx.tools).toHaveLength(0);
@@ -1036,6 +1063,39 @@ test.describe('attachment impact frames', () => {
     expect(wall).toMatchObject({ latched:true, canId:null });
     expect(wall.position[2]).toBeLessThan(-13);
     expect((await timed(page,320)).fx.tools[0].position).toEqual(wall.position);
+  });
+
+  test('switching weapons and both fitting menus cancel a hand-carried spare', async ({ page }) => {
+    await engage(page);
+    await freeze(page);
+    const home = (await snapshot(page)).reload.hand;
+    for (const keyCode of ['Digit2','KeyQ','KeyE']) {
+      await key(page,'KeyF');
+      for (let i=0; i<33; i++) await page.clock.fastForward(80);
+      expect((await snapshot(page)).reload.contact).toBe('harpoon');
+      if (keyCode === 'KeyE') await jump(page,'at-vise');
+      await key(page,keyCode);
+      const interrupted = await timed(page,48);
+      expect(interrupted.reload.contact).toBeNull();
+      if (keyCode === 'Digit2') {
+        expect(interrupted.weapon.active).toBe('revolver');
+        expect(interrupted.lastSound).toBe('weaponSwitch');
+        await timed(page,240);
+        await key(page,'Digit1');
+      } else {
+        expect(interrupted.overlay).toBe(keyCode === 'KeyQ' ? 'field' : 'vise');
+        expect(interrupted.instruments!.grip).toBeNull();
+        await key(page,keyCode);
+      }
+      const back = await timed(page,352);
+      expect(back.weapon.active).toBe('rifle');
+      expect(back.instruments!.loaded).toBe(false);
+      expect(back.reload.hand).toEqual(home);
+      for (let i=0; i<15; i++) await page.clock.fastForward(80);
+      const ready = await snapshot(page);
+      expect(ready.lastSound).not.toBe('harpoonSeat');
+      expect(ready.instruments).toMatchObject({ loaded:true, needle:1, progress:0 });
+    }
   });
 
   test('the winch plays out cable between the guide and hook, latches a can and winds back onto the spool', async ({ page }) => {
@@ -1709,9 +1769,10 @@ test('held weapon gestures yield to fire, reload, ADS, movement, a jump, swap an
   await until(page, s => s.weapon.ads && s.idle.weight === 0, 'ADS interrupts the cant');
   await page.mouse.up({ button: 'right' });
   await flourish(page);
-  await page.keyboard.down('ShiftLeft');
   await page.keyboard.down('KeyW');
-  await until(page, s => s.player.sprinting && s.idle.weight === 0 && s.lastSound === 'footstep', 'grounded sprint');
+  await until(page, s => !s.player.sprinting && s.idle.weight === 0 && s.lastSound === 'footstep', 'walking heel');
+  await page.keyboard.down('ShiftLeft');
+  await until(page, s => s.player.sprinting && s.idle.weight === 0 && s.lastSound === 'sprintStep', 'grounded sprint');
   await page.keyboard.up('KeyW');
   await page.keyboard.up('ShiftLeft');
   await flourish(page);

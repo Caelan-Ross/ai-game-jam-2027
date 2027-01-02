@@ -245,7 +245,7 @@ describe('player weapons against posed enemies', () => {
     const gun = rifle('choke_cone', 'spade_stock', 'split_chute');
     const attack = gun.step({ primaryPressed: true, ads: true }, 100, 0, 0, events)!;
     const b = s.step(input(1, { attack }));
-    expect(b.enemies.map(p => p.maxHp - p.hp)).toEqual([72, 72, 0]);
+    expect(b.enemies.map(p => p.maxHp - p.hp)).toEqual([36, 36, 0]);
     const event = events.find(e => e.type === 'shot')!;
     expect(event.traces).toHaveLength(1);
     expect(event.traces![0].flightTicks).toBeGreaterThan(0);
@@ -270,7 +270,7 @@ describe('player weapons against posed enemies', () => {
     expect(attack.traces).toHaveLength(6);
     expect(attack.traces![0].end.z).toBeCloseTo(ANNEX_SPAWN.z - 12);
     expect(preview.guides).toEqual(attack.traces!.slice(1).map(t => t.end));
-    expect(fired.enemies[0].maxHp - fired.enemies[0].hp).toBeCloseTo(72 / 5);
+    expect(fired.enemies[0].maxHp - fired.enemies[0].hp).toBeCloseTo(36 / 5);
     expect(fired.cues.filter(c => c.kind === 'impact')).toHaveLength(1);
   });
 
@@ -289,7 +289,7 @@ describe('player weapons against posed enemies', () => {
     const broken = s.step(input(6, { attack: thrust('breaker_wedge') }));
     expect(broken.cues.map(c => c.kind)).toEqual(['break', 'impact']);
     const p = broken.enemies[0];
-    expect(p.maxHp - p.hp).toBe(68);
+    expect(p.maxHp - p.hp).toBe(34);
     expect(p).toMatchObject({ guard: false, guardBroken: true, state: 'idle' });
     expect(s.step(input(7, { attack: alt('tow_hook') })).enemies[0].position).toEqual(p.position);
   });
@@ -313,10 +313,10 @@ describe('player weapons against posed enemies', () => {
       const weak = s.getSnapshot().enemies[0].weak;
       const attack = aimed(shot('survey_barrel'), weak);
       const open = s.step(input(1, { attack, settledTicks })).enemies[0];
-      expect(open.maxHp - open.hp).toBe(144);
+      expect(open.maxHp - open.hp).toBe(54);
       const finish = { ...aimed(shot(), weak), shotId: 2 };
       const p = s.step(input(1 + gap, { attack: finish, settledTicks })).enemies[0];
-      expect(p.maxHp - p.hp).toBe(288);
+      expect(p.maxHp - p.hp).toBe(108);
       expect(p.guard).toBe(!duration);
       expect(p.state).toBe('idle');
       if (duration) {
@@ -327,7 +327,7 @@ describe('player weapons against posed enemies', () => {
     },
   );
 
-  it('clears the weak pair after a miss or a blocked body shot and never doubles head hits', () => {
+  it('clears the weak pair after a miss or a blocked body shot and never multiplies head hits', () => {
     const s = new EnemySim();
     s.spawn('rail_captain', at(32, -3.4));
     const weak = s.getSnapshot().enemies[0].weak;
@@ -336,7 +336,16 @@ describe('player weapons against posed enemies', () => {
       const p = s.step(input(i * 6 + 1, { attack: { ...attack, shotId: i + 1 } })).enemies[0];
       expect(p.statuses.shear).toBeUndefined();
     }
-    expect(s.getSnapshot().enemies[0].hp).toBe(EnemyRegistry.rail_captain.hp - 54);
+    expect(s.getSnapshot().enemies[0].hp).toBe(EnemyRegistry.rail_captain.hp - 22.5);
+  });
+
+  it('attaches a harpoon to the weak collider without awarding a firearm critical', () => {
+    const s = new EnemySim();
+    s.spawn('fan_gunner', at(32, -3.4));
+    const attack = aimed(alt('rusted_harpoon'), s.getSnapshot().enemies[0].weak);
+    const hit = s.step(input(1, { attack })).cues.find(c => c.kind === 'impact');
+    expect(hit).toMatchObject({ amount: 9, zone: 'weak' });
+    expect(hit?.critMultiplier).toBeUndefined();
   });
 
   it('keeps a single rust and scorch schedule, including final pulses and launcher FX timing', () => {
@@ -354,7 +363,7 @@ describe('player weapons against posed enemies', () => {
     for (let tick = 31; tick <= 210; tick++) {
       for (const c of s.step(input(tick)).cues) if (c.kind === 'status') pulses.push([tick, c.amount]);
     }
-    expect(pulses).toEqual([[31, 4], [32, 3], [61, 4], [62, 3], [91, 4], [92, 3], [121, 4], [122, 3], [151, 4], [181, 4]]);
+    expect(pulses).toEqual([[31, 2], [32, 1.5], [61, 2], [62, 1.5], [91, 2], [92, 1.5], [121, 2], [122, 1.5], [151, 2], [181, 2]]);
     expect(s.getSnapshot().enemies[0].statuses).toEqual({});
   });
 
@@ -363,7 +372,7 @@ describe('player weapons against posed enemies', () => {
     for (const x of [31.65, 32.35]) s.spawn('sweeper', at(x, 1));
     s.spawn('brakeman', at(31.65, 0));
     const b = s.step(input(1, { attack: thrust('stove_fork') }));
-    expect(b.enemies.map(p => p.maxHp - p.hp)).toEqual([34, 34, 0]);
+    expect(b.enemies.map(p => p.maxHp - p.hp)).toEqual([17, 17, 0]);
     expect(run(s, 35).enemies.map(p => p.state)).toEqual(['pinned', 'pinned', 'idle']);
     expect(run(s, 1).enemies.map(p => p.state)).toEqual(['idle', 'idle', 'idle']);
   });
@@ -384,10 +393,13 @@ describe('player weapons against posed enemies', () => {
     const s = new EnemySim();
     s.spawn('bell_runner', at(32, -3));
     const weak = s.getSnapshot().enemies[0].weak;
-    const b = s.step(input(1, { attack: aimed(shot(), weak) }));
+    const first = s.step(input(1, { attack: aimed(shot(), weak) }));
+    expect(first.enemies[0].hp).toBe(42);
+    expect(first.cues.some(c => c.kind === 'death')).toBe(false);
+    const b = s.step(input(55, { attack: { ...aimed(shot(), weak), shotId: 2 } }));
     expect(b.cues.filter(c => c.kind === 'death')).toHaveLength(1);
     expect(b.enemies[0]).toMatchObject({ hp: 0, state: 'dead', parts: ['fan_wheel', 'scrap_bell'], statuses: {} });
-    expect(s.step(input(2, { attack: shot() })).cues).toHaveLength(0);
+    expect(s.step(input(56, { attack: shot() })).cues).toHaveLength(0);
     expect(run(s, 58).enemies).toHaveLength(1);
     expect(run(s, 1).enemies).toHaveLength(0);
   });
@@ -562,7 +574,7 @@ describe('posed damage volumes', () => {
       s.spawn(role, at(32, -3.4));
       const weak = s.getSnapshot().enemies[0].weak;
       const b = s.step(input(1, { attack: aimed(shot('ratchet'), weak) }));
-      expect(b.cues.find(c => c.kind === 'impact'), role).toMatchObject({ amount: 18, zone: 'weak' });
+      expect(b.cues.find(c => c.kind === 'impact'), role).toMatchObject({ amount: 7.5, zone: 'weak', critMultiplier: 1.5 });
     }
   });
 

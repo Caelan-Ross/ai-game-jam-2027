@@ -33,7 +33,7 @@ const SPRINT_FOV_BONUS = 4;
 const heldActions = ['sprint', 'aim', 'KeyW', 'KeyA', 'KeyS', 'KeyD'];
 
 const sounds: Partial<Record<SimEvent['type'], RangeSoundId | AnnexSoundId>> = {
-  playerJump: 'jump', playerLand: 'land', playerStep: 'footstep', reloadStart: 'reloadStart',
+  playerJump: 'jump', playerLand: 'land', reloadStart: 'reloadStart',
   dryClick: 'dryClick', weaponSwitch: 'weaponSwitch', ammoPickup: 'ammoPickup', cansReset: 'cansReset',
   ratchetJam: 'ratchetJam', ratchetVent: 'ratchetVent', spearSwing: 'spearSwing', spearGuard: 'spearGuard',
   guardHit: 'spearGuard', pistolPickup: 'pistolPickup',
@@ -42,6 +42,7 @@ const sounds: Partial<Record<SimEvent['type'], RangeSoundId | AnnexSoundId>> = {
 
 function sound(e: SimEvent) {
   switch (e.type) {
+    case 'playerStep': return e.sprinting ? 'sprintStep' : 'footstep';
     case 'shot': return e.audioCue ?? (e.weapon === 'revolver' ? 'gate_six' : 'boltShot');
     case 'anchorChange': return e.state === 'miss' ? 'dryClick' : e.state === 'ripping' ? 'clampStrain' : 'benchClamp';
     case 'reloadSeat': return e.final ? 'reloadSeat' : 'roundSeat';
@@ -120,6 +121,7 @@ export class GameApp {
   private effects: { events: SimEvent[]; eye: T.Vector3 }[] = [];
 
   constructor(private readonly canvas: HTMLCanvasElement, environment: T.DataTexture) {
+    this.weapon.onHarpoonSeat = () => this.audio.play('harpoonSeat');
     this.weapon.onBrassClink = count => this.audio.play(count > 1 ? 'brassSpill' : 'brassClink');
     this.world.scene.add(this.body.rig.root);
     this.renderer = createWebGLRenderer(canvas);
@@ -486,6 +488,7 @@ export class GameApp {
         this.sim.setPaused(false);
       }
       this.overlay = code === 'KeyE' ? 'vise' : 'field';
+      this.resizePending = true; // Stow a hand-carried spare before the annex freezes.
       this.audio.play(this.overlay === 'vise' ? 'benchClamp' : 'uiDetent');
       this.releasePointer();
       this.clearControls();
@@ -587,6 +590,9 @@ export class GameApp {
     }
     this.lastZoom = w.zoom;
     this.lastGuard = w.guarding;
+    if (this.lastAds !== w.ads && this.engaged && !this.overlay && !w.drawTicks && !w.fit && w.active !== 'spear') {
+      this.audio.play(w.ads ? 'adsIn' : 'adsOut');
+    }
     this.lastAds = w.ads;
     const stationary = !this.resizePending && s.tick > this.redrawUntil && !this.effects.length && !this.fx.active;
     const suspended = s.paused || this.overlay === 'console' || s.annex && this.overlay === 'vise';
@@ -611,7 +617,8 @@ export class GameApp {
     this.hud.drawCombat(s,this.camera);
     if (this.body.update(s, alpha, dt)) this.world.sun.shadow.needsUpdate = true;
     this.weapon.lightFrom(this.camera);
-    this.weapon.update(s, this.camera.aspect, dt, this.interruptIdle || !!this.overlay);
+    this.weapon.update(s, this.camera.aspect, dt, this.interruptIdle || !!this.overlay,
+      this.overlay === 'field' || this.overlay === 'vise');
     this.hud.setSightBlend(this.weapon.adsBlend, w.active === 'rifle' && w.plan.partIds[4] === 'tube_sight');
     this.interruptIdle = false;
     this.fx.update(dt,s.tick,s.reducedShake,this.effects);

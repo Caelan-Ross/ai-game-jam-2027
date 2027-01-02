@@ -65,11 +65,15 @@ describe('machined auxiliary rail mechanisms', () => {
     } else {
       expect(needle.rotation.z).toBeGreaterThan(ready+3);
       update(100);
-      expect(projectile.visible).toBe(true);
-      expect(projectile.position.z-rest.z).toBeGreaterThan(0.3);
+      // The bare rail has no support hand. Never auto-feed a floating
+      // shaft into the trough, even once the carriage reaches its stop.
+      expect(projectile.visible).toBe(false);
+      expect(node('harpoon-latch').rotation.z).toBeLessThan(-1);
       update(70);
-      expect(projectile.position.z-rest.z).toBeLessThan(0.1);
+      expect(node('harpoon-carriage').position.z).toBeCloseTo(0);
+      expect(projectile.visible).toBe(false);
       update(38);
+      expect(node('harpoon-latch').rotation.z).toBeCloseTo(0);
     }
     expect(sim.getSnapshot().weapon.toolCooldowns[id]).toBe(1);
     update(1);

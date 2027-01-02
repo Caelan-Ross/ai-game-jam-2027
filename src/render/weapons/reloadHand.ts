@@ -2,7 +2,7 @@ import { Bone, BufferAttribute, MathUtils, Mesh, Object3D, Quaternion, Skeleton,
 
 const { smoothstep } = MathUtils;
 
-/** Both reloads borrow the actual support hand. The fingers follow the
+/** Reloads borrow the actual support hand. The fingers follow the
  * working surface while the forearm pivots about the wrist wrap. */
 export class ReloadHand {
   private readonly home: Object3D;
@@ -27,6 +27,7 @@ export class ReloadHand {
     const weights = new BufferAttribute(new Float32Array(positions.count*4),4);
     const spread = new BufferAttribute(new Float32Array(positions.count*3),3);
     const pinch = new BufferAttribute(new Float32Array(positions.count*3),3);
+    const shaft = new BufferAttribute(new Float32Array(positions.count*3),3);
     for (let i=0; i<positions.count; i++) {
       const point = this.direction.fromBufferAttribute(positions,i);
       // Loosen between contacts or curl tighter on a single cartridge.
@@ -36,12 +37,21 @@ export class ReloadHand {
       spread.setXYZ(i,0.082*finger-0.034*thumb,0.038*thumb-0.04*finger,0);
       const curl = 0.43*smoothstep(-point.z,0.01,0.074);
       pinch.setXYZ(i,-point.x*curl,-point.y*curl,0);
+      // Wrap the whole palm and all four fingers around the narrow leather
+      // grip. Preserve the wrist and the thickness of the outside knuckles.
+      const radius = Math.hypot(point.x,point.y);
+      // Flat faces span a chord inside the vertex radius. Allow extra
+      // room on the broad thumb web so its edges just graze the 30 mm wrap.
+      const inner = 0.0302 + 0.0021*smoothstep(-point.x,-0.005,0.02);
+      const tighten = Math.min(0.028,Math.max(0,radius-inner)) * (1-smoothstep(radius,0.095,0.17));
+      const scale = -tighten/Math.max(radius,0.001);
+      shaft.setXYZ(i,point.x*scale,point.y*scale,0);
       const flex = smoothstep(point.sub(wrist).dot(this.axis),0.008,0.16);
       indices.setY(i,1);
       weights.setXY(i,1-flex,flex);
     }
     geometry.morphTargetsRelative = true;
-    geometry.morphAttributes.position = [spread,pinch];
+    geometry.morphAttributes.position = [spread,pinch,shaft];
     geometry.setAttribute('skinIndex',indices);
     geometry.setAttribute('skinWeight',weights);
     this.mesh = new SkinnedMesh(geometry,glove.material);
@@ -53,7 +63,7 @@ export class ReloadHand {
     hand.remove(glove).add(this.mesh);
   }
 
-  set(parent: Object3D, open: number, reach = 1, pinch = 0) {
+  set(parent: Object3D, open: number, reach = 1, pinch = 0, shaft = 0) {
     const { hand } = this;
     if (hand.parent !== parent) parent.add(hand);
     hand.position.copy(this.rest).lerp(this.target,reach);
@@ -66,6 +76,7 @@ export class ReloadHand {
     this.forearm.quaternion.slerp(this.inverse.identity(),1-reach);
     this.mesh.morphTargetInfluences![0] = open;
     this.mesh.morphTargetInfluences![1] = pinch;
+    this.mesh.morphTargetInfluences![2] = shaft;
   }
 
   reset() {

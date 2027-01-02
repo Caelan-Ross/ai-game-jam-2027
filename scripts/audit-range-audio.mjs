@@ -10,10 +10,23 @@ const heavy = ['boltShot', 'pileShot', 'slag_three'];
 const rapid = ['ratchetShot', 'fan_wheel', 'flash_drum'];
 const scenes = {};
 for (const id of [...heavy, ...rapid, 'gate_six']) scenes[id] = { ms: 500, events: [[0, id]] };
+// Retain equal half-second gun comparisons above and measure the entire
+// long action separately. Step spacing follows the range stride at 4.1/6.1 m/s.
+scenes.boltCycle = { ms: 900, events: [[0, 'boltShot']] };
+scenes.walk = { ms: 1472, events: Array.from({ length: 4 }, (_, i) => [368 * i, 'footstep']) };
+scenes.sprint = { ms: 1240, events: Array.from({ length: 5 }, (_, i) => [248 * i, 'sprintStep']) };
+scenes.landing = { ms: 300, events: [[0, 'land']] };
+scenes.handling = { ms: 1420, events: [
+  [0, 'weaponSwitch'], [230, 'adsIn'], [495, 'dryClick'], [708, 'adsOut'],
+  [910, 'altHarpoon'], [1290, 'harpoonSeat'],
+] };
+scenes.runningFire = { ms: 1240, events: [
+  ...scenes.sprint.events, ...Array.from({ length: 6 }, (_, i) => [150 * i, 'fan_wheel']),
+] };
 scenes.reload = { ms: 1650, events: [[0, 'reloadStart'], [1200, 'reloadSeat']] };
 scenes.cylinder = { ms: 1250, events: [[0, 'reloadStart'], [400, 'roundSeat'], [800, 'reloadSeat']] };
 scenes.jam = { ms: 500, events: [[0, 'ratchetJam']] };
-scenes.press = { ms: 1050, events: [[0,'pileShot'],[0,'metalHit'],[488,'brassClink'],[667,'pileShot']] };
+scenes.press = { ms: 1140, events: [[0,'pileShot'],[0,'metalHit'],[488,'brassClink'],[667,'pileShot']] };
 scenes.seizure = { ms: 1160, events: [
   ...Array.from({ length: 12 }, (_, i) => [[50 * i, 'ratchetShot'], [50 * i, 'metalHit']]).flat(),
   [550, 'ratchetJam'], [512, 'brassClink'], [639, 'brassClink'], [770, 'brassClink'],
@@ -40,15 +53,17 @@ scenes.hook = { ms: 3400, events: [
   [0, 'altTowHook'], [400, 'canHit'], [1000, 'hookTug'], [1300, 'hookRip'],
 ] };
 scenes.pistol = { ms: 500, events: [[0, 'pistolPickup']] };
-const segments = { flame: 9800, hook: 12200, pistol: 15600 };
-scenes.audition = { ms: 16100, events: [
+const segments = { flame: 9800, hook: 12200, pistol: 15600, walk: 16100, sprint: 17572,
+  landing: 19250, handling: 19600, runningFire: 21020, seizure: 22500, press: 23660 };
+scenes.audition = { ms: 24800, events: [
   [0, 'uiDetent'], [95, 'weaponSwitch'], [240, 'boltShot'], [240, 'metalHit'],
-  [850, 'reloadStart'], [2050, 'reloadSeat'], [2540, 'pileShot'], [2540, 'canHit'],
+  [1140, 'reloadStart'], [2340, 'reloadSeat'], [2800, 'pileShot'], [2800, 'canHit'],
   [3210, 'slag_three'], [3210, 'metalHit'], [3750, 'gate_six'], [3750, 'canHit'],
   [4130, 'reloadStart'], [4297, 'brassSpill'], [4530, 'roundSeat'], [4930, 'reloadSeat'],
   ...Array.from({ length: 6 }, (_, i) => [5400 + 150 * i, 'fan_wheel']),
   [6320, 'flash_drum'], [6620, 'flash_drum'], [6920, 'flash_drum'],
   [7150, 'footstep'], [7460, 'footstep'], [7570, 'spearSwing'], [7640, 'spearHit'], [7890, 'spearGuard'],
+  [18812, 'jump'], [22300, 'ratchetShot'], [23400, 'dryClick'],
   ...scenes.busy.events.map(([ms, id]) => [8100 + ms, id]),
   ...Object.entries(segments).flatMap(([name, start]) => scenes[name].events.map(([ms, id]) => [start + ms, id])),
 ] };
@@ -138,7 +153,7 @@ function truePeak(samples) {
 // Non-overlapping one-second FFTs. Zero-pad the last block, then use Parseval
 // to sum one-sided band powers relative to total signal power across both ears.
 const bands = { sub: [59, 82], body: [250, 600], scoop: [1000, 1400], breech: [2200, 2400], presence: [2500, 4500],
-  hiss: [4500, 8500] };
+  hiss: [4500, 8500], heel: [65, 135], grit: [300, 1400] };
 function powers(channels) {
   const totals = Object.fromEntries(Object.keys(bands).map(key => [key, 0]));
   const size = 65536;
@@ -221,6 +236,10 @@ console.table(Object.entries(results).map(([name, { events, bandDb, ...stats }])
 console.log('Rapid minus heavy 59–82 Hz energy share (dB)', subDeltaDb);
 await writeFile(output + '.json', JSON.stringify({ rate, bandsHz: bands, subDeltaDb, segmentsMs: segments, results }, null, 2) + '\n');
 if (Object.values(results).some(r => r.clips || r.truePeakDbtp > -1) ||
+    [...heavy, ...rapid, 'gate_six'].some(id => results[id].crestDb < 19.5) ||
+    [results.walk, results.sprint, results.landing].some(r =>
+      r.bandDb.heel < -6 || r.bandDb.grit < -12 || r.bandDb.hiss > -30) ||
+    results.sprint.rmsDbfs < results.walk.rmsDbfs + 2 ||
     results.ignition.rmsDbfs < results.held.rmsDbfs + 2 || results.held.rmsDbfs < -24 ||
     results.held.bandDb.body < -9 || results.held.bandDb.hiss < -16 ||
     [results.valve, results.off].some(r => r.bandDb.hiss < results.held.bandDb.hiss + 5) ||

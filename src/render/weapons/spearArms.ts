@@ -1,4 +1,4 @@
-import { Matrix4, Vector3, type Object3D } from 'three';
+import { MathUtils, Matrix4, Vector3, type Object3D } from 'three';
 import type { WeaponFrame } from './types';
 import type { WeaponAssembly } from './registry';
 
@@ -45,14 +45,32 @@ export function poseSpearArms(frame: WeaponFrame, guard: number) {
     direction.divideScalar(d);
     const along = (d*d + upper*upper - fore*fore)/(2*d);
     const height = Math.sqrt(Math.max(0,upper*upper - along*along));
-    // Flare the rear elbow in carry, then tuck it as the butt
-    // sweeps across the cuff. The guide keeps its own pole throughout.
-    pole.set(side < 0 ? -0.64 : 0.915 - 0.45*guard,-1,0);
+    // Tuck the lead elbow under the raised palm. The rear elbow comes
+    // in with the butt but still leaves room for the wrap and buckle.
+    pole.set(side < 0 ? -0.64 + 0.2*guard : 0.915 - 0.315*guard,-1,0);
     pole.addScaledVector(direction,-pole.dot(direction)).normalize();
     elbow.copy(shoulder).addScaledVector(direction,along).addScaledVector(pole,height);
     aim(arm,wrist,elbow);
     aim(sleeve,elbow,shoulder);
   }
+}
+
+// Draw the rear fist into the ribs and raise the guide across the chest.
+// In the 60° lens this puts the shaft on a 40° diagonal below the reticle.
+export function guardSpear(frame: WeaponFrame, guard: number) {
+  const { root } = frame;
+  // Turn the cupped guide around the haft instead of folding the lead
+  // wrist back against its own cuff. Keep the rear fist locked on the wrap.
+  if (frame.tier === '10x') root.getObjectByName('hand-left')!.rotation.z = 0.38*guard;
+  if (!guard) return;
+  // Sweep left before lifting so even the wide fork clears the sightline.
+  const sweep = guard*(2-guard), lift = guard**3;
+  root.position.x *= 1-sweep;
+  root.position.z = MathUtils.lerp(root.position.z,-0.77,sweep);
+  root.position.y = MathUtils.lerp(root.position.y,-0.185,lift);
+  root.rotation.y = MathUtils.lerp(root.rotation.y,0.81,sweep);
+  root.rotation.x = MathUtils.lerp(root.rotation.x,0.44,lift);
+  root.rotation.z *= 1-guard;
 }
 
 const tip = new Vector3(), target = new Vector3(), aimRay = new Vector3();
@@ -61,7 +79,7 @@ const tip = new Vector3(), target = new Vector3(), aimRay = new Vector3();
 // Include the stroke in the point's local Z, so the same aim holds while
 // the shaft slides back on charge, forward on release and back to carry.
 export function driveSpear(kit: WeaponAssembly, windup: number, extension: number,
-  guard: number, contact: Vector3, aspect: number) {
+  contact: Vector3, aspect: number) {
   const { root } = kit.frame;
   const guide = root.getObjectByName('hand-left')!;
   const grip = root.getObjectByName('hand-right')!;
@@ -92,14 +110,10 @@ export function driveSpear(kit: WeaponAssembly, windup: number, extension: numbe
   const depth = Math.sqrt(radius*radius-aimRay.y*aimRay.y);
   const yaw = Math.atan2(tip.x,depth)-Math.atan2(aimRay.x,-aimRay.z);
 
-  // Keep gait and breathing in carry. Draw the guard against the chest.
-  guard *= free;
+  // Keep gait and breathing in carry.
   root.position.multiplyScalar(free).add(target);
-  root.position.x -= guard*0.157;
-  root.position.y += guard*0.054;
-  root.position.z += guard*0.185;
-  root.rotation.x = pitch + (0.361-pitch)*guard + root.rotation.x*free;
-  root.rotation.y = yaw + (1.1-yaw)*guard + root.rotation.y*free;
-  root.rotation.z = -guard*0.635 + root.rotation.z*free;
+  root.rotation.x = pitch + root.rotation.x*free;
+  root.rotation.y = yaw + root.rotation.y*free;
+  root.rotation.z *= free;
   root.translateZ(DRAW_BACK*windup*free - DRIVE*extension);
 }

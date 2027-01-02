@@ -85,12 +85,12 @@ describe('open registration', () => {
       const game = rig(tri.id, mega.id);
       expect(getPart(tri.id)?.mode).toBe('bench');
       expect(resolveWeapon('rifle', state(game).plan.partIds)).toMatchObject({ ok: true,
-        value: { lanesDeg: [-6,0,6], damagePerLane: 24, brakeDistance: 1.8 } });
+        value: { lanesDeg: [-6,0,6], damagePerLane: 12, brakeDistance: 1.8 } });
       renderer.update(game.getSnapshot(), 16 / 9, 1 / 60);
       expect(update).toHaveBeenCalledTimes(2);
       expect(renderer.muzzle.toArray().every(Number.isFinite)).toBe(true);
       const hits = game.step({ ...press, lookPitch: pitch }).events.filter(e => e.type === 'canHit');
-      expect(hits.map(e => [e.canId, e.damage])).toEqual([[1,24],[2,24],[3,24]]);
+      expect(hits.map(e => [e.canId, e.damage])).toEqual([[1,12],[2,12],[3,12]]);
       run(game, 5);
       expect(game.getSnapshot().player.position.z).toBeCloseTo(1.8);
       expect(game.getSnapshot().range.knockedCount).toBe(3);
@@ -137,9 +137,9 @@ describe('open registration', () => {
 
 describe('gunshot profiles', () => {
   it.each([
-    ['bolt', 'boltShot'], ['ratchet', 'ratchetShot'], ['pile_driver', 'pileShot'],
-    ['gate_six', 'gate_six'], ['fan_wheel', 'fan_wheel'], ['slag_three', 'slag_three'], ['flash_drum', 'flash_drum'],
-  ])('routes %s through the fitted shot plan', (id, cue) => {
+    ['bolt', 'boltShot', 36], ['ratchet', 'ratchetShot', 5], ['pile_driver', 'pileShot', 29],
+    ['gate_six', 'gate_six', 18], ['fan_wheel', 'fan_wheel', 18], ['slag_three', 'slag_three', 42], ['flash_drum', 'flash_drum', 9],
+  ] as const)('routes %s through the fitted shot plan', (id, cue, damage) => {
     const g = new GameSim();
     const { weapon } = PARTS[id];
     if (STARTERS[weapon][0] !== id) fit(g, id);
@@ -149,7 +149,7 @@ describe('gunshot profiles', () => {
       g.step(reload);
       run(g, 120);
     }
-    expect(g.step(press).events.find(e => e.type === 'shot')).toMatchObject({ weapon, audioCue: cue });
+    expect(g.step(press).events.find(e => e.type === 'shot')).toMatchObject({ weapon, audioCue: cue, damage });
   });
 });
 
@@ -159,7 +159,7 @@ describe('rifle policies', () => {
     g.step(hold);
     expect(state(g).recoil.pitch).toBeCloseTo(8 * DEG);
     const shots = run(g, 80, hold).filter(e => e.type === 'shot');
-    expect(shots.map(e => [e.tick, e.damage])).toEqual([[41,58],[81,58]]);
+    expect(shots.map(e => [e.tick, e.damage])).toEqual([[41,29],[81,29]]);
   });
 
   it.each([['survey_barrel',24,30,100], ['counterweight',18,18,65]] as const)(
@@ -294,7 +294,7 @@ describe('rifle policies', () => {
 describe('muzzle paths and tools', () => {
   const eye = { x: 0, y: 1.65, z: 0 };
   const bolt: Extract<Attack, { type: 'shot' }> = {
-    weapon: 'rifle', type: 'shot', partIds: STARTERS.rifle, yaw: 0, pitch: 0, range: 50, damage: 72,
+    weapon: 'rifle', type: 'shot', partIds: STARTERS.rifle, yaw: 0, pitch: 0, range: 50, damage: 36,
     shotId: 1, lanesDeg: [0], alertRadius: 12, chokeBurst: { splitRange: 12, fallbackLanesDeg: [-4,0,4] },
   };
   it.each([11.99, 12, 12.01, 13.8])('keeps a full trunk through 12 m inclusive (%s m)', distance => {
@@ -306,7 +306,7 @@ describe('muzzle paths and tools', () => {
     expect(shot.traces).toHaveLength(distance > 12 ? 4 : 1);
     // At 1 cm beyond the split all three lanes still touch the same can.
     expect(events).toHaveLength(2);
-    expect(events[0]).toMatchObject({ type: 'canHit', damage: distance > 13 ? 24 : 72 });
+    expect(events[0]).toMatchObject({ type: 'canHit', damage: distance > 13 ? 12 : 36 });
   });
   it('uses five barrel angles on a clear trunk, keeps an obstructed or piercing trunk single', () => {
     const g = rig('split_chute','choke_cone');
@@ -321,7 +321,7 @@ describe('muzzle paths and tools', () => {
     range.cans[1].position = { x: 0, y: 1.5, z: -13 };
     const events: SimEvent[] = [];
     range.attack(eye, { ...shot, pierceExtra: 1 }, 1, events);
-    expect(events.filter(e => e.type === 'canHit').map(e => e.damage)).toEqual([72,72]);
+    expect(events.filter(e => e.type === 'canHit').map(e => e.damage)).toEqual([36,36]);
   });
 
   it('burns through 20 pulses in a 30° visible cone, owns both hands, then regenerates', () => {
@@ -329,13 +329,13 @@ describe('muzzle paths and tools', () => {
     g.jumpToState('fan-line');
     const start = g.ticks + 1;
     const first = g.step({ altHeld: true, lookPitch: Math.atan2(-0.56,5.3) });
-    expect(first.events.find(e => e.type === 'altFire')).toMatchObject({ range: 6, damage: 4, coneDeg: 30 });
+    expect(first.events.find(e => e.type === 'altFire')).toMatchObject({ range: 6, damage: 2, coneDeg: 30 });
     expect(first.events.filter(e => e.type === 'canHit').map(e => e.canId)).toEqual([1,2,3]);
     const rest = run(g, 120, { altHeld: true, ...hold });
     expect(rest.filter(e => e.type === 'shot')).toHaveLength(0);
     expect(rest.filter(e => e.type === 'altFire').map(e => e.tick - start)).toEqual(
       Array.from({ length: 19 }, (_, i) => 6 * (i + 1)));
-    expect(g.getSnapshot().range.cans[2]).toMatchObject({ scorch: false, damage: 16 });
+    expect(g.getSnapshot().range.cans[2]).toMatchObject({ scorch: false, damage: 8 });
     expect(state(g).fuel).toBe(0);
     run(g, 11);
     expect(state(g).fuel).toBe(0);
@@ -392,7 +392,7 @@ describe('muzzle paths and tools', () => {
 });
 
 describe('cylinder, barrel and grip', () => {
-  it('uses whole caps from five reserve rounds, splits 84 three ways and latches for one cycle', () => {
+  it('uses whole caps from five reserve rounds, splits 42 three ways and latches for one cycle', () => {
     const g = rig('slag_three','scrap_bell','palm_brake');
     // Spend 18 reserve rounds on three complete cylinders, then seat one Gate Six round.
     for (let i = 0; i < 3; i++) {
@@ -416,7 +416,7 @@ describe('cylinder, barrel and grip', () => {
     g.step(alt);
     const volley = g.step({ ...press, lookPitch: Math.atan2(-0.56,5.3) }).events;
     expect(volley.find(e => e.type === 'shot')).toMatchObject({ range: 12, lanesDeg: [-9,0,9] });
-    expect(volley.filter(e => e.type === 'canHit').map(e => e.damage)).toEqual([28,28,28]);
+    expect(volley.filter(e => e.type === 'canHit').map(e => e.damage)).toEqual([14,14,14]);
     expect(state(g).recoil.pitch).toBeCloseTo(3.5 * DEG);
     expect(state(g).cycleTicks).toBe(54);
     run(g, 53);
@@ -443,7 +443,7 @@ describe('cylinder, barrel and grip', () => {
       expect(state(g).recoil.yaw).toBeCloseTo(-3 * DEG);
       expect(run(g, 45, hold).filter(e => e.type === 'shot').map(e => e.tick - start)).toEqual([9,18,27,36,45]);
     } else {
-      expect(g.getSnapshot().range.cans[2]).toMatchObject({ scorch: true, damage: 18 });
+      expect(g.getSnapshot().range.cans[2]).toMatchObject({ scorch: true, damage: 9 });
       expect(state(g).cycleTicks).toBe(18);
     }
   });
@@ -513,14 +513,14 @@ describe('charged handles and tips', () => {
     starter.step({ switchTo: 'spear', lookPitch: Math.atan2(-0.56, 3.5) });
     run(starter, 12);
     starter.step({ ...press, primaryReleased: true });
-    expect(run(starter, 8)[1]).toMatchObject({ type: 'canHit', canId: 2, damage: 32 });
+    expect(run(starter, 8)[1]).toMatchObject({ type: 'canHit', canId: 2, damage: 16 });
     const piston = rig('piston_haft');
     piston.jumpToState('fan-line');
     run(piston, 24, hold);
     piston.step({ lookPitch: Math.atan2(-0.56, 5.3 - 2) });
     run(piston, 11);
     expect(piston.getSnapshot().player.position.z).toBeCloseTo(-4.7);
-    expect(piston.step().events[1]).toMatchObject({ type: 'canHit', canId: 2, damage: 68 });
+    expect(piston.step().events[1]).toMatchObject({ type: 'canHit', canId: 2, damage: 34 });
   });
 
   it('clips the Piston lunge at the table without adding the blocked distance to reach', () => {

@@ -25,7 +25,7 @@ function faces(root: T.Object3D) {
 }
 
 function firstIntersection(brake: T.Object3D, hand: T.Object3D) {
-  const glove = faces(hand);
+  const glove = faces(hand), yoke = faces(brake);
   const ray = new T.Ray(), hit = new T.Vector3();
   function crosses(from: T.Vector3, to: T.Vector3, face: T.Triangle) {
     ray.origin.copy(from);
@@ -34,9 +34,18 @@ function firstIntersection(brake: T.Object3D, hand: T.Object3D) {
   }
   const pierces = ({ a,b,c }: T.Triangle, other: T.Triangle) =>
     crosses(a,b,other) || crosses(b,c,other) || crosses(c,a,other);
-  for (const a of faces(brake)) for (const b of glove) {
-    if (!a.bounds.intersectsBox(b.bounds)) continue;
-    if (pierces(a.triangle,b.triangle) || pierces(b.triangle,a.triangle)) return hit;
+  // Neighbouring faces in the sculpt share a small volume. Reject a
+  // packet only when its entire box misses, preserving every edge test.
+  for (let i=0; i<glove.length; i+=32) {
+    const packet = glove.slice(i,i+32);
+    const bounds = packet.reduce((box,face) => box.union(face.bounds),new T.Box3());
+    for (const a of yoke) {
+      if (!a.bounds.intersectsBox(bounds)) continue;
+      for (const b of packet) {
+        if (!a.bounds.intersectsBox(b.bounds)) continue;
+        if (pierces(a.triangle,b.triangle) || pierces(b.triangle,a.triangle)) return hit;
+      }
+    }
   }
   return null;
 }
@@ -417,7 +426,8 @@ describe.each(['1x','2x','3x','10x'] as const)('%s fitted grips', tier => {
               [173,-65],[170,-20],[173,25],[176,66],[94,-83]]
             : [[67,-65],[73,-20],[71,25],[54,66],[145,-45]];
           for (const [angle,mm] of pads) {
-            const a = (angle - (solo ? 5 : 0))*Math.PI/180;
+            // Follow the guide pads as the shaft turns in the front palm.
+            const a = (angle - (solo ? 5 : 0))*Math.PI/180 + (rear ? 0 : hand.rotation.z);
             const out = new T.Vector3(Math.cos(a),Math.sin(a),0).applyQuaternion(root.quaternion);
             const start = new T.Vector3(0,0,hand.position.z + (rear || tier === '10x' ? mm : -mm)/1000).applyMatrix4(root.matrixWorld);
             checkContact(hand,shaft,start,out,[id,pose,solo,hand.name,mm].join(' '));

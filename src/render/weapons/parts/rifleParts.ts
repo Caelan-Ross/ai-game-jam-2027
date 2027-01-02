@@ -1,8 +1,9 @@
 import * as T from 'three';
+import { BOLT_CYCLE } from '../../../sim/weapons/boltCycle';
 import { PALETTE as P, surface } from '../../lowPolyFactory';
 import type { ScrapKit } from '../frames';
 import type { PartRegistrar } from '../types';
-import { boltLever, pawlMask, ramDetails, ratchetBrake, ratchetDetails } from './action';
+import { boltLever, pawlMask, poseBolt, ramDetails, ratchetBrake, ratchetDetails } from './action';
 import { billet, blade, brass, ferrule, gunmetal, knurl, left, nickel, plate, rag, screw, spring, turned, up, weld, wire } from '../machining';
 import { harpoon, towHook } from './launchers';
 import { BarrierClamp } from './barrierClamp';
@@ -14,7 +15,7 @@ const copper = P.copper;
 const quarter = Math.PI / 2;
 const sides = [-1, 1];
 
-function receiver(k: ScrapKit, color: number) {
+function receiver(k: ScrapKit, color: number, cheek: 'plate' | 'bolt' = 'plate') {
   // The charging linkage occupies the left cheek. The opposite side has a
   // recessed extraction slot and a sloped deflector just aft of the port.
   k.anchor('ejection-port', 87, 25, 66);
@@ -27,6 +28,7 @@ function receiver(k: ScrapKit, color: number) {
   }
   k.box(P.oil, 0, 24, 0, 124, 48, 402);
   k.box(color, 0, 31, 19, 144, 30, 300);
+  if (cheek === 'bolt') return;
   k.forging(P.steel, -86, 7, 35, 38, 73, 243, 7);
   for (const z of [-56, 121]) k.rod(P.wornEdge, [-104, 7, z], [-115, 7, z], 11);
 }
@@ -68,25 +70,15 @@ function feedBlock(k: ScrapKit, magnetic = false) {
 
 export function registerRifleParts(part: PartRegistrar) {
   part(1, 'bolt', 'Pipe', k => {
-    receiver(k, P.pipe);
-    k.pipe(P.wornEdge, -108, 13, 22, 26, 262);
-    k.pipe(P.pipe, -108, 13, -81, 32, 32, 8);
-    const lever = k.moving('elbow', -112, 13, 78);
-    if (k.enhanced) boltLever(k, lever);
-    else {
-      lever.box(P.steel, -61, 0, 0, 146, 30, 35);
-      lever.rod(P.wornEdge, [-121, 0, 0], [-146, 58, 0], 19);
-      lever.pipe(P.oil, -146, 58, 22, 34, 133, 8);
-      for (let i = 0; i < 3; i++) lever.pipe(P.tape, -146, 58, i * 33, 36, 29, 8);
-      lever.box(P.tape, -183, 49, 58, 6, 38, 17, [0, 0, -0.35]);
-      lever.pipe(P.oldOxide, -146, 58, 93, 22, 10, 6);
-    }
-    const chargingHandle = k.machined ? lever.anchor('bolt-grip', -146,58,42) : undefined;
+    receiver(k, P.pipe, 'bolt');
+    const { lever, chargingHandle } = boltLever(k);
     return { hooks: { chargingHandle, update(w) {
-      const t = 1 - w.cycleTicks / w.plans.rifle.cycleTicks;
+      const cycle = BOLT_CYCLE;
+      const t = cycle.ticks - w.cycleTicks;
       const ease = T.MathUtils.smoothstep;
-      lever.root.rotation.z = -0.89 * (ease(t, 0.07, 0.2) - ease(t, 0.78, 0.87));
-      lever.root.position.z = 0.078 + 0.183 * (ease(t, 0.2, 0.39) - ease(t, 0.53, 0.77));
+      const lift = ease(t,cycle.liftStart,cycle.unlocked) - ease(t,cycle.chambered,cycle.locked);
+      const pull = ease(t,cycle.unlocked,cycle.ejected) - ease(t,cycle.returnStart,cycle.chambered);
+      poseBolt(lever.root,lift,pull);
     } } };
   });
 

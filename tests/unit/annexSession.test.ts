@@ -236,7 +236,7 @@ describe('encounter controls, player damage and salvage', () => {
     run(s,53,{ ads });
     s.step({ ads,primaryPressed:true });
     const captain = pit().enemies[0];
-    expect(captain.hp).toBe(captain.maxHp-288);
+    expect(captain.hp).toBe(captain.maxHp-108);
     expect(captain.guard).toBe(false);
     const duration = ads ? 96 : 60;
     expect(captain.statuses.shear?.until).toBe(sim.ticks+duration);
@@ -289,7 +289,13 @@ describe('encounter controls, player damage and salvage', () => {
     annex.deploy('single','fan_gunner',sim.position);
     const shot = s.step({ ...look(s,pit().enemies[0].weak), primaryPressed: true });
     expect(shot.events).toContainEqual(expect.objectContaining({ type: 'shot', traces: [expect.objectContaining({ wall: false })] }));
-    expect(pit().cues).toContainEqual(expect.objectContaining({ kind: 'impact', zone: 'weak', amount: 144 }));
+    expect(pit().cues).toContainEqual(expect.objectContaining({ kind: 'impact', zone: 'weak', amount: 54, critMultiplier: 1.5 }));
+    for (const hp of [66,12]) {
+      expect(pit().enemies[0].hp).toBe(hp);
+      expect(pit().loot.kills).toBe(0);
+      run(s,53);
+      s.step({ primaryPressed: true });
+    }
     expect(pit().enemies[0].state).toBe('dead');
     expect(pit().loot).toMatchObject({ kills: 1, partsDropped: 2 });
     expect(pit().loot.drops.every(d => !d.settled && d.velocity.y > 0)).toBe(true);

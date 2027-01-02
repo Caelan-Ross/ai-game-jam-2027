@@ -273,7 +273,7 @@ export class GameSim {
       const before = this.range.knockedCount;
       this.range.attack(eye, attack, tick, events);
       // Presentation-only punch. Weapon, movement and reset deadlines never pause or catch up.
-      if (this.range.knockedCount > before && attack.damage >= 68) {
+      if (this.range.knockedCount > before && attack.damage >= 34) {
         this.hitStopTicks = attack.type === 'spearThrust' ? 3 : 2;
       }
     }

@@ -278,7 +278,7 @@ export class MovementSim {
       const step = Math.floor(this.walkPhase / Math.PI + 0.5);
       this.walkPhase += WALK_RADIANS_PER_METRE * Math.hypot(p.x - previous.x, p.z - previous.z);
       if (Math.floor(this.walkPhase / Math.PI + 0.5) !== step) {
-        events.push({ type: 'playerStep', source: 'player', tick });
+        events.push({ type: 'playerStep', source: 'player', tick, sprinting: this.sprinting });
       }
     }
     if (!this.grounded) {

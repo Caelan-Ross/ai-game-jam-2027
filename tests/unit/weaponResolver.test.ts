@@ -26,7 +26,7 @@ describe('socket resolution', () => {
         expect(plan.partIds).toEqual(ids);
         expect(plan.partIds).not.toBe(ids);
         if (plan.weapon === 'rifle') {
-          expect(plan.damage).toBe(ids[0] === 'bolt' ? 72 : 9);
+          expect(plan.damage).toBe(ids[0] === 'bolt' ? 36 : 5);
           expect(plan.cycleTicks).toBe(ids[0] === 'bolt' ? 54 : 3);
           expect(plan.range).toBe(ids[1] === 'welded_pipe' ? 50 : 26);
           expect(plan.lanesDeg.length * plan.damagePerLane).toBeCloseTo(plan.damage);

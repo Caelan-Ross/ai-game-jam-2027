@@ -6,7 +6,7 @@ const eye = { x: 0, y: EYE_HEIGHT, z: 0 };
 const pitch = Math.atan2(1.09 - eye.y, 8);
 const bolt: Attack = {
   type: 'shot', weapon: 'rifle', partIds: STARTERS.rifle, shotId: 1,
-  damage: 72, range: 50, yaw: 0, pitch, lanesDeg: [0], alertRadius: 24,
+  damage: 36, range: 50, yaw: 0, pitch, lanesDeg: [0], alertRadius: 24,
 };
 
 function sweep(autoResetEnabled = true) {
@@ -27,7 +27,7 @@ describe('shooting table', () => {
     expect(range.cans.map(c => c.position)).toEqual(CAN_OFFSETS.map(x => ({ x, y: 0.95, z: -8 })));
     expect(range).toMatchObject({ knockedCount: 1, hitCount: 1, totalShots: 1, totalHits: 1, resetTimerTicks: 0 });
     expect(events.map(e => e.type)).toEqual(['shot', 'canHit', 'canKnocked']);
-    expect(events[1]).toMatchObject({ shotId: 1, canId: 2, damage: 72, point: { x: 0 } });
+    expect(events[1]).toMatchObject({ shotId: 1, canId: 2, damage: 36, point: { x: 0 } });
     expect(player.pitch).toBe(pitch);
     expect(weapon.recoil.pitch).toBeGreaterThan(0);
     expect(hitStopTicks).toBe(2);
@@ -40,7 +40,7 @@ describe('shooting table', () => {
     const { sim, events } = sweep();
     const hits = events.filter(e => e.type === 'canHit');
     expect(hits.map(e => e.canId)).toEqual([0, 1, 2, 3, 4]);
-    expect(hits.every(e => e.damage === 14.4 && e.shotId === 1)).toBe(true);
+    expect(hits.every(e => e.damage === 7.2 && e.shotId === 1)).toBe(true);
     const { range, weapon } = sim.getSnapshot();
     expect(weapon.ammo.rifle.loaded).toBe(17);
     expect(range).toMatchObject({ knockedCount: 5, hitCount: 5, totalShots: 1, totalHits: 5, resetTimerTicks: 120 });
@@ -75,7 +75,7 @@ describe('shooting table', () => {
     range.attack(eye, { ...bolt, lanesDeg: [0, 0] }, 1, events);
     range.attack(eye, bolt, 2, events);
     expect(events).toHaveLength(2);
-    expect(events[0]).toMatchObject({ type: 'canHit', damage: 72 });
+    expect(events[0]).toMatchObject({ type: 'canHit', damage: 36 });
     expect(range.totalShots).toBe(2);
     expect(range.totalHits).toBe(1);
   });
@@ -99,9 +99,11 @@ describe('shooting table', () => {
   it('harpoon impales, applies rust and consumes cooldown even on a miss', () => {
     const sim = new GameSim();
     const events = sim.step({ altPressed: true, lookPitch: pitch }).events;
-    expect(events[1]).toMatchObject({ type: 'canHit', canId: 2, damage: 18, rust: true });
+    expect(events[1]).toMatchObject({ type: 'canHit', canId: 2, damage: 9, rust: true });
     expect(sim.getSnapshot().range.cans[2].rust).toBe(true);
     expect(sim.step({ altPressed: true }).events).toEqual([]);
+    for (let i = 1; i < 180; i++) sim.step();
+    expect(sim.getSnapshot().range.cans[2]).toMatchObject({ damage: 21, rust: false, hitCount: 1 });
     sim.resetAll();
     sim.step({ altPressed: true });
     expect(sim.getSnapshot().weapon.toolCooldowns.rusted_harpoon).toBe(240);

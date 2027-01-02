@@ -110,7 +110,7 @@ describe('60 Hz capsule', () => {
   it('descends the ramp without false landings and rejects steep faces and sides', () => {
     const down = harness({ x: 5.5, y: 1, z: -5 });
     expect(down.step({ moveZ: -1 }, 50).position.y).toBe(0);
-    expect(down.events.map(e => e.type)).toEqual(['playerStep', 'playerStep']);
+    expect(down.events).toMatchObject([{ type:'playerStep', sprinting:false }, { type:'playerStep', sprinting:false }]);
     const steep = harness({ x: 8, y: 0, z: 0 });
     const end = steep.step({ moveZ: 1, sprint: true }, 100);
     expect(end.position.z).toBeCloseTo(STEEP_RAMP.max.z + PLAYER_RADIUS);
@@ -125,7 +125,7 @@ describe('60 Hz capsule', () => {
       const state = step({ moveZ: 1, sprint: true });
       if (events.at(-1)?.tick === tick) expect(Math.cos(2 * state.walkPhase)).toBeLessThan(-0.9);
     }
-    expect(events.map(e => e.type)).toEqual(Array(5).fill('playerStep'));
+    expect(events).toMatchObject(Array(5).fill({ type:'playerStep', sprinting:true }));
     const blocked = body.getSnapshot().walkPhase;
     expect(step({ moveZ: 1 }, 40).walkPhase).toBe(blocked);
     body.setImpulse(0, 2, 1);

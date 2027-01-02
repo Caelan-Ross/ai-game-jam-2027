@@ -1,38 +1,148 @@
 import * as T from 'three';
 import { PALETTE as P, paintGeometry, surface } from '../../lowPolyFactory';
 import type { ScrapKit } from '../frames';
-import { billet, brass, ferrule, gunmetal, knurl, left, nickel, plate, rag, screw, spring, turned, up, weld, wire } from '../machining';
+import { billet, brass, ferrule, gunmetal, knurl, left, nickel, plate, rag, screw, spring, turned, up, weld, wire, type Point } from '../machining';
 import { instrumentBatch } from './instruments';
 
-export function boltLever(k: ScrapKit, lever: ScrapKit) {
-  // Dogleg and socket cut from one plate so they swing as one piece.
-  plate(lever, gunmetal, [0,0,0], [[9,-14],[9,14],[-93,14],[-112,21],[-130,65],
-    [-162,58],[-145,4],[-120,-14]], 34, 3);
-  screw(lever, [-119,4,17], 10);
-  lever.pipe(P.oil, -146,58,22,34,133,8);
-  for (let i = 0; i < 3; i++) {
-    const angle = -Math.PI/2 + [0.07,-0.06,0.1][i];
-    lever.add(new T.CylinderGeometry(36, 37, 30, k.machined ? 32 : 14, 1, true),
-      i === 1 ? P.dust : P.tape, -146,58, i*33, [angle,0,0], surface.cloth);
+const { degToRad, lerp } = T.MathUtils;
+const axisX = -132, axisY = 19, closedZ = 78, stroke = 183;
+const lock = degToRad(208), liftAngle = degToRad(65);
+
+/** The shot and the shorter post-reload rack run on the same physical stops. */
+export function poseBolt(moving: T.Object3D, lift: number, pull: number) {
+  moving.rotation.z = -liftAngle*lift;
+  moving.position.z = (closedZ + stroke*pull)*0.001;
+  return stroke*pull*0.001;
+}
+
+// Sweep a hollow jacket in three arcs. The first arc is cut for the full
+// stroke, the next only for the lock notch, and the last is unbroken.
+// At each cut, join the outside to the bore via a bright 4 mm bevel.
+function boltGuide(k: ScrapKit, facets: number) {
+  const shell: number[] = [], rim: number[] = [], inside: number[] = [];
+  const point = (r: number, a: number, z: number): Point => [r*Math.cos(a),r*Math.sin(a),z];
+  const quad = (out: number[], a: Point, b: Point, c: Point, d: Point) =>
+    out.push(...a,...b,...d,...b,...c,...d);
+  const front = -191, rear = stroke+34, gap = 14;
+  const half = degToRad(22), bevel = degToRad(5);
+  const top = lock-liftAngle-half, bottom = lock-liftAngle+half, toe = lock+half;
+  const edge = (a: number, outer: number, z: number, flare: number) => [
+    point(43,outer,z+flare), point(39,a,z), point(31,a,z),
+  ];
+  function cut(a: Point[], b: Point[]) {
+    quad(rim,a[0],b[0],b[1],a[1]);
+    quad(inside,a[1],b[1],b[2],a[2]);
   }
-  rag(lever, [-182,48,61], 19, 42, [0,1.1,-0.33]);
-  turned(lever, [-146,58,0], k.machined ? 32 : 14, [
-    [34,82], [35,87,nickel,surface.polished], [31,91], [19,91], [18,89],
-  ], P.darkSteel);
-  screw(lever, [-146,58,89], 15, undefined, P.oldOxide);
-  if (!k.detailed) return;
-  ferrule(k, P.darkSteel, [-108,13,136], 30, 24, 16);
-  screw(k, [-108,13,153], 17);
-  lever.box(P.oil, -54,-2,17,74,10,3);
-  lever.box(nickel, -54,-6,19,69,2,2);
-  if (!k.machined) return;
-  knurl(lever, [-146,58,-30], 34, 18, 28);
-  weld(lever, [-122,0,17], [-91,-3,17], 3.7, 7);
-  for (const z of [-56, 121]) screw(k, [-113,7,z], 9, left);
-  for (let i = 0; i < 4; i++) {
-    const x = -163 + i*8;
-    lever.rod(P.oldOxide, [x,90,12], [x+4,91,23], 1.6);
+  function skin(a: Point[], b: Point[], c: Point[], d: Point[]) {
+    quad(shell,a[0],b[0],c[0],d[0]);
+    quad(inside,d[2],c[2],b[2],a[2]);
   }
+  function sector(start: number, end: number, low: number, high: number, back?: number) {
+    const count = Math.ceil(facets*(end-start)/(2*Math.PI));
+    const row = (i: number) => {
+      const a = lerp(start,end,i/count), outer = a+lerp(low,high,i/count);
+      return {
+        nose: edge(a,outer,front,0), tail: edge(a,outer,rear,0),
+        near: edge(a,outer,-gap,-4), far: edge(a,outer,back ?? 0,4),
+      };
+    };
+    let a = row(0);
+    for (let i=1; i<=count; i++) {
+      const b = row(i);
+      quad(shell,a.nose[0],a.nose[2],b.nose[2],b.nose[0]);
+      quad(shell,a.tail[0],b.tail[0],b.tail[2],a.tail[2]);
+      if (back === undefined) skin(a.nose,b.nose,b.tail,a.tail);
+      else {
+        skin(a.nose,b.nose,b.near,a.near);
+        skin(a.far,b.far,b.tail,a.tail);
+        cut(a.near,b.near);
+        cut(b.far,a.far);
+      }
+      a = b;
+    }
+  }
+  sector(top,bottom,-bevel,bevel,stroke+gap);
+  sector(bottom,toe,bevel,bevel,gap);
+  sector(toe,top+2*Math.PI,bevel,-bevel);
+  cut(edge(top,top-bevel,stroke+gap,4),edge(top,top-bevel,-gap,-4));
+  cut(edge(bottom,bottom+bevel,gap,4),edge(bottom,bottom+bevel,stroke+gap,4));
+  cut(edge(toe,toe+bevel,-gap,-4),edge(toe,toe+bevel,gap,4));
+
+  for (const [vertices,color] of [[shell,P.steel],[inside,P.oil],[rim,P.wornEdge]] as const) {
+    const g = new T.BufferGeometry();
+    g.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+    g.computeVertexNormals();
+    k.add(g,color,axisX,axisY,closedZ);
+  }
+  // Inboard saddle and enamel nose band stay outside the moving cylinder.
+  k.box(P.darkSteel,-82,axisY,30,32,62,261);
+  k.pipe(P.pipe,axisX,axisY,-103,45,24,facets);
+  if (k.machined) {
+    // A turned retaining lip surrounds the opening without crossing the slot.
+    turned(k,[axisX,axisY,closedZ+rear],facets,[
+      [41,-13],[46,-10],[46,-4,nickel],[43,1],[31,1],[31,0],
+    ],P.darkSteel);
+    for (const z of [-56,239]) screw(k,[axisX-42,axisY-9,z],9,left);
+  }
+}
+
+export function boltLever(k: ScrapKit) {
+  const facets = k.machined ? 24 : k.detailed ? 16 : 12;
+  boltGuide(k,facets);
+  const lever = k.moving('elbow',axisX,axisY,closedZ);
+  // A dark relief groove travels with the polished sleeve. The enlarged
+  // rear boss clears the retaining lip even at the forward stop.
+  const end = stroke+36;
+  const groove: [number,number,number?][] = k.machined ? [[26,104],[24,106],[24,113],[26,115,nickel]] : [];
+  turned(lever,[0,0,0],facets,[
+    [0,-167],[26,-167,nickel],...groove,
+    [26,end],[30,end],[30,end+10,nickel],
+    [27,end+13],[0,end+13],
+  ],P.darkSteel);
+  screw(lever,[0,0,end+13],20);
+  // Paint a single witness stripe across one flat. A bare hex would
+  // look almost identical at the two ends of a 65 degree turn.
+  lever.box(P.pipe,0,12,end+24.4,6,7,0.8);
+  // Only the narrow journal crosses the wall. Flare out to the forged
+  // elbow once clear of the outer skin, preserving the old grip position.
+  const at = (r: number): Point => [r*Math.cos(lock),r*Math.sin(lock),0];
+  lever.rod(nickel,at(22),at(57),9.5,9.5,k.machined ? 16 : 8);
+  lever.rod(gunmetal,at(46),at(61),12,15,8);
+  plate(lever,gunmetal,[0,0,0],[[-50,-12],[-77,-8],[-94,11],[-110,59],[-142,52],
+    [-125,-2],[-100,-25],[-61,-38]],34,k.enhanced ? 3 : 0);
+  const x = -126, y = 52;
+  lever.pipe(P.oil,x,y,22,34,133,8);
+  if (!k.enhanced) {
+    for (let i=0; i<3; i++) lever.pipe(P.tape,x,y,i*33,36,29,8);
+    lever.box(P.tape,x-37,y-9,58,6,38,17,[0,0,-0.35]);
+    lever.pipe(P.oldOxide,x,y,93,22,10,6);
+  } else {
+    screw(lever,[-99,-2,17],10);
+    for (let i=0; i<3; i++) {
+      const angle = -Math.PI/2 + [0.07,-0.06,0.1][i];
+      lever.add(new T.CylinderGeometry(36,37,30,k.machined ? 32 : 14,1,true),
+        i === 1 ? P.dust : P.tape,x,y,i*33,[angle,0,0],surface.cloth);
+    }
+    rag(lever,[x-36,y-10,61],19,42,[0,1.1,-0.33]);
+    turned(lever,[x,y,0],k.machined ? 32 : 14,[
+      [34,82],[35,87,nickel,surface.polished],[31,91],[19,91],[18,89],
+    ],P.darkSteel);
+    screw(lever,[x,y,89],15,undefined,P.oldOxide);
+  }
+  if (k.detailed) {
+    lever.box(P.oil,-76,-19,17,34,9,3,[0,0,-0.2]);
+    lever.box(nickel,-76,-22,19,31,2,2,[0,0,-0.2]);
+  }
+  if (k.machined) {
+    knurl(lever,[x,y,-30],34,18,28);
+    weld(lever,[-104,-12,17],[-84,-19,17],3.7,7);
+    for (let i=0; i<4; i++) {
+      const stitch = x-17+i*8;
+      lever.rod(P.oldOxide,[stitch,y+32,12],[stitch+4,y+33,23],1.6);
+    }
+  }
+  const chargingHandle = k.machined ? lever.anchor('bolt-grip',x,y,42) : undefined;
+  return { lever, chargingHandle };
 }
 
 export function ratchetDetails(k: ScrapKit, wheel: ScrapKit) {

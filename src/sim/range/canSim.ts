@@ -1,3 +1,4 @@
+import { PLAYER_PULSE } from '../weapons/damage';
 import type { RifleShotPlan } from '../weapons/resolver';
 import { DEG, FIXED_DT, FIXED_HZ, direction, type Attack, type SimEvent, type Trace, type Vec3 } from '../types';
 import { BITE_RAIL, EYE_HEIGHT, GRAVITY, RAMPS, RANGE, SOLIDS, TABLE, rampHeight, type Box, type Ramp } from '../movement/movementSim';
@@ -261,8 +262,8 @@ export class CanSim {
       if (t === 1) this.tow = undefined;
     }
     for (const can of this.cans) {
-      if (can.scorch && (can.scorchUntil - tick) % 30 === 0) can.damage += 3;
-      if (can.rust && (can.rustUntil - tick) % 30 === 0) can.damage += 4;
+      if (can.scorch && (can.scorchUntil - tick) % 30 === 0) can.damage += PLAYER_PULSE.scorch;
+      if (can.rust && (can.rustUntil - tick) % 30 === 0) can.damage += PLAYER_PULSE.rust;
       can.scorch = can.scorchUntil > tick;
       can.rust = can.rustUntil > tick;
       if (can.markedUntil <= tick) can.markedUntil = 0;

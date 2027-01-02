@@ -1,8 +1,16 @@
 import type { SimSnapshot } from '../../sim';
 import type { WeaponAssembly } from './registry';
+import { HarpoonReload } from './harpoonReload';
 import { ReloadHand } from './reloadHand';
 import { RifleReload } from './rifleReload';
 import { RevolverReload } from './revolverReload';
+
+interface ReloadCues {
+  clink?: (count: number) => void;
+  latch?: () => void;
+  hip: number;
+  stowTool: boolean;
+}
 
 const neutral = {
   phase: 'idle', active: false, feed: '', elapsedTicks: -1, seatTicks: 0,
@@ -24,7 +32,8 @@ export class WeaponReload {
 
   snapshot() { return this.pose; }
 
-  update(kit: WeaponAssembly, rifle: WeaponAssembly, s: SimSnapshot, reach: number, clink?: (count: number) => void) {
+  update(kit: WeaponAssembly, rifle: WeaponAssembly, s: SimSnapshot, reach: number,
+    { clink, latch, hip, stowTool }: ReloadCues) {
     if (kit.frame.tier !== '10x') return;
     const { weapon: w, tick } = s;
     const { plan } = w;
@@ -57,6 +66,10 @@ export class WeaponReload {
         this.revolver ??= new RevolverReload();
         Object.assign(probe,this.revolver.pose(kit,cylinder,this.arm,s,elapsed,seat,transfer?.loaded ?? 0,reach,clink));
       }
+    }
+    const tool = rifle.parts.get(7)?.hooks;
+    if (tool instanceof HarpoonReload) {
+      Object.assign(probe,tool.pose(rifle.frame.root,this.arm,s,!!transfer || stowTool,hip,latch));
     }
     if (this.arm.hand.parent === kit.frame.root && this.arm.hand.visible) probe.hand = this.arm.hand.position.toArray();
     this.pose = probe;

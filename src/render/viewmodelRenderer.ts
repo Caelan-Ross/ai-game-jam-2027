@@ -7,7 +7,7 @@ import { WeaponIdle } from './weapons/idle';
 import { SightBlend, WeaponStride } from './weapons/stride';
 import { jamShock } from './weapons/recoil';
 import { BarrierClamp } from './weapons/parts/barrierClamp';
-import { driveSpear, poseSpearArms } from './weapons/spearArms';
+import { driveSpear, guardSpear, poseSpearArms } from './weapons/spearArms';
 import { spearExtension } from './weapons/parts/spearParts';
 import { WeaponAssembly, createRifleFrame, createRevolverFrame, createSpearFrame, type DetailTier } from './weapons';
 
@@ -38,11 +38,12 @@ export class ViewmodelRenderer {
   private dual = false;
   private readonly idle = new WeaponIdle();
   private readonly reload = new WeaponReload();
+  onHarpoonSeat?: () => void;
   onBrassClink?: (count: number) => void;
   getReloadSnapshot() { return this.reload.snapshot(); }
   inspect = 0;
   private readonly inspectionRotation = new T.Euler(0, 0, 0, 'YXZ');
-  private guard = 0;
+  private readonly guard = new SightBlend();
   private readonly sight = new SightBlend();
   private readonly stride = new WeaponStride();
   private windup = 0;
@@ -113,11 +114,12 @@ export class ViewmodelRenderer {
   triggerIdleFlourish(): void { this.idle.trigger(); }
   getIdleSnapshot() { return this.idle.snapshot(); }
 
-  update(s: SimSnapshot, aspect: number, dt: number, interruptIdle = false) {
+  update(s: SimSnapshot, aspect: number, dt: number, interruptIdle = false, stowTool = false) {
     const { weapon: w, player: p, reducedShake } = s;
     if (this.active !== w.active) {
       this.kickAge = 1;
       this.sight.reset();
+      this.guard.reset();
       this.windup = 0;
       this.active = w.active;
     }
@@ -132,7 +134,6 @@ export class ViewmodelRenderer {
     this.idle.update(s, dt, w.clamped || interruptIdle || !!this.inspect || s.range.totalShots > this.shots);
     this.landing = reducedShake ? 0 : !this.grounded && p.grounded ? 0.065 : damp(this.landing, 0, 15, dt);
     this.grounded = p.grounded;
-    this.guard = damp(this.guard, Number(w.guarding), 19, dt);
     const aim = this.sight.update(w.ads && !w.drawTicks && !w.fit && !w.reloadTicks, dt);
     const mirror = kit.sight?.rearMirror;
     if (mirror) {
@@ -176,10 +177,13 @@ export class ViewmodelRenderer {
       root.rotation.z += down * 0.095;
     }
 
-    let carryOffset = 0;
+    let carryOffset = 0, guard = 0;
     if (spear) {
       const charge = Math.min(1, w.chargeTicks / w.plans.spear.chargeTicks);
       const extension = spearExtension(w.thrust?.progress ?? 0);
+      // Reversible 150 ms lift. A jab out of guard owns the contact pose
+      // even when a fast handle lands before the hands finish lowering.
+      guard = this.guard.update(w.guarding,dt)*(1-extension);
       // Hold the cocked pose as the start of the stroke. Releasing the
       // button must not snap the hands back to carry before the drive.
       if (!articulated || !w.thrust || s.tick >= w.thrust.contact) {
@@ -199,21 +203,18 @@ export class ViewmodelRenderer {
         // running swing is needed to bring it level with the stride.
         root.rotation.y *= 0.4;
         this.idle.apply(kit);
-        driveSpear(kit,this.windup,extension,this.guard,this.thrustTarget,aspect);
+        driveSpear(kit,this.windup,extension,this.thrustTarget,aspect);
         // Frame the carried head below the target row. Ease along the
         // projected shaft to the centered weapon lens on the contact beat.
         const clearance = kit.parts.get(2)?.id === 'rusted_spike' ? 0.029 : 0.077;
-        carryOffset = clearance*(1-extension)*(1-this.guard)*(1-this.inspect);
+        carryOffset = clearance*(1-extension)*(1-guard)*(1-this.inspect);
       } else {
         const brace = this.windup*(1-extension);
-        const carry = (1-extension) * (1-this.guard) * (1-brace);
+        const carry = (1-extension) * (1-brace);
         const fork = kit.parts.get(2)?.id === 'stove_fork';
         const pitch = fork ? (this.dual ? -0.025 : 0) : (this.dual ? 0.081 : 0.06);
-        root.position.x -= this.guard*0.174;
-        root.position.y += this.guard*0.054;
-        root.rotation.x = lerp(0.071,pitch,carry) + this.guard*0.29;
-        root.rotation.y += this.guard*0.67 + (this.dual ? 0.04 : 0.22)*carry;
-        root.rotation.z += this.guard*0.19;
+        root.rotation.x = lerp(0.071,pitch,carry);
+        root.rotation.y += (this.dual ? 0.04 : 0.22)*carry;
         const armReach = kit.parts.get(1)?.tipCarrier ? w.plans.spear.range : w.effectiveRange;
         root.position.x += brace*0.07;
         root.position.y -= brace*0.046;
@@ -228,6 +229,7 @@ export class ViewmodelRenderer {
           root.position.y -= this.eye.y * extension;
         }
       }
+      guardSpear(kit.frame,guard);
     } else {
       this.idle.apply(kit);
       if (clamp instanceof BarrierClamp) clamp.brace(root,s);
@@ -275,7 +277,9 @@ export class ViewmodelRenderer {
         root.rotateX(slam * 0.067);
       }
     }
-    this.reload.update(kit,this.kits.rifle,s,reach,this.onBrassClink);
+    this.reload.update(kit,this.kits.rifle,s,reach,{
+      clink:this.onBrassClink, latch:this.onHarpoonSeat, hip:1-aim, stowTool,
+    });
     this.shots = s.range.totalShots;
     if (this.inspect) {
       if (sidearm) {
@@ -299,7 +303,7 @@ export class ViewmodelRenderer {
     else this.camera.updateProjectionMatrix();
     if (clamp instanceof BarrierClamp && this.worldCamera) clamp.seat(s,this.worldCamera,this.camera);
     root.updateMatrixWorld();
-    if (articulated) poseSpearArms(kit.frame,this.guard);
+    if (articulated) poseSpearArms(kit.frame,guard);
     else if (spear) this.idle.settleSleeves(kit, 1 / this.camera.projectionMatrix.elements[5]);
     this.muzzle.setFromMatrixPosition(kit.muzzleTip.matrixWorld).project(this.camera);
   }

@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { DEG, TABLE, VISE, direction, solidDistance, type SimEvent, type Vec3 } from '../sim';
+import { BOLT_CYCLE } from '../sim/weapons/boltCycle';
 import { Ballistics, launch } from './ballistics';
 import { Combustion } from './combustion';
 import { LauncherFx, type HookCue } from './launcherFx';
@@ -20,6 +21,7 @@ export class FxRenderer {
   private readonly pickups;
   private readonly delta = new T.Vector3();
   private lastFlash = -Infinity;
+  private boltCase?: { at: number; shotId: number };
 
   constructor(world: RangeScene, private weapon: ViewmodelRenderer, private camera: T.PerspectiveCamera,
     private play: (cue: 'canHit' | 'brassClink' | 'metalHit' | HookCue) => void) {
@@ -37,7 +39,7 @@ export class FxRenderer {
   }
 
   get active() {
-    return this.rounds.active || this.tools.active || this.fire.active || this.pickups.some(p => p.mesh.visible);
+    return !!this.boltCase || this.rounds.active || this.tools.active || this.fire.active || this.pickups.some(p => p.mesh.visible);
   }
   get flameParticles() { return this.fire.flameParticles; }
 
@@ -48,6 +50,7 @@ export class FxRenderer {
     for (const p of this.pickups) p.mesh.visible = false;
     this.contacts.length = this.impacts.length = 0;
     this.lastFlash = -Infinity;
+    this.boltCase = undefined;
   }
 
   snapshot() {
@@ -71,7 +74,7 @@ export class FxRenderer {
       if (e.type === 'combat') {
         const c = e.cue;
         if (c.kind === 'impact' || c.kind === 'break' || c.kind === 'block') {
-          fire.spray(c.point, c.zone === 'weak' || c.kind === 'break' ? 21 : 7, 0.68);
+          fire.spray(c.point, c.critMultiplier || c.kind === 'break' ? 21 : 7, 0.68);
         } else if (c.kind === 'status') {
           fire.spray(c.point,c.status === 'shear' ? 14 : 5,0.51,true,
             c.status === 'scorch' ? this.delta.set(0,1.8,0) : undefined);
@@ -111,7 +114,8 @@ export class FxRenderer {
       }
       if (e.type === 'shot') {
         const port = e.weapon === 'rifle' && receiver?.getObjectByName('ejection-port');
-        if (port) this.rounds.eject(launch(port,gun,camera), e.shotId,fire.reduced);
+        if (e.partIds[0] === 'bolt') this.boltCase = { at: e.tick+BOLT_CYCLE.ejected, shotId: e.shotId };
+        else if (port) this.rounds.eject(launch(port,gun,camera), e.shotId,fire.reduced);
         let clearance = Infinity;
         for (const trace of e.traces ?? []) {
           if (!trace.start) clearance = Math.min(clearance, this.delta.copy(trace.end).distanceTo(camera.position));
@@ -164,6 +168,17 @@ export class FxRenderer {
     // A close shot can have landed within a single long browser frame.
     this.rounds.advanceCases(dt, () => this.play('brassClink'));
     for (const {events,eye} of effects) this.emit(events,eye);
+    // One case per Bolt cycle. Sample the live port at full rear travel
+    // so turning while the bolt lifts cannot leave brass at the firing pose.
+    if (this.boltCase) {
+      const receiver = this.weapon.assembly.parts.get(1);
+      if (receiver?.id !== 'bolt') this.boltCase = undefined;
+      else if (tick >= this.boltCase.at) {
+        const port = receiver.root.getObjectByName('ejection-port');
+        if (port) this.rounds.eject(launch(port,this.weapon.camera,this.camera),this.boltCase.shotId,reduced);
+        this.boltCase = undefined;
+      }
+    }
     this.rounds.advanceMagnet(dt,this.weapon.assembly.parts.get(3)?.root,this.weapon.camera,this.camera);
     this.rounds.advanceFlight(tick, b => {
       if (!b.wall) return;

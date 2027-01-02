@@ -85,7 +85,7 @@ Heel Drop buys the first heavy charge. Punch a line, leave the spike biting, the
 | A1 · Crossbar | Heavy spear `thrustContact` lands. | Sweep the butt once across a 1.2 m radius, 120° forward sector at contact. Deal 24 to one other exposed foe. | Shaft sweeps sideways with a wooden crack. Add 8t recovery even if the sector is empty. |
 | A2 · Return Stroke | `pin` on a light foe. | Arm 108t. Next heavy `thrustContact` on a different foe within it staggers one Crossbar victim for 24t. | Two dents on the grip close with a clunk. Must change targets and commit another heavy. |
 | A3 · Gang Hammer | A2 connects with a different heavy target on `thrustContact`. | Extend the sweep to 1.8 m, strike up to two distinct bystanders for 24 each and stagger lights for 24t. | Twin anvils ring. Pay another 12t recovery, even if the sweep misses. |
-| B1 · Shake Loose | Firearm `weakPointHit` on owned rust. | Consume rust for its next three remaining pulses immediately, up to 12. Stagger a light for 12t. | Orange crust collapses inward with a crunch. Lose all later pulses. |
+| B1 · Shake Loose | Firearm `weakPointHit` on owned rust. | Consume rust for its next three remaining pulses immediately, up to 6. Stagger a light for 12t. | Orange crust collapses inward with a crunch. Lose all later pulses. |
 | B2 · Dead Centre | Planted Pile Driver `shot`. | Arm a sight notch at the original aim point for 40t. A second planted shot exactly 40t later staggers its first light hit for 18t. Repeat while on beat. | Foot rings on beat. Release plant or skip a beat to lose the chain. Full 8° rise before clamp scaling. |
 | B3 · Shrapnel | B1 consumes rust on `weakPointHit`. | Send one fresh 180t rust to the nearest exposed, uninfected hostile within 2 m of the victim. | One fan of orange chips and a scrape. No neighbor wastes the transfer. No self-spread. |
 | X · Cold Chisel | Owned rust `statusTick`. | Flag that victim for 30t. A heavy `thrustContact` or planted rifle `shot` hitting it consumes the flag to stagger a light for 18t. | Barb knocks once. Wait for a pulse, then close or plant. Only the most recent victim is flagged. |
@@ -95,7 +95,7 @@ Require clear hand-to-target and impact-to-target paths, no guard and a forward 
 No extra point trace, pin, tip effect, crit or hit event. Check A2 against the old pin before storing the new one. A3 extends the same query once.
 On the second qualifying heavy, arm the extended query before searching for bystanders. Charge its 12t even if the search is empty.
 Spend the 108t window on the first heavy hit against a different victim, even if the sweep misses. A new pin replaces the previous arm.
-The **Pile Driver** supplies hold fire every 40t, 58 damage, zero yaw. Spade Stock adds a body and locks feet. Never gear down Ratchet.
+The **Pile Driver** supplies hold fire every 40t, 29 damage, zero yaw. Spade Stock adds a body and locks feet. Never gear down Ratchet.
 
 ### Tech Rigger (TBD) · dual hands / Ratchet Core / scorch (TBD)
 
@@ -148,11 +148,11 @@ On death clear the ledger. A pulse cannot crit, penetrate, spread or refresh its
 
 | Key · name TBD | Untrained base | Specialist response | Low-poly read at play size |
 | --- | --- | --- | --- |
-| `rust` · rust-poison | Rusted Rail-Spike Tip or Rusted Harpoon impales. 4 every 30t for 180t, six pulses = 24. | Heavy B1 cashes up to three unpaid pulses. B3 throws one new deposit sideways. | A jagged orange wedge stays in the wound. Three flat flakes fall on each dry tick and collapse on cash-out. |
-| `scorch` · burn | Flame Lance pulse or Flash Drum hit. 3 every 30t for 120t, four pulses = 12. | Tech flare consumes the burn for 9 immediate damage and 18t light stagger, regardless of pulses left. | Black soot collar, rising triangular ember and hiss. A single tall white-hot tongue folds on vent. |
+| `rust` · rust-poison | Rusted Rail-Spike Tip or Rusted Harpoon impales. 2 every 30t for 180t, six pulses = 12. | Heavy B1 cashes up to three unpaid pulses. B3 throws one new deposit sideways. | A jagged orange wedge stays in the wound. Three flat flakes fall on each dry tick and collapse on cash-out. |
+| `scorch` · burn | Flame Lance pulse or Flash Drum hit. 1.5 every 30t for 120t, four pulses = 6. | Tech flare consumes the burn for 9 immediate damage and 18t light stagger, regardless of pulses left. | Black soot collar, rising triangular ember and hiss. A single tall white-hot tongue folds on vent. |
 | `shear` · plate crack | Disabled without Agile B1. No passive weapon proc, stack, damage or pulse. | B1's second weak point ejects one rivet. Zero bonus HP damage. Suppress raised guard for 60t, stagger lights 24t. | First hit tilts one hex bolt. Second launches it sideways, leaving a bright open seam. Ping then hollow clack on closure. |
 
-- Rust cash-out = 4 × min(3, 1 + floor((expiry − nextPulse) / 30)), clamped at zero. Read after due pulses, before new applications.
+- Rust cash-out = 2 × min(3, 1 + floor((expiry − nextPulse) / 30)), clamped at zero. Read after due pulses, before new applications.
 - A flare and cash-out are terminal class damage. Neither emits `statusTick`. Base requests for the same event merge once. A3 Blowtorch consumes even a Flash Drum refresh.
 - Shear tracks one candidate per shooter. For each primary volley select the first eligible weak victim in ordered hits. Count once across lanes.
   On a miss or body-only volley clear the candidate. A different weak victim or late hit starts a new pair. Auxiliary actions and thrusts do neither.
@@ -275,7 +275,7 @@ Each minute-15 route spends four points. Fit bolted changes at a vise, no more t
 - [ ] Enumerate all 3,968 tuples for every class untrained. Compare weapon plans byte for byte. Reject bad IDs, prerequisites, double caps and point seven.
 - [ ] Hold signature through cooldown, expect one acceptance. Repress at N−1/N. Reject during a 120t rip. Verify Test and death restore the correct clocks.
 - [ ] Two fork hits plus two eligible bystanders yield one A1 response. Wall, guard and direct victims excluded. Piston + Wedge + A1 + A3 ready at +80.
-- [ ] Rust at 0, refresh at 29, pulse at 30. Unrefreshed cash at 151 pays 4. Scorch at 0 coexists and totals 12 by 120. No pulse from a flare.
+- [ ] Rust at 0, refresh at 29, pulse at 30. Unrefreshed cash at 151 pays 2. Scorch at 0 coexists and totals 6 by 120. No pulse from a flare.
 - [ ] Dual pin and shot together ignite once. Pin+36 cannot ignite. Vent at 34 flares once per victim. Shot 12 jams 48t, zero B1 requests.
 - [ ] Compare shear at 90/91 and 120/121. Five lanes cannot pair. Miss clears. Cross draw yields 36t stagger. Guard allowed at pop+60 or +96.
 - [ ] Replay duplicated occurrences, canceled seats and restore mid-step. Identical logs at 30/60/120 render FPS. No extra shots, status recursion or ammo drift.

@@ -150,12 +150,15 @@ describe('physical range projectiles', () => {
     const first = frame({lookPitch:pitch,primaryPressed:true});
     expect(first.bullets).toHaveLength(5);
     expect(new Set(first.bullets.map(b => b.end[0])).size).toBe(5);
-    expect(first.cases).toHaveLength(1);
+    expect(first.cases).toHaveLength(0);
+    expect(run(2).bullets.every(b => b.age > 0 && b.trail[1][2] < b.trail[0][2])).toBe(true);
+    expect(run(19).cases).toHaveLength(0);
+    const rear = frame();
+    expect(rear.cases).toHaveLength(1);
     const next = run(2);
-    expect(next.cases[0].rotation).not.toEqual(first.cases[0].rotation);
-    expect(next.cases[0].position[0]).toBeGreaterThan(first.cases[0].start[0]);
-    expect(next.cases[0].position[1]).toBeGreaterThan(first.cases[0].start[1]);
-    expect(next.bullets.every(b => b.age > 0 && b.trail[1][2] < b.trail[0][2])).toBe(true);
+    expect(next.cases[0].rotation).not.toEqual(rear.cases[0].rotation);
+    expect(next.cases[0].position[0]).toBeGreaterThan(rear.cases[0].start[0]);
+    expect(next.cases[0].position[1]).toBeGreaterThan(rear.cases[0].start[1]);
     expect(run(44).cases[0].bounces).toBeGreaterThan(0);
     expect(run(55).active).toBe(false);
     expect(sounds).toEqual([...Array(5).fill('canHit'),'brassClink']);
@@ -165,6 +168,20 @@ describe('physical range projectiles', () => {
     expect(sidearm.bullets).toHaveLength(1);
     expect(sidearm.cases).toHaveLength(0);
     expect(sidearm.ejected).toBe(1);
+    dispose();
+  });
+
+  it('catches the rear stop once across skipped frames and never ejects through another gun', () => {
+    const { frame,run,dispose } = fixture();
+    frame({ primaryPressed:true });
+    expect(run(19).ejected).toBe(0);
+    expect(frame({ lookYaw:0.4 },6).ejected).toBe(1);
+    expect(run(29).ejected).toBe(1);
+    frame({ primaryPressed:true });
+    frame({ switchTo:'revolver' });
+    expect(run(24).ejected).toBe(1);
+    frame({ switchTo:'rifle' });
+    expect(run(30).ejected).toBe(1);
     dispose();
   });
 

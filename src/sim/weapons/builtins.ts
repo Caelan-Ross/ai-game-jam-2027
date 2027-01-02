@@ -1,22 +1,23 @@
+import { BOLT_CYCLE } from './boltCycle';
 import type { PartDefinition } from './registry';
 
 const cylinder = {
-  trigger: 'press', damage: 36, pitchDeg: 3, yawDeg: 0, capacity: 6, roundsPerSeat: 1, reservePerRound: 1,
+  trigger: 'press', damage: 18, pitchDeg: 3, yawDeg: 0, capacity: 6, roundsPerSeat: 1, reservePerRound: 1,
 } as const;
 const bore = { lanesDeg: [0], range: 30, zoom: 1.5, settleTicks: 0, sprintFire: false };
-const haft = { chargeTicks: 24, lightDamage: 32, heavyDamage: 68 };
+const haft = { chargeTicks: 24, lightDamage: 16, heavyDamage: 34 };
 
 export const builtins: PartDefinition[] = [
   { id: 'bolt', weapon: 'rifle', socket: 1, name: 'Bolt', origin: 'Pipe', tier: 'S',
-    summary: '72 damage · one shot every 0.9 s',
-    stats: { trigger: 'press', cycleTicks: 54, damage: 72, pitchDeg: 2, yawDeg: 0, heat: null, audioCue: 'boltShot' } },
+    summary: '36 damage · one shot every 0.9 s',
+    stats: { trigger: 'press', cycleTicks: BOLT_CYCLE.ticks, damage: 36, pitchDeg: 2, yawDeg: 0, heat: null, audioCue: 'boltShot' } },
   { id: 'ratchet', weapon: 'rifle', socket: 1, name: 'Ratchet Core', origin: 'Flame', tier: 'S',
     summary: '20 shots/s · vent before shot 12',
-    stats: { trigger: 'hold', cycleTicks: 3, damage: 9, pitchDeg: 1.6, yawDeg: 0.6, audioCue: 'ratchetShot',
+    stats: { trigger: 'hold', cycleTicks: 3, damage: 5, pitchDeg: 1.6, yawDeg: 0.6, audioCue: 'ratchetShot',
       heat: { warning: 10, jam: 12, ventTicks: 6, jamTicks: 48, idleTicks: 18 } } },
   { id: 'pile_driver', weapon: 'rifle', socket: 1, name: 'Pile Driver', origin: 'Rail', tier: 'C',
-    summary: '58 damage on hold · 8° kick',
-    stats: { trigger: 'hold', cycleTicks: 40, damage: 58, pitchDeg: 8, yawDeg: 0, heat: null, audioCue: 'pileShot' } },
+    summary: '29 damage on hold · 8° kick',
+    stats: { trigger: 'hold', cycleTicks: 40, damage: 29, pitchDeg: 8, yawDeg: 0, heat: null, audioCue: 'pileShot' } },
   { id: 'welded_pipe', weapon: 'rifle', socket: 2, name: 'Welded Pipe', origin: 'Pipe', tier: 'S',
     summary: 'Single lane · 50 m even on the run', stats: { lanesDeg: [0], range: 50, settleTicks: 0 } },
   { id: 'split_chute', weapon: 'rifle', socket: 2, name: 'Split Chute', origin: 'Flame', tier: 'S',
@@ -58,13 +59,13 @@ export const builtins: PartDefinition[] = [
       chokeBurst: { splitRange: 12, fallbackLanesDeg: [-4,0,4] } } },
   { id: 'rusted_harpoon', weapon: 'rifle', socket: 7, name: 'Rusted Harpoon', origin: 'Salvage', tier: 'S',
     summary: 'F impales at 16 m · 4 s reset',
-    stats: { action: 'impale', damage: 18, range: 16, resetTicks: 240, lockTicks: 0, travel: 0, separation: 0 } },
+    stats: { action: 'impale', damage: 9, range: 16, resetTicks: 240, lockTicks: 0, travel: 0, separation: 0 } },
   { id: 'tow_hook', weapon: 'rifle', socket: 7, name: 'Tow Hook', origin: 'Pipe', tier: 'S',
     summary: 'F reels a target up to 6 m · 3 s reset',
     stats: { action: 'pull', damage: 0, range: 18, resetTicks: 180, lockTicks: 0, travel: 6, separation: 1.5 } },
   { id: 'flame_lance', weapon: 'rifle', socket: 7, name: 'Flame Lance', origin: 'Flame', tier: 'C',
     summary: 'Hold F to scorch · 6 m, 20 pulses',
-    stats: { action: 'flameCone', range: 6, coneDeg: 30, damage: 4, tickInterval: 6, maxFuel: 20, regenTicks: 12 } },
+    stats: { action: 'flameCone', range: 6, coneDeg: 30, damage: 2, tickInterval: 6, maxFuel: 20, regenTicks: 12 } },
   { id: 'barrier_clamp', weapon: 'rifle', socket: 7, name: 'Barrier Clamp', origin: 'Rail', tier: 'C',
     summary: 'F on striped rail · 95% less kick, 2 s exit',
     stats: { action: 'barrierClamp', maxDistance: 1.2, recoilScale: 0.05, pivotHalfDeg: 45, ripTicks: 120 } },
@@ -74,10 +75,10 @@ export const builtins: PartDefinition[] = [
     summary: 'Hold to fan · 1.8 s batch reload', stats: { ...cylinder, audioCue: 'fan_wheel', trigger: 'hold', cycleTicks: 9,
       yawDeg: 3, reloadTicks: 108, roundsPerSeat: 6, cancelLosesUnseated: true } },
   { id: 'slag_three', weapon: 'revolver', socket: 1, name: 'Slag Three', origin: 'Rail', tier: 'C',
-    summary: '84 damage · two rounds per cap', stats: { ...cylinder, audioCue: 'slag_three', capacity: 3, damage: 84, pitchDeg: 7,
+    summary: '42 damage · two rounds per cap', stats: { ...cylinder, audioCue: 'slag_three', capacity: 3, damage: 42, pitchDeg: 7,
       cycleTicks: 42, reloadTicks: 32, reservePerRound: 2 } },
   { id: 'flash_drum', weapon: 'revolver', socket: 1, name: 'Flash Drum', origin: 'Flame', tier: 'C',
-    summary: '18 damage + scorch · 2 s batch reload', stats: { ...cylinder, audioCue: 'flash_drum', cycleTicks: 18, damage: 18,
+    summary: '9 damage + scorch · 2 s batch reload', stats: { ...cylinder, audioCue: 'flash_drum', cycleTicks: 18, damage: 9,
       reloadTicks: 120, roundsPerSeat: 6, scorch: true, cancelLosesUnseated: true } },
   { id: 'stub_iron', weapon: 'revolver', socket: 2, name: 'Stub Iron', origin: 'Pipe', tier: 'S',
     summary: '30 m · shoot, aim or reload at a sprint', stats: { ...bore, sprintFire: true } },

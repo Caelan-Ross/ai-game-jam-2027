@@ -179,13 +179,19 @@ export async function inspect(d) {
   await place(pos(32.18,0.45));
   await deploy('single','fan_gunner');
   await step(3);
+  for (const hp of [66,12]) {
+    await aim(first(await pit()).weak);
+    await key('Enter');
+    await step(54);
+    assert.equal(first(await pit()).hp,hp);
+    assert.equal((await pit()).loot.kills,0);
+  }
   await aim(first(await pit()).weak);
-  await step(2);
   await key('Enter');
   await step(6);
   const kill = await pit();
   assert.equal(kill.loot.kills,1);
-  assert.ok(kill.recent.some(c=>c.zone==='weak'&&c.amount===144));
+  assert.ok(kill.recent.some(c=>c.zone==='weak' && c.amount===54 && c.critMultiplier===1.5));
   await mark('35-weak-crit');
   await step(10);
   await mark('36-loot-burst');

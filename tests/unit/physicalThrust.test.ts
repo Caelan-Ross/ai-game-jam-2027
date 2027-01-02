@@ -5,7 +5,7 @@ const centre = TABLE.max.y + CAN_HEIGHT / 2;
 const towardCan = Math.atan2(centre - 1.65, 1.5);
 const jab: Extract<Attack, { type: 'spearThrust' }> = {
   type: 'spearThrust', weapon: 'spear', partIds: ['track_haft','rusted_spike'], shotId: 1,
-  damage: 32, range: 3.6, yaw: 0, pitch: towardCan, heavy: false, width: 0, rust: true,
+  damage: 16, range: 3.6, yaw: 0, pitch: towardCan, heavy: false, width: 0, rust: true,
 };
 
 function run(sim: GameSim, ticks: number, input: SimInput = {}) {
@@ -27,7 +27,7 @@ describe('spear contact volume', () => {
     const events = run(sim, 12);
     expect(events.filter(e => e.type === 'canHit')).toHaveLength(1);
     const struck = sim.getSnapshot().range.cans.find(can => !can.standing)!;
-    expect(struck).toMatchObject({ damage: 32, hitCount: 1 });
+    expect(struck).toMatchObject({ damage: 16, hitCount: 1 });
     expect(struck.position.y).toBeGreaterThan(TABLE.max.y);
     expect(struck.position.z).toBeLessThan(-8);
   });
@@ -42,7 +42,7 @@ describe('spear contact volume', () => {
     const hits = events.filter(e => e.type === 'canHit');
     expect(hits.map(e => e.canId)).toEqual([0,1,2,3]);
     expect(hits.every(e => e.shotId === 1)).toBe(true);
-    expect(hits.reduce((sum, hit) => sum + hit.damage, 0)).toBe(32);
+    expect(hits.reduce((sum, hit) => sum + hit.damage, 0)).toBe(16);
     expect(sim.getSnapshot().range.totalShots).toBe(1);
   });
 

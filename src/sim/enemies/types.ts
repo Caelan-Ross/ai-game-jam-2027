@@ -63,6 +63,7 @@ export interface CombatCue {
   role?: Role;
   amount?: number;
   zone?: Zone;
+  critMultiplier?: number; // A barb can attach to a weak collider without scoring a critical hit.
   status?: Status;
   shotId?: number;
   flightTicks?: number;

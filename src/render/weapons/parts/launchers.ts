@@ -1,42 +1,45 @@
 import * as T from 'three';
-import { PARTS, type SimSnapshot } from '../../../sim';
+import { PARTS } from '../../../sim';
 import { PALETTE as P, surface } from '../../lowPolyFactory';
 import type { ScrapKit } from '../frames';
+import { HarpoonReload } from '../harpoonReload';
 import { billet, blade, brass, ferrule, gunmetal, nickel, plate, screw, spring, turned, up, wire } from '../machining';
 import type { PartAnimHooks, PartMounts } from '../types';
 import { gauge, instrumentBatch } from './instruments';
 
 const { smoothstep } = T.MathUtils;
 
-// The incoming model is visible for nine ticks before the new plan seats.
-// During that window use its own deadline, even when refitting mid-cycle.
-function recharge(w: SimSnapshot['weapon'], id: string) {
-  const stats = PARTS[id].stats;
-  return 'resetTicks' in stats ? 1-(w.toolCooldowns[id] ?? 0)/stats.resetTicks : 1;
-}
-
 export function harpoon(k: ScrapKit): PartMounts {
   const x = -114, y = 91, z = -765;
   // Open channel, two bright runners and a spring-driven shoe. The full
   // shaft, fletching, ground head and both barbs leave this bed together.
   billet(k,P.steel,[-63,0,-41],129,77,188,12);
-  billet(k,P.oil,[x,29,-177],96,55,464,8);
+  billet(k,P.oil,[x,29,-105],96,55,320,8);
   for (const side of [-1,1]) {
     const u = x+side*39;
-    billet(k,gunmetal,[u,58,-182],20,37,465,5);
-    billet(k,nickel,[u,78,-187],12,5,455,1,undefined,surface.polished);
-    for (const d of [-391,-17]) screw(k,[u,80,d],6,up);
+    billet(k,gunmetal,[u,58,-107],20,37,315,5);
+    billet(k,nickel,[u,78,-110],12,5,310,1,undefined,surface.polished);
+    screw(k,[u,80,-245],6,up);
+    if (side < 0) screw(k,[u,80,-17],6,up);
   }
-  for (const d of [-342,-316,-290]) k.box(P.pipe,x,58,d,49,4,12);
+  for (const d of [-237,-213,-189]) k.box(P.pipe,x,58,d,49,4,12);
   const shoe = k.moving('harpoon-carriage',x,y,0);
-  billet(shoe,P.oldOxide,[0,-8,19],54,55,42,7);
-  screw(shoe,[0,-8,40],12);
+  billet(shoe,P.oldOxide,[0,-8,21],54,51,42,7);
+  screw(shoe,[0,-8,42],12);
+  for (const u of [-16,16]) shoe.pipe(nickel,u,-26,73,6,82,6);
+  // Swing the keeper out of the way of the descending tail cap, then
+  // close over its crown. The front of the shaft stays clear for the glove.
+  const latch = k.moving('harpoon-latch',x+39,84,-43);
+  latch.pipe(nickel,0,0,0,10,36,6);
+  billet(latch,brass,[0,18,0],14,44,24,3);
+  billet(latch,P.pipe,[-23,39.1,0],59,12,24,3); // 0.1 mm running clearance above the cap.
+  screw(latch,[0,0,18],8);
   billet(k,P.oldOxide,[-153,0,-4],127,53,78,9);
   wire(k,brass,[[-97,-41,8],[-149,-51,29],[-211,-32,11],[-211,11,-23]],7,12);
   const tension = gauge(k,'tension-needle',[-196,9,62]);
-  k.anchor('launch-tip',x,y,z);
+  const bed = k.anchor('launch-tip',x,y,z);
   const p = k.moving('loaded-projectile',x,y,z);
-  turned(p,[0,0,0],24,[
+  turned(p,[0,0,0],20,[
     [0,88],[26,88],[26,178,nickel],[28,182],[28,199],[20,207],[20,661,gunmetal],
     [22,664],[22,678,brass],[26,680],[26,756,nickel],[22,765],[0,765],
   ],P.rust);
@@ -51,21 +54,15 @@ export function harpoon(k: ScrapKit): PartMounts {
   }
   spring(p,brass,[0,0,209],20,67,5,4);
   for (const d of [287,569,587]) ferrule(p,P.pipe,[0,0,d],23,12,20);
-  const animate = instrumentBatch(k,shoe,tension.needle);
-  return { hooks: { update(w) {
-    const t = recharge(w,'rusted_harpoon');
-    // Let the empty trough read before feeding the new shaft from below.
-    const feed = smoothstep(t,0.59,0.95);
-    const latch = smoothstep(t,0.95,1);
-    p.root.visible = t >= 0.53;
-    if (p.root.visible) {
-      p.root.position.y = y*0.001-0.21*(1-smoothstep(t,0.53,0.71));
-      p.root.position.z = z*0.001+0.37*(1-feed)-0.012*(feed-latch);
-    }
-    shoe.root.position.z = -0.327*(1-smoothstep(t,0.08,0.57))+0.37*(smoothstep(t,0.53,0.71)-feed);
-    tension.set(t);
+  const grip = p.anchor('harpoon-grip',0,0,370);
+  turned(p,[0,0,0],12,[[20,293],[27,298],[30,304],[30,449],[27,455],[20,460]],P.oil);
+  const animate = instrumentBatch(k,shoe,latch,tension.needle);
+  return { hooks: new HarpoonReload(p.root,grip,bed,(charge,open) => {
+    shoe.root.position.z = -0.327*(1-smoothstep(charge,0.08,0.57));
+    latch.root.rotation.z = -1.25*open;
+    tension.set(charge);
     animate();
-  } } };
+  }) };
 }
 
 // Fixed-step contacts shared by the moving steel, ratchet and sound cues.

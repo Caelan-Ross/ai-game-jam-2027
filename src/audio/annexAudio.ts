@@ -14,7 +14,7 @@ export function annexSound(cue: CombatCue): AnnexSoundId | undefined {
     case 'attack': return cue.strike === 'lance' ? 'enemyFlare' : cue.strike === 'hook' ? 'enemyHook'
       : cue.strike === 'pole' || cue.strike === 'barb' ? 'enemyThrust' : 'enemyShot';
     case 'death': return 'collapse';
-    case 'impact': return cue.zone === 'weak' ? 'critPing' : 'armorHit';
+    case 'impact': return cue.critMultiplier ? 'critPing' : 'armorHit';
     case 'block': return 'guardBlock';
     case 'break': return 'guardBreak';
     case 'status': return cue.status === 'rust' ? 'rustTick' : cue.status === 'scorch' ? 'scorchTick' : 'shear';

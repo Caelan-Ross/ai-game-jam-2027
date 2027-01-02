@@ -114,11 +114,16 @@ async function film(d) {
   await mark('18-close-contact');
   await turn(await lookAt((await actor()).weak),25);
   await run(12);
+  // The lodged spike and rust leave enough HP for two critical rounds.
+  // Spend the extra cycle here and shorten the later inspection holds.
+  await key('Enter');
+  await run(54);
+  assert.equal((await actor()).hp,45);
   await key('Enter');
   await run(6);
   const kill = await pit();
   assert.equal(kill.loot.kills,1);
-  assert.ok(kill.recent.some(c=>c.zone==='weak' && c.amount===144));
+  assert.ok(kill.recent.some(c=>c.zone==='weak' && c.amount===54 && c.critMultiplier===1.5));
   await mark('19-critical');
   await turn([-0.196,-0.239],15);
   await mark('20-burst');
@@ -136,12 +141,12 @@ async function film(d) {
   await run(19);
   await mark('22-pull-ring-and-jaws');
   for (const [p,name,id] of [[ring,'23-fit','sawblade_sight'],[core,'24-carry','split_chute']]) {
-    await turn(await lookAt({...p,y:0.15}),name==='23-fit'?24:38);
-    await run(36);
+    await turn(await lookAt({...p,y:0.15}),name==='23-fit'?21:33);
+    await run(27);
     assert.equal((await pit()).loot.focus?.partId,id);
     await mark(name);
     await key('KeyE');
-    await run(29);
+    await run(25);
   }
   assert.deepEqual((await pit()).loot.satchel,['split_chute']);
   assert.ok((await state()).weapon.plan.partIds.includes('sawblade_sight'));
@@ -157,15 +162,15 @@ async function film(d) {
   await mark('25-annex-vise');
   assert.ok((await state()).nearVise);
   await key('KeyE');
-  await run(39);
+  await run(31);
   assert.equal((await state()).overlay,'vise');
   await mark('26-install');
   await part('split_chute');
-  await run(31);
+  await run(25);
   assert.deepEqual((await pit()).loot.satchel,['welded_pipe']);
   await mark('27-spare-core');
   await key('KeyE');
-  await run(22);
+  await run(16);
   await turn(await lookAt(pos(33,-13,1.5)),42);
   assert.equal((await state()).weapon.plan.partIds[1],'split_chute');
   await mark('28-split-chute');
@@ -184,7 +189,7 @@ async function film(d) {
   await key('Enter');
   await run(4);
   await mark('29-proof-shot');
-  assert.equal((await state()).weapon.ammo.rifle.loaded,16);
+  assert.equal((await state()).weapon.ammo.rifle.loaded,15);
   await run(1800-d.frames());
   await mark('30-out');
 }

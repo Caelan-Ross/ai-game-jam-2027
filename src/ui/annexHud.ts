@@ -215,9 +215,9 @@ export class AnnexHud {
       if (!special && (cue.kind !== 'impact' && cue.kind !== 'status' || !cue.amount)) continue;
       const pos = project(cue.point);
       if (!pos || !annexVisible(camera.position,cue.point)) continue;
-      const crit = cue.zone === 'weak', t = Math.max(0,age/43);
-      const amount = Math.round(cue.amount ?? 0);
-      const text = special || (crit ? amount+' ×2' : String(amount));
+      const crit = cue.critMultiplier, t = Math.max(0,age/43);
+      const amount = Math.round((cue.amount ?? 0)*10)/10;
+      const text = special || (crit ? amount+' ×'+crit : String(amount));
       const color = special ? '#c2edff' : crit ? '#ffda7b' : cue.kind === 'status' ? '#ff9554' : '#fff6e5';
       ctx.globalAlpha = Math.min(1,3.5*(1-t));
       drawText(ctx,text,pos.x+47+(reduced ? 0 : 19*t),pos.y-(special ? 41 : 13)-(reduced ? 0 : 48*t),color,special ? 15 : crit ? 25 : 19);

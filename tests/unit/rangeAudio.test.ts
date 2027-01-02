@@ -1,10 +1,13 @@
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { RangeAudio, type RangeSoundId } from '../../src/audio/rangeAudio';
+import { FIXED_HZ } from '../../src/sim/types';
+import { BOLT_CYCLE } from '../../src/sim/weapons/boltCycle';
 
 const SHOTS = ['boltShot', 'ratchetShot', 'pileShot', 'gate_six', 'fan_wheel', 'slag_three', 'flash_drum'] as const;
 const OTHER = [
   'flamePulse', 'flameOff', 'hookTug', 'hookRip', 'pistolPickup',
   'ratchetVent', 'ratchetJam', 'spearSwing', 'spearHit', 'spearGuard',
+  'adsIn', 'adsOut', 'harpoonSeat', 'sprintStep',
   'dryClick', 'reloadStart', 'reloadSeat', 'weaponSwitch', 'fieldFit', 'benchClamp',
   'canHit', 'metalHit', 'cansReset', 'jump', 'land', 'footstep', 'roundSeat', 'ammoPickup',
   'uiDetent', 'brassClink', 'brassSpill', 'clampStrain', 'altHarpoon', 'altTowHook',
@@ -58,12 +61,25 @@ function rms(voice: TestVoice, fromMs: number, toMs: number) {
 }
 
 function crestDb(voice: TestVoice, ms: number) {
-  const peak = voice.buffer.data.reduce((p, x) => Math.max(p, Math.abs(x)), 0);
+  const { data, sampleRate } = voice.buffer;
+  const peak = data.subarray(0, sampleRate * ms / 1000).reduce((p, x) => Math.max(p, Math.abs(x)), 0);
   return 20 * Math.log10(peak / rms(voice, 0, ms));
 }
 
+// First differences isolate the sharp mechanical edges over low recoil.
+function edge(voice: TestVoice, ms: number) {
+  const { data, sampleRate } = voice.buffer;
+  const start = Math.round(ms * sampleRate / 1000);
+  const frames = sampleRate * 0.002;
+  let power = 0;
+  for (let i = start; i < start + frames; i++) power += (data[i] - (data[i - 1] ?? 0)) ** 2;
+  return Math.sqrt(power / frames);
+}
+
 // Goertzel bins for an equal 500 ms window, including silence after each shot.
-function subShare({ buffer: { data, sampleRate } }: TestVoice) {
+function subShare({ buffer }: TestVoice) {
+  const { sampleRate } = buffer;
+  const data = buffer.data.subarray(0, sampleRate / 2);
   let energy = 0;
   for (let hz = 60; hz <= 82; hz += 2) {
     const a = 2 * Math.cos(2 * Math.PI * hz / sampleRate);
@@ -249,7 +265,7 @@ describe('RangeAudio', () => {
     for (const voice of heavy) {
       const { channels: [left, right], sampleRate } = voice.buffer;
       expect(left.findIndex((x, i) => x !== right[i])).toBe(18 * sampleRate / 1000 + 1);
-      expect(crestDb(voice, 500)).toBeGreaterThan(17.5);
+      expect(crestDb(voice, 500)).toBeGreaterThan(20);
       expect(crestDb(voice, 500)).toBeLessThan(21);
       expect(subShare(voice)).toBeGreaterThan(0.14);
     }
@@ -334,19 +350,79 @@ describe('RangeAudio', () => {
     expect(audio.totalPlayed).toBe(count);
   });
 
-  it('fits the ratchet hit inside its 50 ms cycle and separates the bolt and clamp actions', async () => {
+  it('keeps the dry bolt on its animation ticks, even across repeated shots', async () => {
     const { voices } = installAudio();
     const audio = new RangeAudio();
     await audio.unlock();
-    audio.play('ratchetShot');
     audio.play('boltShot');
+    audio.play('boltShot');
+    const [bolt, next] = voices;
+    expect(bolt.playbackRate.value).toBe(1);
+    expect(next.playbackRate.value).toBe(1);
+    const ms = (tick: number) => tick * 1000 / FIXED_HZ;
+    const { liftStart, unlocked, ejected, returnStart, chambered, locked, ticks } = BOLT_CYCLE;
+    expect(edge(bolt, 0)).toBeGreaterThan(0.08);
+    for (const tick of [liftStart, unlocked, ejected, returnStart, chambered, locked]) {
+      const at = ms(tick);
+      expect(edge(bolt, at), String(tick)).toBeGreaterThan(Math.max(0.018, 2 * edge(bolt, at - 4)));
+    }
+    expect(rms(bolt, 242, 280)).toBeGreaterThan(0.01);
+    expect(rms(bolt, 530, 570)).toBeGreaterThan(0.01);
+    expect(rms(bolt, 742, 795)).toBeLessThan(1e-6);
+    expect(bolt.buffer.data.length).toBeLessThan(ms(ticks) * bolt.buffer.sampleRate / 1000);
+  });
+
+  it('indexes each cylinder after the hammer and fits three teeth inside one 50 ms ratchet cycle', async () => {
+    const { voices } = installAudio();
+    const audio = new RangeAudio();
+    await audio.unlock();
+    for (const [id, tick, clack] of [
+      ['gate_six', 72, 100], ['fan_wheel', 24, 38], ['slag_three', 219, 266], ['flash_drum', 49, 67],
+    ] as const) {
+      audio.play(id);
+      const shot = voices.at(-1)!;
+      expect(edge(shot, 0)).toBeGreaterThan(0.04);
+      expect(edge(shot, 3)).toBeGreaterThan(0.07);
+      expect(edge(shot, tick)).toBeGreaterThan(2 * edge(shot, tick - 3));
+      expect(edge(shot, clack)).toBeGreaterThan(0.06);
+    }
+    audio.play('ratchetShot');
     audio.play('benchClamp');
-    const [ratchet, bolt, clamp] = voices;
+    const [ratchet, clamp] = voices.slice(-2);
+    for (const at of [6, 20, 35]) expect(edge(ratchet, at)).toBeGreaterThan(0.035);
     expect(rms(ratchet, 50, 75)).toBeLessThan(rms(ratchet, 0, 25) / 8);
-    expect(rms(bolt, 225, 245)).toBeGreaterThan(2 * rms(bolt, 190, 210));
-    expect(rms(bolt, 390, 410)).toBeGreaterThan(0.05);
-    expect(rms(bolt, 330, 380)).toBeLessThan(rms(bolt, 390, 410) / 30);
     expect(rms(clamp, 105, 150)).toBeGreaterThan(2 * rms(clamp, 0, 45));
+  });
+
+  it('keeps the aim shift subtle and separates the harpoon catch from a dry trigger', async () => {
+    const { voices } = installAudio();
+    const audio = new RangeAudio();
+    await audio.unlock();
+    for (const id of ['adsIn', 'adsOut', 'weaponSwitch', 'dryClick', 'harpoonSeat'] as const) audio.play(id);
+    const [raise, lower, swap, dry, seat] = voices;
+    for (const aim of [raise, lower]) expect(rms(aim, 0, 100)).toBeLessThan(rms(swap, 0, 100) / 2);
+    expect(edge(raise, 56)).toBeGreaterThan(4 * edge(raise, 0));
+    expect(edge(lower, 0)).toBeGreaterThan(4 * edge(lower, 56));
+    expect(edge(dry, 11)).toBeGreaterThan(0.025);
+    expect(edge(seat, 36)).toBeGreaterThan(0.05);
+    expect(edge(seat, 36)).toBeGreaterThan(4 * edge(dry, 36));
+  });
+
+  it('alternates boot roll through a sprint transition and lands on two heels', async () => {
+    const { voices } = installAudio();
+    const audio = new RangeAudio();
+    await audio.unlock();
+    for (const id of ['footstep', 'footstep', 'footstep', 'sprintStep', 'sprintStep', 'land'] as const) audio.play(id);
+    for (const [i, voice] of voices.slice(0, 5).entries()) {
+      const shift = (voice.playbackRate.value - 1) * (i % 2 ? -1 : 1);
+      expect(shift).toBeGreaterThanOrEqual(0.06);
+      expect(shift).toBeLessThanOrEqual(0.08);
+      expect(voice.start).toHaveBeenCalledWith(0);
+    }
+    const [walk, , , run, , land] = voices;
+    expect(run.buffer.data.length).toBeLessThan(walk.buffer.data.length);
+    expect(rms(run, 0, 100)).toBeGreaterThan(1.3 * rms(walk, 0, 100));
+    for (const at of [0, 62]) expect(rms(land, at, at + 14)).toBeGreaterThan(1.5 * rms(land, 38, 55));
   });
 
   it('distinguishes the jam stop from venting and leaves a piston tail after the pile impact', async () => {
@@ -363,6 +439,7 @@ describe('RangeAudio', () => {
     expect(rms(jam, 218, 245)).toBeGreaterThan(2 * rms(jam, 170, 195));
     expect(rms(vent, 218, 245)).toBeLessThan(rms(vent, 170, 195));
     expect(rms(pile, 0, 75)).toBeGreaterThan(rms(pile, 200, 275));
+    expect(edge(pile, 178)).toBeGreaterThan(2 * edge(pile, 175));
     expect(rms(pile, 315, 350)).toBeGreaterThan(0.01);
   });
 

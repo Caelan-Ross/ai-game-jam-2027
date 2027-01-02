@@ -1,3 +1,4 @@
+import { WEAK_MULTIPLIER } from '../weapons/damage';
 import { annexVisible } from '../range/annexGeometry';
 import { launcherFlightTicks } from '../range/canSim';
 import { direction, type Attack, type Trace, type Vec3 } from '../types';
@@ -59,7 +60,7 @@ function affect(b: Battle, f: Fighter, a: Attack, hit: CombatCue) {
     if (a.interrupt && p.rig === 'Light' && p.state === 'telegraph') {
       b.cues.push({ ...hit, kind: 'interrupt' });
       stagger(f, tick, 24);
-    } else if (a.damage >= 54 && p.state !== 'telegraph') stagger(f, tick, 12);
+    } else if (a.damage >= 27 && p.state !== 'telegraph') stagger(f, tick, 12);
   }
 }
 
@@ -105,7 +106,7 @@ export class PlayerCombat {
       }
       const exposed = a.type === 'shot' && zone === 'weak';
       if (exposed && !p.statuses.shear) weak ??= f;
-      const amount = a.damage * (exposed ? 2 : 1) / Math.max(1, split);
+      const amount = a.damage * (exposed ? WEAK_MULTIPLIER : 1) / Math.max(1, split);
       const chosen = !prior || exposed || prior.contact.zone === 'guard' ? contact : prior.contact;
       hits.set(p, { contact: chosen, damage: (prior?.damage ?? 0) + amount });
     }
@@ -113,6 +114,7 @@ export class PlayerCombat {
       const f = b.fighters.find(v => v.pose === p)!;
       const hit: CombatCue = { kind: 'impact', tick, actor: 0, victim: p.id, shotId: a.shotId,
         point: contact.point, origin: { ...eye }, zone: contact.zone, flightTicks: contact.flightTicks };
+      if (a.type === 'shot' && contact.zone === 'weak') hit.critMultiplier = WEAK_MULTIPLIER;
       if (a.type === 'altFire' && (a.action === 'impale' || a.action === 'pull')) {
         hit.flightTicks = launcherFlightTicks(a.action, contact.t);
         b.cues.push({ ...hit, kind: a.action });

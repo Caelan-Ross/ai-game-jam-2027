@@ -321,7 +321,7 @@ describe('spear and guard', () => {
       expect(sim.getSnapshot().weapon).toMatchObject({ guarding: false, cycleTicks: heavy ? 38 : 26 });
       expect(run(sim, 7)).toEqual([]);
       const events = sim.step().events;
-      expect(events[0]).toMatchObject({ type: 'spearThrust', heavy, damage: heavy ? 68 : 32 });
+      expect(events[0]).toMatchObject({ type: 'spearThrust', heavy, damage: heavy ? 34 : 16 });
       expect(events[1]).toMatchObject({ type: 'canHit', canId: 2, rust: true });
       run(sim, (heavy ? 38 : 26) - 9);
       expect(sim.getSnapshot().weapon.lockTicks).toBe(1);
@@ -343,7 +343,7 @@ describe('spear and guard', () => {
     expect(sim.getSnapshot().player.position.x).toBeCloseTo(0.42);
     sim.step({ ...press, lookPitch: Math.atan2(-0.56, 1.5) });
     const hits = run(sim, 8).filter(e => e.type === 'canHit');
-    expect(hits.map(e => [e.canId, e.damage, e.rust])).toEqual([[2, 16, false], [3, 16, false]]);
+    expect(hits.map(e => [e.canId, e.damage, e.rust])).toEqual([[2, 8, false], [3, 8, false]]);
   });
 });
 

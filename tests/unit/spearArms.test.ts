@@ -1,4 +1,4 @@
-import { Mesh, PerspectiveCamera, Vector3, type Object3D } from 'three';
+import { Mesh, PerspectiveCamera, Raycaster, Vector2, Vector3, type Object3D } from 'three';
 import { expect, it } from 'vitest';
 import { ViewmodelRenderer } from '../../src/render/viewmodelRenderer';
 import { spearGripSnapshot } from '../../src/render/weapons/hands';
@@ -98,6 +98,86 @@ function fittedSpear(haft: string, tip: string) {
   sim.step({ switchTo: 'spear' });
   return sim;
 }
+
+it.each(fittings)('braces the 10× %s / %s diagonally and sweeps clear of the reticle', (haft,tip) => {
+  const view = new ViewmodelRenderer('10x'), ray = new Raycaster();
+  for (const aspect of [16/9,4/3]) for (const solo of [false,true]) {
+    const sim = fittedSpear(haft,tip);
+    sim.reducedShake = true;
+    view.setDualWield(solo);
+    const plan = sim.getSnapshot().weapon.plans.spear;
+    for (let i=0; i<plan.drawTicks; i++) sim.step();
+    view.update(sim.getSnapshot(),aspect,0);
+    const { root } = view.assembly.frame;
+    const guide = root.getObjectByName('hand-left')!, grip = root.getObjectByName('hand-right')!;
+    const carry = root.quaternion.clone(), rest = root.position.clone();
+    function step(ads: boolean) {
+      const previous = root.quaternion.clone();
+      sim.step({ ads });
+      const state = sim.getSnapshot();
+      // The wide tines can pass through center between simulation ticks.
+      const samples = aspect === 16/9 ? 3 : 1;
+      for (let i=0; i<samples; i++) {
+        view.update(state,aspect,1/(60*samples));
+        ray.setFromCamera(new Vector2(),view.camera);
+        root.traverseVisible(node => {
+          if (node instanceof Mesh) expect(ray.intersectObject(node,false)).toHaveLength(0);
+        });
+      }
+      expect(root.quaternion.angleTo(previous)).toBeLessThan(0.2);
+    }
+    for (let i=0; i<9; i++) step(true);
+    const guard = root.quaternion.clone();
+    step(true);
+    expect(root.quaternion.angleTo(guard)).toBeLessThan(1e-6);
+    expect(guide.visible).toBe(!solo);
+    const front = guide.getWorldPosition(new Vector3()), rear = grip.getWorldPosition(new Vector3());
+    if (!solo) {
+      const palm = guide.getObjectByName('palm')!.getWorldPosition(new Vector3());
+      expect(front.y-palm.y).toBeGreaterThan(0.09);
+    }
+    // Use pixels on both axes. Raw NDC would stretch the angle on wide displays.
+    front.project(view.camera);
+    rear.project(view.camera);
+    const angle = Math.atan2(front.y-rear.y,(rear.x-front.x)*aspect)/DEG;
+    expect(angle).toBeGreaterThan(35);
+    expect(angle).toBeLessThan(45);
+    expect(front.x*aspect).toBeLessThan(-0.4);
+    expect(front.y).toBeGreaterThan(0);
+    expect(rear.x*aspect).toBeGreaterThan(0.2);
+    expect(rear.y).toBeLessThan(-0.55);
+    for (let i=0; i<9; i++) step(false);
+    expect(root.quaternion.angleTo(carry)).toBeLessThan(1e-6);
+    expect(root.position.distanceTo(rest)).toBeLessThan(1e-7);
+    expect(guide.rotation.z).toBeCloseTo(0,7);
+  }
+  view.dispose();
+});
+
+it('reverses a partial guard and lets a fast Dock Haft jab take over before the block fully lowers', () => {
+  const view = new ViewmodelRenderer('10x'), sim = fittedSpear('dock_haft','breaker_wedge');
+  sim.reducedShake = true;
+  const { drawTicks, contactTicks } = sim.getSnapshot().weapon.plans.spear;
+  const step = (input: SimInput = {}) => {
+    sim.step(input);
+    view.update(sim.getSnapshot(),16/9,1/60);
+    return view.assembly.frame.root;
+  };
+  for (let i=0; i<drawTicks; i++) step();
+  const carry = step().quaternion.clone();
+  for (let i=0; i<4; i++) step({ ads:true });
+  const partway = step({ ads:true }).quaternion.clone();
+  expect(partway.angleTo(carry)).toBeGreaterThan(0.3);
+  step();
+  expect(step({ ads:true }).quaternion.angleTo(partway)).toBeLessThan(1e-6);
+  for (let i=0; i<5; i++) step({ ads:true });
+  step({ ads:true, primaryPressed:true });
+  for (let i=0; i<contactTicks; i++) step();
+  expect(sim.getSnapshot().weapon.thrust?.progress).toBe(1);
+  expect(Math.hypot(view.muzzle.x,view.muzzle.y)).toBeLessThan(1e-6);
+  expect(view.assembly.frame.root.getObjectByName('hand-left')!.rotation.z).toBe(0);
+  view.dispose();
+});
 
 it.each(fittings)('draws and drives the 10× %s / %s along one forward line at both aspect ratios', (haft,tip) => {
   const view = new ViewmodelRenderer('10x');

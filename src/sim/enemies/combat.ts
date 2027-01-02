@@ -1,3 +1,4 @@
+import { PLAYER_PULSE } from '../weapons/damage';
 import type { Vec3 } from '../types';
 import { enemyAnatomy } from './anatomy';
 import { move, spawnPoint, type CoverNode } from './navigation';
@@ -115,7 +116,7 @@ export function expire(b: Battle, p: EnemyPose) {
     while (p.hp && status !== 'shear' && effect.next <= tick && effect.next <= effect.until) {
       effect.next += 30;
       damage(b, p, { kind: 'status', tick, actor: effect.source, victim: p.id, point: above(p.position, 1), status },
-        status === 'rust' ? 4 : 3);
+        effect.source === 0 ? PLAYER_PULSE[status] : status === 'rust' ? 4 : 3);
     }
     if (tick >= effect.until) delete p.statuses[status];
   }

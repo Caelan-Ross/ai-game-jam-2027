@@ -1,3 +1,6 @@
+import { FIXED_HZ } from '../sim/types';
+import { BOLT_CYCLE } from '../sim/weapons/boltCycle';
+
 // Bake each recipe on first use. One source carries all its sample-aligned
 // parts, including the two canyon returns. Times are milliseconds.
 const FRAMES_PER_MS = 48;
@@ -101,7 +104,7 @@ function heavy(subMs: number): Layer[] {
   return [
     // Hard waveshaping belongs to the noise exciter, before its envelope.
     { ...crack, decayDb: 40, sample: i => Math.max(-1, Math.min(1, 3 * crack.sample(i))) },
-    { at: 1, duration: subMs, level: 0.43, attack: 2, decayDb: 34, sample(i) {
+    { at: 1, duration: subMs, level: 0.475, attack: 2, decayDb: 34, sample(i) {
       const bend = Math.max(0, 1 - i / (55 * FRAMES_PER_MS));
       phase += (58 + 77 * bend ** 3) * RADIANS;
       const sine = Math.sin(phase);
@@ -127,9 +130,7 @@ function rapid(hz: number, duration: number, breechHz: number, breechMs: number)
 }
 
 const shots = {
-  boltShot: () => [
-    ...heavy(185), band(194, 125, 1100, 0.075, 24), ...latch(225, 720, 0.21), ...latch(390, 419, 0.24),
-  ],
+  boltShot: () => heavy(185),
   pileShot: () => [
     // The die strikes, both press rails ring, then the relief valve spits
     // and exhales until the return spring takes the load.
@@ -162,21 +163,88 @@ const shots = {
 };
 type ShotId = keyof typeof shots;
 
+// Close contact: a short noise impulse and two independently damped,
+// inharmonic modes. The smaller, higher mode dies first.
+function contact(at: number, hz: number, level: number, duration = 18): Layer[] {
+  return [
+    { ...band(at, 5, 4250 + hz, level, 0.09, 1.4), decayDb: 34 },
+    { ...punch(at, duration, hz, hz, level * 0.69), attack: 0.12, decayDb: 37 },
+    { ...punch(at, duration / 2, hz * 2.63, hz * 2.63, level * 0.43), attack: 0.08, decayDb: 42 },
+  ];
+}
+
+function slide(at: number, duration: number, hz: number, level: number): Layer[] {
+  const grit = band(at, duration, hz * 3.7, level * 0.61, duration * 0.37, 1.6);
+  return [
+    band(at, duration, hz, level, duration * 0.48, 2.1),
+    { ...grit, sample: i => grit.sample(i) * (0.72 + 0.28 * Math.sin(i * RADIANS * 87)) },
+  ];
+}
+
+function boltAction(): Layer[] {
+  const ms = (tick: number) => tick * 1000 / FIXED_HZ;
+  const lift = ms(BOLT_CYCLE.liftStart), open = ms(BOLT_CYCLE.unlocked);
+  const eject = ms(BOLT_CYCLE.ejected), forward = ms(BOLT_CYCLE.returnStart);
+  const chamber = ms(BOLT_CYCLE.chambered), lock = ms(BOLT_CYCLE.locked);
+  return [
+    ...contact(0, 2860, 0.45, 11),
+    ...contact(lift, 1450, 0.19), ...contact(open, 720, 0.34, 34),
+    ...slide(open, eject - open, 1100, 0.062),
+    ...contact(eject, 3210, 0.25, 96), steel(eject, 116, 4390, 0.12),
+    ...contact(forward, 890, 0.16), ...slide(forward, chamber - forward, 761, 0.055),
+    ...contact(chamber, 419, 0.37, 42), punch(chamber + 2, 50, 382, 174, 0.16),
+    ...contact(lock, 1730, 0.35), steel(lock + 4, 36, 742, 0.21),
+  ];
+}
+
+// Hammer face just before the report, then a lighter indexing tooth
+// ahead of each cylinder's existing detent.
+function cylinder(hz: number, tick: number, stop: number): Layer[] {
+  return [
+    ...contact(0, 2630, 0.31, 9), ...contact(3, 570, 0.34, 19),
+    ...contact(tick, hz * 1.83, 0.21, 12), ...contact(stop, hz, 0.27, 21),
+  ];
+}
+
+const mechanisms: Record<ShotId, () => Layer[]> = {
+  boltShot: boltAction,
+  ratchetShot: () => [
+    { ...punch(4, 29, 1980, 3310, 0.09), attack: 2 },
+    ...contact(6, 1600, 0.32, 9), ...contact(20, 2040, 0.29, 10), ...contact(35, 1180, 0.36, 11),
+  ],
+  pileShot: () => [
+    ...slide(29, 151, 463, 0.08), ...contact(178, 357, 0.45, 58),
+    steel(179, 128, 955, 0.16), band(192, 161, 6650, 0.063, 6, 1.7),
+    ...contact(362, 547, 0.36, 40),
+  ],
+  gate_six: () => cylinder(907, 72, 100),
+  fan_wheel: () => [
+    ...cylinder(1340, 24, 38), ...contact(54, 2300, 0.17, 11),
+    { ...punch(17, 68, 2010, 633, 0.095), attack: 12 }, ...slide(18, 66, 1390, 0.06),
+  ],
+  slag_three: () => [
+    ...cylinder(568, 219, 266), ...contact(273, 329, 0.38, 43), punch(274, 60, 325, 143, 0.17),
+  ],
+  flash_drum: () => cylinder(810, 49, 67),
+};
+
 interface Gun {
   peak: number;
   drive: number;
+  attackBoost: number;
+  leadMs?: number;
   slapMs?: number;
   highpassHz?: number;
 }
 
 const guns: Record<ShotId, Gun> = {
-  boltShot: { peak: 0.7, drive: 1.18, slapMs: 375 },
-  pileShot: { peak: 0.72, drive: 1.28, slapMs: 400 },
-  slag_three: { peak: 0.708, drive: 1.27, slapMs: 412 },
-  gate_six: { peak: 0.58, drive: 1.15 },
-  ratchetShot: { peak: 0.465, drive: 0.92, highpassHz: 137 },
-  fan_wheel: { peak: 0.58, drive: 1.02, highpassHz: 120 },
-  flash_drum: { peak: 0.55, drive: 0.95, highpassHz: 130 },
+  boltShot: { peak: 0.7, drive: 1.18, attackBoost: 0.37, leadMs: 2, slapMs: 375 },
+  pileShot: { peak: 0.72, drive: 1.28, attackBoost: 0.59, slapMs: 400 },
+  slag_three: { peak: 0.724, drive: 1.27, attackBoost: 0.18, leadMs: 4, slapMs: 412 },
+  gate_six: { peak: 0.58, drive: 1.15, attackBoost: 0.22, leadMs: 4 },
+  ratchetShot: { peak: 0.455, drive: 0.92, attackBoost: 0.39, highpassHz: 137 },
+  fan_wheel: { peak: 0.58, drive: 1.02, attackBoost: 0.16, leadMs: 4, highpassHz: 120 },
+  flash_drum: { peak: 0.55, drive: 0.95, attackBoost: 0.16, leadMs: 4, highpassHz: 130 },
 };
 
 function eject(): Layer[] {
@@ -227,9 +295,19 @@ function ricochet(peak: number): Layer {
   } };
 }
 
-function gravel(): Layer[] {
-  return [band(0, 104, 440, 0.075, 6), band(8, 97, 2320, 0.05, 14),
-    ...[7, 17, 36, 43, 67].map((at, i) => band(at, 11, 3050 + 470 * i, 0.046))];
+function leather(hz: number, level: number): Layer[] {
+  return [band(0, 97, hz, level, 21, 1.6), band(16, 63, hz * 2.6, level * 0.46, 15, 2.3)];
+}
+
+function boot(at: number, level: number, roll: number): Layer[] {
+  // Heel, weight through the tread, then separate grains as the toe loads.
+  return [
+    { ...punch(at, 114, 133, 69, level), attack: 3, decayDb: 32 },
+    band(at, 84, 337, level * 0.52, 6, 1.3),
+    band(at + roll, 94, 560, level * 0.39, 12, 1.5),
+    ...[5, 13, 26, roll, roll + 12, roll + 27].map((offset, i) =>
+      band(at + offset, 21, 730 + i * 116, level * 0.31, 2.5, 1.7)),
+  ];
 }
 
 // The valve and ignition play once. Only the turbulent plume loops, with
@@ -325,7 +403,10 @@ const rangeCues = {
   spearSwing: () => [airCut(), band(0, 120, 390, 0.13, 54)],
   spearHit: () => [punch(0, 134, 247, 68, 0.4), ...latch(0, 596, 0.37), steel(4, 210, 1460, 0.27)],
   spearGuard: () => [band(0, 32, 2810, 0.34), steel(0, 386, 861, 0.46), steel(4, 292, 1421, 0.38)],
-  dryClick: () => latch(0, 1510, 0.22),
+  dryClick: () => [...latch(0, 1510, 0.22), ...contact(11, 986, 0.21), ...leather(640, 0.032)],
+  adsIn: () => [...leather(670, 0.046), ...contact(56, 1830, 0.12)],
+  adsOut: () => [...contact(0, 1240, 0.1), ...leather(481, 0.045)],
+  harpoonSeat: () => [...contact(0, 487, 0.38, 38), steel(3, 70, 825, 0.26), ...contact(36, 2320, 0.31)],
   uiDetent: () => [band(0, 8, 3650, 0.07), steel(1, 28, 1810, 0.06)],
   reloadStart: eject,
   roundSeat: seat,
@@ -338,7 +419,7 @@ const rangeCues = {
     ]),
     ...latch(154, 1420, 0.27), steel(156, 144, 3970, 0.23),
   ],
-  weaponSwitch: () => [band(0, 98, 480, 0.11, 19), ...latch(38, 682, 0.18)],
+  weaponSwitch: () => [...leather(480, 0.11), ...latch(38, 682, 0.18), ...contact(81, 1510, 0.15)],
   fieldFit: () => [...latch(0, 810, 0.18), ...latch(31, 1290, 0.25)],
   benchClamp: () => [
     ...latch(0, 485, 0.29), band(6, 129, 650, 0.19, 42),
@@ -349,8 +430,9 @@ const rangeCues = {
   metalHit: () => [band(0, 12, 4130, 0.12), steel(0, 97, 2240, 0.14)],
   cansReset: () => [steel(0, 91, 1030, 0.24), steel(49, 114, 1340, 0.21), steel(104, 126, 1840, 0.24)],
   jump: () => [band(0, 117, 393, 0.14, 14), band(5, 87, 1510, 0.08, 19)],
-  footstep: () => [punch(0, 93, 176, 89, 0.09), ...gravel()],
-  land: () => [punch(0, 156, 137, 57, 0.23), band(0, 131, 389, 0.18), ...gravel()],
+  footstep: () => boot(0, 0.155, 53),
+  sprintStep: () => boot(0, 0.224, 32),
+  land: () => [...boot(0, 0.33, 42), ...boot(62, 0.28, 35)],
   altHarpoon: () => [...latch(0, 449, 0.41), punch(0, 169, 201, 74, 0.39), band(7, 188, 3270, 0.23, 9)],
   altTowHook: () => [band(0, 210, 718, 0.17, 26), ...latch(0, 684, 0.26), ...latch(76, 823, 0.32)],
   hookTug: () => [punch(0, 202, 226, 66, 0.37), ...latch(2, 498, 0.32),
@@ -419,8 +501,8 @@ type SoundId = keyof typeof cues;
 export type SpatialCue = { pan: number; gain: number };
 
 function add(data: Float32Array, { at, duration, level, sample, attack = 0.25, decayDb }: Layer) {
-  const start = at * FRAMES_PER_MS;
-  const frames = duration * FRAMES_PER_MS;
+  const start = Math.round(at * FRAMES_PER_MS);
+  const frames = Math.round(duration * FRAMES_PER_MS);
   const rise = attack * FRAMES_PER_MS;
   const fall = decayDb ? 10 ** (-decayDb / (20 * (frames - rise))) : 1;
   let envelope = 1;
@@ -447,8 +529,13 @@ function render(context: BaseAudioContext, id: SoundId, zingPeak: number) {
   }
   const gun = Object.hasOwn(guns, id) ? guns[id as ShotId] : undefined;
   const slap = gun?.slapMs;
+  const action = gun ? mechanisms[id as ShotId]() : [];
+  // Make room for the pin/hammer before ignition. Keep the action on
+  // the trigger clock and out of both the muzzle drive and canyon returns.
+  const lead = gun?.leadMs ?? 0;
+  if (lead) for (const layer of layers) layer.at += lead;
   const length = id === 'flamePulse' ? FLAME_END + 1
-    : Math.max(...layers.map(l => l.at + l.duration), slap ? slap + 27 : 0, zingPeak ? 194 : 0);
+    : Math.ceil(Math.max(...layers.concat(action).map(l => l.at + l.duration), slap ? slap + 27 : 0, zingPeak ? 194 : 0));
   const buffer = context.createBuffer(slap ? 2 : 1, length * FRAMES_PER_MS, RATE);
   const data = buffer.getChannelData(0);
   for (const layer of layers) add(data, layer);
@@ -461,8 +548,10 @@ function render(context: BaseAudioContext, id: SoundId, zingPeak: number) {
     for (let i = 0; i < data.length; i++) {
       const x = data[i] * gun.drive;
       const shaped = x >= 0 ? Math.tanh(x) : Math.tanh(1.32 * x) / 1.32;
-      data[i] = hp(slap ? eq(shaped) : shaped);
+      const attack = Math.max(0, 1 - (i / FRAMES_PER_MS - lead) / 4);
+      data[i] = hp(slap ? eq(shaped) : shaped) * (1 + attack * gun.attackBoost);
     }
+    for (const layer of action) add(data, layer);
     normalize(data, gun.peak);
     if (slap) {
       buffer.getChannelData(1).set(data);
@@ -478,6 +567,9 @@ function render(context: BaseAudioContext, id: SoundId, zingPeak: number) {
         for (let i = 0; i < data.length; i++) out[i] += tail[i];
       }
     }
+  } else if (id === 'footstep' || id === 'sprintStep' || id === 'land') {
+    const sole = filter('low', 1350);
+    for (let i = 0; i < data.length; i++) data[i] = sole(data[i]) * 0.57;
   } else if (id === 'flamePulse') {
     burn(data);
     normalize(data, 0.59);
@@ -514,6 +606,7 @@ export class RangeMix {
   private flame?: { voice: AudioBufferSourceNode; gain: GainNode };
   private shotPeak = guns.boltShot.peak;
   private nextContact = 0;
+  private stepSide = 1;
 
   constructor(private readonly context: BaseAudioContext) {
     const ceiling = 10 ** (-1 / 20);
@@ -567,7 +660,12 @@ export class RangeMix {
     const voice = this.context.createBufferSource();
     voice.buffer = buffer;
     // Playback-rate variation moves both pitch and the baked filter centers.
-    if (id !== 'hookRip' && id !== 'hookTug') {
+    const step = id === 'footstep' || id === 'sprintStep';
+    if (step) {
+      // Alternate pitch and heel-to-toe time together without drifting
+      // away from the contact tick or adding jitter to the rules clock.
+      voice.playbackRate.value = 1 + this.stepSide * (0.07 + this.pitch() * 0.01);
+    } else if (id !== 'hookRip' && id !== 'hookTug' && id !== 'boltShot') {
       voice.playbackRate.value = 1 + this.pitch() * (gun?.highpassHz ? 0.06 : 0.02);
     }
     const gain = id === 'flamePulse' ? this.context.createGain() : undefined;
@@ -606,6 +704,7 @@ export class RangeMix {
     // Leave that crack intact instead of summing both attacks on one sample.
     if (id === 'ratchetJam') when += 0.019;
     voice.start(when);
+    if (step) this.stepSide *= -1;
     if (gain) this.flame = { voice, gain };
     this.voices.add(voice);
     if (gun) this.shotPeak = gun.peak;
