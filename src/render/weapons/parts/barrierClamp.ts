@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { BITE_RAIL, type SimSnapshot } from '../../../sim';
+import { ANNEX_RAIL } from '../../../sim/range/annexGeometry';
 import { PALETTE as P, surface } from '../../lowPolyFactory';
 import type { ScrapKit } from '../frames';
 import { billet, brass, ferrule, gunmetal, nickel, plate, screw, spring, up } from '../machining';
@@ -145,7 +146,7 @@ export class BarrierClamp implements PartAnimHooks {
       // pad at hand depth (1.6 m) while preserving its projected position.
       contact.multiplyScalar(2);
       this.k.root.worldToLocal(contact);
-      if (p.railContact.z === BITE_RAIL.min.z) swivel.multiply(back);
+      if (p.railContact.z === (s.annex ? ANNEX_RAIL : BITE_RAIL).min.z) swivel.multiply(back);
       this.k.root.getWorldQuaternion(this.inverseMount).invert();
       swivel.premultiply(this.inverseMount);
     }

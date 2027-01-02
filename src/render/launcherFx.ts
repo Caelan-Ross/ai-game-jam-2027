@@ -5,14 +5,17 @@ import { weatheredMaterial } from './lowPolyFactory';
 import { Steelwork } from './yard/steelwork';
 import type { RangeScene } from './rangeScene';
 import type { ViewmodelRenderer } from './viewmodelRenderer';
+import type { Zone } from '../sim/enemies/types';
 
 type Alt = Extract<SimEvent, { type: 'altFire' }>;
-type Hit = Extract<SimEvent, { type: 'canHit' | 'canKnocked' | 'trayHooked' }>;
+type Hit = Extract<SimEvent, { type: 'canHit' | 'canKnocked' | 'trayHooked' }>
+  | { type: 'enemy'; enemyId: number; point: Vec3; zone?: Zone; flightTicks?: number };
 type Dart = Launch & {
   kind: 'impale' | 'pull'; shotId: number; body: T.Object3D; eye?: T.Object3D;
   canId: number | null; trayId: number | null; contact: boolean; end: T.Vector3; velocity: T.Vector3;
   tick: number; age: number; duration: number; phase: 'flight' | 'latched' | 'reeling';
   local: T.Vector3; attitude: T.Quaternion;
+  enemyId: number | null; zone: Zone;
 };
 const axis = new T.Vector3(0,1,0);
 
@@ -93,9 +96,12 @@ export class LauncherFx {
       ...o, body, kind: e.action, shotId: e.shotId, tick: e.tick, eye: body.getObjectByName('tow-eye'),
       end, velocity: new T.Vector3(), canId: hit && 'canId' in hit ? hit.canId : null,
       trayId: hit?.type === 'trayHooked' ? hit.trayId : null, contact: !!(wall || hit),
-      age: 0, duration: launcherFlightTicks(e.action,distance) * FIXED_DT, phase: 'flight',
+      enemyId: hit?.type === 'enemy' ? hit.enemyId : null,
+      zone: hit?.type === 'enemy' && hit.zone || 'body',
+      age: 0, duration: (hit?.type === 'enemy' && hit.flightTicks || launcherFlightTicks(e.action,distance)) * FIXED_DT, phase: 'flight',
       local: new T.Vector3(), attitude: new T.Quaternion(),
     };
+    if (d.enemyId !== null) this.world.enemyAnchor(d.enemyId,d.zone)?.worldToLocal(d.local.copy(end));
     // Keep a bounded quiver of embedded shafts. A reset clears every tether.
     if (this.darts.length >= 12) this.darts.shift()!.body.removeFromParent();
     this.darts.push(d);
@@ -126,6 +132,14 @@ export class LauncherFx {
       body.position.lerp(can.position, d.kind === 'pull' ? 0.45 : 0.88);
       d.local.copy(body.position).sub(can.position).applyQuaternion(this.pose.copy(can.quaternion).invert());
       d.attitude.multiplyQuaternions(this.pose,body.quaternion);
+    } else if (d.enemyId !== null) {
+      const target = this.world.enemyAnchor(d.enemyId,d.zone);
+      if (target) {
+        const depth = d.zone === 'guard' ? 0.018 : d.kind === 'pull' ? 0.109 : 0.166;
+        body.position.addScaledVector(this.delta.copy(d.velocity).normalize(),depth);
+        target.worldToLocal(d.local.copy(body.position));
+        d.attitude.multiplyQuaternions(target.getWorldQuaternion(this.pose).invert(),body.quaternion);
+      }
     } else if (d.trayId !== null) {
       const tray = this.world.trayAnchors[d.trayId];
       body.position.lerp(tray,0.52);
@@ -176,12 +190,15 @@ export class LauncherFx {
       d.age = (tick-d.tick)*FIXED_DT;
       const { body, canId } = d;
       let keep = true;
+      const anchor = d.enemyId === null ? undefined : this.world.enemyAnchor(d.enemyId,d.zone);
+      if (d.enemyId !== null && !anchor) keep = false;
       if (d.phase === 'flight') {
+        if (anchor) anchor.localToWorld(d.end.copy(d.local));
         this.fly(d);
         if (d.age >= d.duration) {
           if (d.contact) impact(d);
           this.latch(d);
-          if (!d.contact && d.kind === 'impale') keep = false;
+          if ((!d.contact || d.zone === 'guard') && d.kind === 'impale') keep = false;
         }
       }
       if (d.phase === 'latched') {
@@ -191,12 +208,17 @@ export class LauncherFx {
           d.velocity.subVectors(p,body.position).divideScalar(Math.max(0.001,dt));
           body.position.copy(p);
           body.quaternion.multiplyQuaternions(can.quaternion,d.attitude);
+        } else if (anchor) {
+          const p = anchor.localToWorld(this.delta.copy(d.local));
+          d.velocity.subVectors(p,body.position).divideScalar(Math.max(0.001,dt));
+          body.position.copy(p);
+          body.quaternion.multiplyQuaternions(anchor.getWorldQuaternion(this.pose),d.attitude);
         } else if (d.trayId !== null) {
           const p = this.delta.copy(this.world.trayAnchors[d.trayId]).add(d.local);
           d.velocity.subVectors(p,body.position).divideScalar(Math.max(0.001,dt));
           body.position.copy(p);
         }
-        const hold = canId !== null || d.trayId !== null ? 0.49 : d.contact ? 0.21 : 0;
+        const hold = canId !== null || d.trayId !== null || anchor && d.zone !== 'guard' ? 0.49 : d.contact ? 0.21 : 0;
         if (d.kind === 'pull' && d.age >= d.duration + hold) d.phase = 'reeling';
       }
       if (d.phase === 'reeling') keep = this.reel(d,dt);
@@ -221,7 +243,7 @@ export class LauncherFx {
       tools: this.darts.map(d => ({
         ...probe(d,d.body.position,d.velocity,this.camera), kind: d.kind, shotId: d.shotId, age: d.age,
         end: d.end.toArray(), duration: d.duration, phase: d.phase, latched: d.phase === 'latched', canId: d.canId,
-        trayId: d.trayId, rotation: d.body.quaternion.toArray(),
+        trayId: d.trayId, enemyId: d.enemyId, rotation: d.body.quaternion.toArray(),
       })),
       cable: this.cable.visible ? { start: this.guide.toArray(), end: this.eye.toArray(), length: this.cable.scale.y,
         guideNdc: ndc(this.guide, this.camera), eyeNdc: ndc(this.eye, this.camera) } : null,

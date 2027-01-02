@@ -29,6 +29,7 @@ function perimeter(yard: Steelwork, dirt: YardDirt, b: Box, q: Quality, index: n
     const clear = b.id === 'front' && Math.abs(u) <= 3;
     const h = clear ? 3.12 + [0.45,0,0.17,0.64][i-3] + 0.14*rand() : 3.24+rand()*1.32;
     const tint = palette[Math.floor(rand()*palette.length)];
+    if (b.id === 'right' && i === 7) continue; // East shutter bay, z = 0…2.
     // Overlap a ragged corrugation with its dark backing. No daylight
     // pinholes between flutes or false sight lines through the collision wall.
     box(u,h*0.47,-0.057,2.01,h*0.94,0.077,0x4c4036);

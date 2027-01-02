@@ -76,7 +76,7 @@ const slots = Array.from({length:6},(_,i) => new T.Matrix4().makeTranslation(
 
 export const racks = AMMO_TRAYS;
 
-export function makePickups(scene: T.Scene) {
+export function makePickups(scene: T.Object3D) {
   const kit = new Steelwork();
   kit.box(0,0.022,0,0.344,0.062,0.235,0x79553d,0,0,0,surface.girder);
   kit.box(0,0.057,0,0.335,0.014,0.224,0x605345,0,0,0,surface.leather);

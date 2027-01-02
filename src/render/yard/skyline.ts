@@ -58,7 +58,7 @@ function pumpWorks(far: Steelwork) {
   }
 }
 
-export function skyline(scene: T.Scene) {
+export function skyline(scene: T.Object3D) {
   const sky = new T.SphereGeometry(55, 40, 24);
   const vertices = sky.attributes.position;
   const colors = new Float32Array(vertices.count * 3);
@@ -170,4 +170,5 @@ export function skyline(scene: T.Scene) {
   backdrop.renderOrder = 2;
   backdrop.layers.set(COLOR_ONLY);
   scene.add(backdrop);
+  return backdrop;
 }

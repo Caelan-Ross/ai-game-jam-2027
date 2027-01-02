@@ -84,10 +84,10 @@ export function rayBox(origin: Vec3, dir: Vec3, box: Box, padding = 0): number {
 }
 
 // Keep both jaw pads on the lip and the bore clear of the far edge.
-export function biteDistance(pos: Vec3, yaw: number, pitch: number) {
-  const { min, max } = BITE_RAIL;
+export function biteDistance(pos: Vec3, yaw: number, pitch: number, rail = BITE_RAIL) {
+  const { min, max } = rail;
   const dir = direction(yaw, 0);
-  const near = rayBox({ ...pos, y: pos.y + 1 }, dir, BITE_RAIL);
+  const near = rayBox({ ...pos, y: pos.y + 1 }, dir, rail);
   if (!Number.isFinite(near) || Math.abs(dir.z) < 1e-6) return Infinity;
   const x = pos.x + near * dir.x;
   const far = near + (max.z - min.z) / Math.abs(dir.z);

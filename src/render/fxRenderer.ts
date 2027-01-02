@@ -3,6 +3,7 @@ import { DEG, TABLE, VISE, direction, solidDistance, type SimEvent, type Vec3 } 
 import { Ballistics, launch } from './ballistics';
 import { Combustion } from './combustion';
 import { LauncherFx } from './launcherFx';
+import { annexDistance, PIT } from '../sim/range/annexGeometry';
 import { COLOR_ONLY } from './post/rangeComposer';
 import type { RangeScene } from './rangeScene';
 import type { ViewmodelRenderer } from './viewmodelRenderer';
@@ -40,6 +41,15 @@ export class FxRenderer {
   }
   get flameParticles() { return this.fire.flameParticles; }
 
+  reset() {
+    this.tools.reset();
+    this.rounds.reset();
+    this.fire.reset();
+    for (const p of this.pickups) p.mesh.visible = false;
+    this.contacts.length = this.impacts.length = 0;
+    this.lastFlash = -Infinity;
+  }
+
   snapshot() {
     return { active:this.active, ...this.rounds.snapshot(this.camera), ...this.tools.snapshot(),
       impacts:this.impacts, bursts:this.fire.snapshot(this.camera) };
@@ -57,6 +67,16 @@ export class FxRenderer {
     const receiver = kit.parts.get(1)?.root;
     const launcher = events.find(e => e.type === 'altFire' && (e.action === 'impale' || e.action === 'pull'));
     for (const e of events) {
+      if (e.type === 'pitReset') this.reset();
+      if (e.type === 'combat') {
+        const c = e.cue;
+        if (c.kind === 'impact' || c.kind === 'break' || c.kind === 'block') {
+          fire.spray(c.point, c.zone === 'weak' || c.kind === 'break' ? 21 : 7, 0.68);
+        } else if (c.kind === 'status') {
+          fire.spray(c.point,c.status === 'shear' ? 14 : 5,0.51,true,
+            c.status === 'scorch' ? this.delta.set(0,1.8,0) : undefined);
+        }
+      }
       if (e.type === 'cansReset') {
         this.tools.reset();
         this.rounds.clearFlight();
@@ -64,6 +84,10 @@ export class FxRenderer {
         this.contacts.length = 0;
       }
       if (e.type === 'ammoPickup' && e.magnet && !fire.reduced) {
+        if (eye.x >= PIT.left && e.points.length) {
+          this.rounds.attract(e.points,e.rounds);
+          continue;
+        }
         const feed = new T.Vector3(0.28,-0.34,-0.65).applyQuaternion(camera.quaternion).add(camera.position);
         for (const point of e.points) {
           const p = this.pickups.find(b => !b.mesh.visible);
@@ -108,13 +132,18 @@ export class FxRenderer {
         const tip = kit.parts.get(7)?.root.getObjectByName('launch-tip');
         if (!tip) continue;
         const dir = direction(e.yaw,e.pitch);
-        const length = Math.min(e.range,solidDistance(eye,dir));
+        const length = Math.min(e.range,eye.x >= PIT.left ? annexDistance(eye,dir) : solidDistance(eye,dir));
         const end = eye.clone().addScaledVector(dir,length);
         fire.burst(launch(tip,gun,camera,length*0.84),'flameCone',e.shotId,end,
           length*Math.tan(e.coneDeg*DEG/2));
       } else {
         const hit = events.find(h => (h.type === 'canHit' || h.type === 'trayHooked') && h.shotId === e.shotId);
-        this.tools.fire(e,eye,hit?.type === 'canHit' || hit?.type === 'trayHooked' ? hit : undefined);
+        const target = events.find(h => h.type === 'combat' && h.cue.actor === 0 && h.cue.shotId === e.shotId &&
+          (h.cue.kind === e.action || h.cue.kind === 'block'));
+        if (target?.type === 'combat') {
+          const { victim, point, zone, flightTicks } = target.cue;
+          this.tools.fire(e,eye,{ type: 'enemy', enemyId: victim, point, zone, flightTicks });
+        } else this.tools.fire(e,eye,hit?.type === 'canHit' || hit?.type === 'trayHooked' ? hit : undefined);
       }
     }
   }
@@ -135,6 +164,7 @@ export class FxRenderer {
     // A close shot can have landed within a single long browser frame.
     this.rounds.advanceCases(dt, () => this.play('brassClink'));
     for (const {events,eye} of effects) this.emit(events,eye);
+    this.rounds.advanceMagnet(dt,this.weapon.assembly.parts.get(3)?.root,this.weapon.camera,this.camera);
     this.rounds.advanceFlight(tick, b => {
       if (!b.wall) return;
       // Ring once per volley. Sand and the two wooden worktops stay dry.

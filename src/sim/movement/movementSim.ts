@@ -51,6 +51,12 @@ export const SCRAP_BINS = [
   box('south-scrap', 6.65, 10, 3.93, 6, 1.23),
 ];
 export const SOLIDS = [TABLE, VISE, BITE_RAIL, PLATFORM, SHED, ...SCRAP_BINS, ...WALLS];
+export interface MovementSpace {
+  readonly solids: readonly Box[];
+  readonly ramps: readonly Ramp[];
+  readonly approaches: ReadonlyMap<Box, Ramp>;
+}
+const yard: MovementSpace = { solids: SOLIDS, ramps: RAMPS, approaches: new Map([[PLATFORM, WALK_RAMP]]) };
 export const clamp = (v: number, low: number, high: number) => Math.max(low, Math.min(high, v));
 
 export function nearVise(p: Vec3) {
@@ -98,6 +104,7 @@ export interface MoveContext {
   deferImpulse?: boolean;
   /** Set while locked. Only the first contact establishes the swivel point. */
   clampDistance?: number;
+  clampRail?: Box;
 }
 
 export class MovementSim {
@@ -127,10 +134,19 @@ export class MovementSim {
     return { ...this.position, y: this.position.y + EYE_HEIGHT - this.brace*(EYE_HEIGHT-BRACED_EYE) };
   }
 
-  constructor(position: Vec3 = { x: 0, y: 0, z: 0 }) {
+  constructor(position: Vec3 = { x: 0, y: 0, z: 0 }, private readonly space: MovementSpace = yard) {
     this.position = { ...position };
     this.previousPosition = { ...position };
     this.grounded = position.y === this.support();
+  }
+
+  // Keep the stride through a doorway without carrying weapon impulses,
+  // jump buffers, a clamp anchor or a reference to the other bay's player.
+  continueStride(from: MovementSim) {
+    this.previousPosition = { ...from.previousPosition };
+    this.velocity = { ...from.velocity };
+    this.walkPhase = from.walkPhase;
+    this.sprinting = from.sprinting;
   }
 
   getSnapshot() {
@@ -158,11 +174,12 @@ export class MovementSim {
   private support() {
     const p = this.position;
     let height: number = RANGE.floor;
-    for (const b of SOLIDS) {
-      if (b === PLATFORM && p.z > WALK_RAMP.min.z) continue;
+    for (const b of this.space.solids) {
+      const approach = this.space.approaches.get(b);
+      if (approach && p.z > approach.min.z && (b === PLATFORM || overlap(p, approach))) continue;
       if (p.y >= b.max.y && overlap(p, b)) height = Math.max(height, b.max.y);
     }
-    for (const r of RAMPS) {
+    for (const r of this.space.ramps) {
       if (r.degrees <= 45 && overlap(p, r)) height = Math.max(height, rampHeight(r, p.z));
     }
     return height;
@@ -175,14 +192,15 @@ export class MovementSim {
       const oldZ = p.z;
       p.x += x / count;
       p.z += z / count;
-      for (const b of SOLIDS) {
+      for (const b of this.space.solids) {
         if (p.y >= b.max.y) continue;
         // The platform's approach face is internal to the joined wedge.
-        if (b === PLATFORM && oldZ >= WALK_RAMP.min.z && overlap(p, WALK_RAMP)
-          && p.y >= rampHeight(WALK_RAMP, oldZ) - 1e-8) continue;
+        const approach = this.space.approaches.get(b);
+        if (approach && oldZ >= approach.min.z && overlap(p, approach)
+          && p.y >= rampHeight(approach, oldZ) - 1e-8) continue;
         pushOut(p, b);
       }
-      for (const r of RAMPS) {
+      for (const r of this.space.ramps) {
         if (p.y >= r.max.y || !overlap(p, r)) continue;
         if (r.degrees > 45) {
           rejectSteep(p, r);
@@ -269,7 +287,7 @@ export class MovementSim {
       this.position.y += (v.y - g * FIXED_DT / 2) * FIXED_DT;
       v.y -= g * FIXED_DT;
       if (v.y < 0) {
-        for (const r of RAMPS) if (r.degrees > 45) rejectSteep(this.position, r);
+        for (const r of this.space.ramps) if (r.degrees > 45) rejectSteep(this.position, r);
       }
       if (this.position.y <= ground && v.y <= 0) {
         this.position.y = ground;
@@ -285,7 +303,7 @@ export class MovementSim {
       if (!this.railContact) {
         // The jaws reach the lip from the left of the bore. Leave room
         // for the teeth at either end, then keep this contact while aiming.
-        const { min, max } = BITE_RAIL;
+        const { min, max } = context.clampRail ?? BITE_RAIL;
         const side = cos > 0 ? 1 : -1;
         this.railContact = {
           x: clamp(this.position.x-sin*context.clampDistance-0.335*side, min.x+0.07, max.x-0.07),

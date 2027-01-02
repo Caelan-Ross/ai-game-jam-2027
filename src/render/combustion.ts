@@ -95,6 +95,12 @@ export class Combustion {
 
   get active() { return !!(this.live || this.bursts.length); }
 
+  reset() {
+    this.bursts.length = this.live = 0;
+    for (const p of this.sparks) p.life = 0;
+    this.gas.visible = this.chips.visible = false;
+  }
+
   spray(point: Vec3, count: number, force = 1, oil = false, drift?: T.Vector3) {
     if (this.reduced) count = Math.ceil(count*0.38);
     for (let i=0; i<count; i++) {

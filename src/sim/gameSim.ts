@@ -3,6 +3,10 @@ import { AUTO_RESET_TICKS, CanSim, biteDistance } from './range/canSim';
 import { FIXED_HZ } from './types';
 import type { Fit, Preset, Result, SimEvent, SimInput, Vec3, WeaponId } from './types';
 import { WeaponSim } from './weapons/weaponSim';
+import { validatePart } from './weapons/resolver';
+import { ANNEX_RAIL, ANNEX_SPAWN } from './range/annexGeometry';
+import { inPassage, type Airlock } from './range/airlock';
+import type { CombatAnnex } from './range/combatAnnex';
 
 export const PRESETS: Record<Preset, Vec3> = {
   'firing-line': { x: 0, y: 0, z: 0 },
@@ -17,6 +21,9 @@ export const PRESETS: Record<Preset, Vec3> = {
 export interface SimOptions {
   autoResetEnabled?: boolean;
   reducedShake?: boolean;
+  airlock?: Airlock;
+  annex?: CombatAnnex;
+  practiceKit?: WeaponSim;
 }
 
 export interface SimTickResult {
@@ -25,8 +32,10 @@ export interface SimTickResult {
 }
 
 export class GameSim {
-  private player = new MovementSim();
-  private weapons = new WeaponSim();
+  private player: MovementSim;
+  private weapons: WeaponSim;
+  readonly annex?: CombatAnnex;
+  private readonly airlock?: Airlock;
   private range: CanSim;
   private pending: SimEvent[] = [];
   private lastEvents: SimEvent[] = [];
@@ -38,17 +47,41 @@ export class GameSim {
   reducedShake: boolean;
   get clamped() { return this.weapons.clamped; }
   get ripTicks() { return this.weapons.ripTicks; }
+  get position() { return this.player.position; }
+  get yaw() { return this.player.yaw; }
+  get activeWeapon() { return this.weapons.plan.weapon; }
+  get zoom() { return this.weapons.aiming && this.weapons.plan.weapon !== 'spear' ? this.weapons.plan.zoom : 1; }
+  private get atVise() { return this.annex?.nearVise(this.position) ?? nearVise(this.position); }
+  copyKit() { return this.weapons.practiceCopy(); }
 
   constructor(options: SimOptions = {}) {
+    this.annex = options.annex;
+    this.airlock = options.airlock;
+    this.player = new MovementSim(this.annex ? ANNEX_SPAWN : undefined, this.airlock);
+    this.weapons = options.practiceKit ?? new WeaponSim();
     this.range = new CanSim(options.autoResetEnabled);
     this.reducedShake = options.reducedShake ?? false;
   }
 
   getSnapshot() {
+    const range = this.range.getSnapshot();
+    const weapon = this.weapons.getSnapshot();
+    const annex = this.annex?.getSnapshot(this.position);
+    if (annex) {
+      if (!this.annex!.ai.canGuard(this.ticks)) weapon.guarding = false;
+      // The first-person rig consumes these four presentation channels in either bay.
+      range.mirror = annex.mirror;
+      range.guides = annex.guides;
+      range.totalShots = annex.shots;
+      range.thrustPoint = annex.thrustPoint;
+      range.cans = [];
+      range.pickups = [];
+      range.trays = [];
+    }
     return {
       tick: this.ticks, inputCount: this.inputCount, paused: this.paused,
-      docked: this.docked, nearVise: nearVise(this.player.position),
-      player: this.player.getSnapshot(), weapon: this.weapons.getSnapshot(), range: this.range.getSnapshot(),
+      docked: this.docked, nearVise: this.atVise, annex, gate: this.airlock?.snapshot(this.position),
+      player: this.player.getSnapshot(), weapon, range,
       reducedShake: this.reducedShake, hitStopTicks: this.hitStopTicks, events: structuredClone(this.lastEvents),
     };
   }
@@ -67,7 +100,8 @@ export class GameSim {
   onBlur() { this.setPaused(true); }
 
   resetAll() {
-    this.player = new MovementSim();
+    this.player = new MovementSim(this.annex ? ANNEX_SPAWN : undefined, this.airlock);
+    this.annex?.reset();
     this.weapons = new WeaponSim();
     this.range = new CanSim(this.range.autoResetEnabled);
     this.pending = [];
@@ -77,7 +111,12 @@ export class GameSim {
   }
 
   // Commands mutate immediately. Their feedback joins the next live tick exactly once.
-  resetRange() { this.range.reset(this.ticks, this.pending); }
+  resetRange() {
+    if (this.annex) {
+      this.annex.reset();
+      this.pending.push({ type: 'pitReset', source: 'range', tick: this.ticks });
+    } else this.range.reset(this.ticks, this.pending);
+  }
 
   setAutoReset(enabled: boolean) {
     this.range.autoResetEnabled = enabled;
@@ -88,14 +127,25 @@ export class GameSim {
   }
 
   jumpToState(preset: Preset) {
-    this.player = new MovementSim(PRESETS[preset]);
+    this.moveTo(PRESETS[preset]);
+  }
+
+  walkIn(from: GameSim) {
+    const { position, yaw, pitch } = from.player;
+    this.moveTo(position, yaw, pitch);
+    this.player.continueStride(from.player);
+  }
+
+  moveTo(position: Vec3, yaw = 0, pitch = 0) {
+    this.player = new MovementSim(position, this.airlock);
+    this.player.look({ lookYaw: yaw, lookPitch: pitch });
     this.weapons.releaseAnchor();
     this.docked = false;
     this.clearInput();
   }
 
   dockVise() {
-    if (this.paused || this.weapons.clamped || this.weapons.busy || !nearVise(this.player.position)) return false;
+    if (this.paused || this.weapons.clamped || this.weapons.busy || !this.atVise) return false;
     this.clearInput();
     this.docked = true;
     return true;
@@ -112,10 +162,27 @@ export class GameSim {
   }
 
   equipBenchPart(weapon: WeaponId, socket: number, partId: string): Result<Fit> {
-    if (!nearVise(this.player.position)) return { ok: false, error: 'out-of-range' };
+    if (!this.atVise) return { ok: false, error: 'out-of-range' };
     if (!this.docked) return { ok: false, error: 'not-docked' };
     if (this.paused) return { ok: false, error: 'busy' };
+    if (this.annex) {
+      const result = validatePart(weapon, socket, partId, 'bench');
+      if (!result.ok) return result;
+      const core = this.annex.loot.getSnapshot().satchel.includes(partId);
+      if (core && this.annex.loot.install(partId, this.weapons, this.pending)) {
+        return { ok: true, value: { weapon, socket, partId } };
+      }
+      return { ok: false, error: core ? 'busy' : 'unknown-part' };
+    }
     return this.weapons.equip(weapon, socket, partId, 'bench', this.pending);
+  }
+
+  takeLoot() {
+    if (this.paused || this.docked || this.clamped || !this.annex) return false;
+    const part = this.annex.loot.pickup(this.weapons, this.pending);
+    if (!part) return false;
+    this.pending.push({ type: 'salvage', source: 'range', partId: part.partId, tick: this.ticks });
+    return true;
   }
 
   step(input: SimInput = {}): SimTickResult {
@@ -126,16 +193,29 @@ export class GameSim {
     this.pending = [];
     for (const event of events) event.tick = tick;
     if (this.hitStopTicks) this.hitStopTicks--;
-    if (input.resetRange) this.range.reset(tick, events);
-    this.range.step(tick, events);
+    const passage = this.airlock && inPassage(this.position);
+    if (input.resetRange && !passage) {
+      if (this.annex) {
+        this.annex.reset();
+        events.push({ type: 'pitReset', source: 'range', tick });
+      } else this.range.reset(tick, events);
+    }
+    if (!this.annex) this.range.step(tick, events);
+    if (passage) {
+      const { lookYaw, lookPitch, moveX, moveZ, sprint } = input;
+      input = { lookYaw, lookPitch, moveX, moveZ, sprint };
+      this.weapons.clearInput();
+    }
     if (this.docked) input = {};
     if (input.cancel) this.player.clearInput();
     const { lookYaw, lookPitch, ...actions } = input;
+    if (this.annex && this.activeWeapon === 'spear' && !this.annex.ai.canGuard(tick)) actions.ads = false;
     this.player.look({ lookYaw, lookPitch });
     const player = this.player;
     player.yaw = this.weapons.constrainYaw(player.yaw);
     const { position: pos, yaw, pitch, velocity } = player;
-    const railDistance = biteDistance(pos, yaw, pitch);
+    const clampRail = this.annex ? ANNEX_RAIL : undefined;
+    const railDistance = biteDistance(pos, yaw, pitch, clampRail);
     const intent = this.weapons.beginStep(actions, tick, yaw, pitch, events, {
       grounded: player.grounded, sprinting: player.sprinting,
       railDistance,
@@ -150,14 +230,17 @@ export class GameSim {
     const firing = !!(intent || actions.primaryHeld || actions.primaryPressed);
     const movementEvents: SimEvent[] = [];
     const eye = this.player.step(actions, tick, movementEvents, {
-      deferImpulse: true, ads: this.weapons.aiming, rooted: this.weapons.movementLocked || this.docked,
-      clampDistance: this.weapons.clamped ? railDistance : undefined,
+      deferImpulse: true, ads: this.weapons.aiming, rooted: this.weapons.movementLocked || this.docked ||
+        !!this.annex?.stoppingShot && !passage,
+      clampDistance: this.weapons.clamped ? railDistance : undefined, clampRail,
       fullAdsSpeed: plan.weapon !== 'spear' && plan.fullAdsSpeed,
       sprintFire, blockSprint: this.weapons.reloading || firing,
     });
     const speed = Math.hypot(pos.x - player.previousPosition.x, pos.z - player.previousPosition.z) * FIXED_HZ;
     const magnet = this.weapons.rifle.magnetPickup;
-    if (magnet || (player.grounded && pos.y === 0)) {
+    if (this.annex) {
+      this.annex.collect(tick,pos,eye,yaw,pitch,speed,this.weapons,events);
+    } else if (magnet || (player.grounded && pos.y === 0)) {
       this.range.collect(eye, speed, magnet, rounds => this.weapons.collect(rounds), tick, events);
     }
     const attack = this.weapons.finishStep(intent, events);
@@ -167,12 +250,20 @@ export class GameSim {
         Math.cos(attack.yaw) * plan.brakeDistance, plan.brakeTicks);
     }
     this.player.applyImpulse();
-    this.range.sight(eye, yaw, pitch, this.weapons.aiming && plan.weapon === 'rifle' ? plan : null, tick);
-    const contact = this.weapons.thrustContact;
-    this.range.guideThrust(eye,yaw,pitch,contact === undefined ? undefined : contact-tick,
-      this.weapons.effectiveRange,plan.weapon === 'spear' ? plan.width : 0);
-    if (this.docked && !nearVise(this.player.position)) this.undockVise();
-    if (attack) {
+    if (this.docked && !this.atVise) this.undockVise();
+    if (this.annex) {
+      // The skirmish and airborne drops can be seen through an open shutter.
+      // Advance them normally on the pit side so status clocks never skip.
+      if (this.annex.step(tick,player,eye,this.weapons,events,passage ? undefined : attack)) {
+        this.moveTo(ANNEX_SPAWN,0,-0.06);
+      }
+    } else {
+      this.range.sight(eye, yaw, pitch, this.weapons.aiming && plan.weapon === 'rifle' ? plan : null, tick);
+      const contact = this.weapons.thrustContact;
+      this.range.guideThrust(eye,yaw,pitch,contact === undefined ? undefined : contact-tick,
+        this.weapons.effectiveRange,plan.weapon === 'spear' ? plan.width : 0);
+    }
+    if (attack && !this.annex && !passage) {
       const before = this.range.knockedCount;
       this.range.attack(eye, attack, tick, events);
       // Presentation-only punch. Weapon, movement and reset deadlines never pause or catch up.
