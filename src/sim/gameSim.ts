@@ -38,6 +38,7 @@ export class GameSim {
   reducedShake: boolean;
   get clamped() { return this.weapons.clamped; }
   get ripTicks() { return this.weapons.ripTicks; }
+  get flamePulseActive() { return this.weapons.flamePulseActive; }
 
   constructor(options: SimOptions = {}) {
     this.range = new CanSim(options.autoResetEnabled);
@@ -157,9 +158,11 @@ export class GameSim {
     });
     const speed = Math.hypot(pos.x - player.previousPosition.x, pos.z - player.previousPosition.z) * FIXED_HZ;
     const magnet = this.weapons.rifle.magnetPickup;
-    if (magnet || (player.grounded && pos.y === 0)) {
+    const onFloor = player.grounded && pos.y === 0;
+    if (magnet || onFloor) {
       this.range.collect(eye, speed, magnet, rounds => this.weapons.collect(rounds), tick, events);
     }
+    if (onFloor) this.range.collectPistol(eye, rounds => this.weapons.collectPistol(rounds), tick, events);
     const attack = this.weapons.finishStep(intent, events);
     events.push(...movementEvents);
     if (attack?.type === 'shot' && plan.weapon !== 'spear' && plan.brakeTicks && !this.weapons.absorbsBrake) {

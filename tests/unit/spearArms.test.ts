@@ -99,6 +99,91 @@ function fittedSpear(haft: string, tip: string) {
   return sim;
 }
 
+it.each(fittings)('draws and drives the 10× %s / %s along one forward line at both aspect ratios', (haft,tip) => {
+  const view = new ViewmodelRenderer('10x');
+  for (const aspect of [16/9,4/3]) for (const solo of [false,true]) {
+    const sim = fittedSpear(haft,tip);
+    // Isolate the stroke from the independent breathing figure eight.
+    sim.reducedShake = true;
+    view.setDualWield(solo);
+    const plan = sim.getSnapshot().weapon.plans.spear;
+    for (let i=0; i<plan.drawTicks; i++) sim.step();
+    view.update(sim.getSnapshot(),aspect,1);
+    const { frame, muzzleTip } = view.assembly;
+    const rest = spearGripSnapshot(frame)!;
+    const axis = new Vector3(0,0,1).applyQuaternion(frame.root.quaternion);
+    const butt = new Vector3(0,0,0.75).applyMatrix4(frame.root.matrixWorld);
+    expect(butt.x).toBeGreaterThan(0.17);
+    expect(butt.x).toBeLessThan(rest.right.wristWorld.x);
+    expect(butt.y).toBeLessThan(rest.right.wristWorld.y);
+    expect(axis.z).toBeGreaterThan(0.96);
+    expect(view.muzzle.x).toBeGreaterThan(0);
+    expect(view.muzzle.x).toBeLessThan(0.16);
+    expect(view.muzzle.y).toBeLessThan(-0.05);
+
+    const initialTip = muzzleTip.getWorldPosition(new Vector3());
+    function travel(current: Vector3, initial: Grips['right']['wrist']) {
+      const delta = current.sub(initial);
+      const distance = delta.dot(axis);
+      expect(delta.addScaledVector(axis,-distance).length()).toBeLessThan(1e-7);
+      return distance;
+    }
+    const step = (input: SimInput = {}) => {
+      sim.step(input);
+      view.update(sim.getSnapshot(),aspect,1/60);
+      const grip = spearGripSnapshot(frame)!;
+      const drive = travel(point(grip.right.wristWorld),rest.right.wristWorld);
+      const tipTravel = travel(muzzleTip.getWorldPosition(new Vector3()),initialTip);
+      const carrier = view.assembly.parts.get(1)?.tipCarrier;
+      expect(tipTravel).toBeCloseTo(drive+(carrier?.position.z ?? 0),7);
+      if (!solo) {
+        const guide = travel(point(grip.left.wristWorld),rest.left.wristWorld);
+        expect(guide-drive).toBeCloseTo(grip.guideSlide,7);
+      }
+      return drive;
+    };
+    let previous = 0;
+    for (let i=0; i<plan.chargeTicks; i++) {
+      const current = step({ primaryPressed: !i, primaryHeld: true });
+      expect(current).toBeGreaterThan(previous);
+      previous = current;
+    }
+    expect(previous).toBeGreaterThan(0.12);
+    expect(step({ primaryReleased:true })).toBeCloseTo(previous,7);
+    for (let i=0; i<plan.contactTicks; i++) {
+      const current = step();
+      expect(current).toBeLessThan(previous);
+      previous = current;
+    }
+    expect(previous).toBeLessThan(-0.24);
+    expect(Math.hypot(view.muzzle.x,view.muzzle.y)).toBeLessThan(1e-6);
+    if (haft === 'slide_pole') expect(view.assembly.parts.get(1)!.tipCarrier!.position.z).toBeCloseTo(-0.7);
+  }
+  view.dispose();
+});
+
+it('clears the broad 10× head from the target row and restores a centered gun lens on switch', () => {
+  const view = new ViewmodelRenderer('10x');
+  const sim = fittedSpear('track_haft','stove_fork');
+  for (let i=0; i<30; i++) sim.step();
+  view.update(sim.getSnapshot(),16/9,0);
+  const p = new Vector3();
+  let top = -Infinity;
+  view.assembly.parts.get(2)!.root.traverse(node => {
+    if (!(node instanceof Mesh)) return;
+    for (let i=0; i<node.geometry.attributes.position.count; i++) {
+      node.getVertexPosition(i,p).applyMatrix4(node.matrixWorld).project(view.camera);
+      top = Math.max(top,p.y);
+    }
+  });
+  expect(top).toBeLessThan(-0.025);
+  sim.step({ switchTo:'rifle' });
+  view.update(sim.getSnapshot(),4/3,1/60);
+  expect(view.assembly.frame.weapon).toBe('rifle');
+  expect(p.set(0,0,-1).project(view.camera)).toMatchObject({ x:0, y:0 });
+  view.dispose();
+});
+
 it.each(fittings)('hinges the 10× %s arms about planted shoulders while %s slides through the guide', (haft,tip) => {
   const sim = fittedSpear(haft,tip), view = new ViewmodelRenderer('10x');
   const plan = sim.getSnapshot().weapon.plans.spear;

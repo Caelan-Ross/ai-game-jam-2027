@@ -5,7 +5,7 @@ import type { DetailTier } from './weapons';
 import { Steelwork } from './yard/steelwork';
 import { buildYard } from './yard/buildYard';
 import { skyline } from './yard/skyline';
-import { makeCan, makePickups } from './yard/targets';
+import { makeCan, makePickups, makePistolPickups } from './yard/targets';
 import { AMMO_TRAYS, BITE_RAIL, CAN_HEIGHT, CAN_OFFSETS, CAN_RADIUS, PLATFORM, RAMPS, RANGE, SOLIDS, TABLE, VISE,
   rampHeight, type Box, type Ramp, type SimSnapshot } from '../sim';
 import { PALETTE as P, createGroundMaterial, surface,
@@ -140,6 +140,7 @@ export class RangeScene {
   readonly trayAnchors = AMMO_TRAYS.map(tray => new T.Vector3().copy(tray));
   private readonly fixtures: T.Object3D[] = [];
   private readonly updatePickups = makePickups(this.scene);
+  private readonly updatePistolBoxes = makePistolPickups(this.scene);
   private guides = new T.Group();
   private decor?: T.Group;
 
@@ -250,6 +251,7 @@ export class RangeScene {
   }
 
   update(range: SimSnapshot['range'], alpha: number, tick: number) {
+    if (this.updatePistolBoxes(range.pistolBoxes)) this.sun.shadow.needsUpdate = true;
     if (this.updatePickups(range.pickups,range.trays)) {
       this.trayAnchors.forEach((anchor,i) => anchor.copy(range.trays[i]));
       this.sun.shadow.needsUpdate = true;

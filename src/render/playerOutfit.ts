@@ -27,12 +27,12 @@ function binding(m: HandMesh, skin: Skin, start: number, end: number, a: number,
 
 function jacket(kit: ScrapKit) {
   const m = new HandMesh(kit,1);
-  // Cut back the upper bib so looking nearly straight down reveals the lap,
-  // belt and boots, without exposing the neck opening to the primary camera.
+  // Stack the bib over the belt. Only the shoulder seam rolls back out
+  // of the lens, leaving the front panel foreshortened at full down-pitch.
   const body = shape(m, [
-    [552,205,97,175,seam], [472,224,124,157,coat], [386,208,122,124,slate],
-    [327,196,119,87,coat], [269,191,118,67,coat], [217,184,117,39,slate],
-    [160,185,135,27,coat], [126,187,134,16,slate], [105,182,137,11,coat],
+    [552,205,97,86,seam], [472,224,124,58,coat], [386,208,122,41,slate],
+    [327,196,119,30,coat], [269,191,118,23,coat], [217,184,117,15,slate],
+    [160,185,135,12,coat], [126,187,134,7,slate], [105,182,137,5,coat],
     [83,177,140,0,seam], [0,174,132,8,coat], [-88,161,118,8,seam],
   ]);
   for (let row=1; row<9; row++) {
@@ -73,8 +73,9 @@ function jacket(kit: ScrapKit) {
     for (const [offset,w,lift,material] of [
       [0,0.204,24,hide],[0,0.15,27,welt],[-0.106,0.012,30,worn],[0.106,0.012,30,worn],
     ] as const) {
-      m.patch(body,[[row,a+offset-w,a+offset+w,lift,material],
-        [row+0.38,a+offset-w-0.14,a+offset+w-0.14,lift,material]],6);
+      const seat = (j: number) => lift-21*Math.max(0,1-j/3);
+      m.patch(body,[[row,a+offset-w,a+offset+w,seat(i),material],
+        [row+0.38,a+offset-w-0.14,a+offset+w-0.14,seat(i+1),material]],6);
     }
     if (i===8) {
       const p = body.at(row,a,34);

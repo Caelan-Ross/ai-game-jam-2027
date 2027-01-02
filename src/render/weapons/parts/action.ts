@@ -1,7 +1,8 @@
 import * as T from 'three';
 import { PALETTE as P, paintGeometry, surface } from '../../lowPolyFactory';
 import type { ScrapKit } from '../frames';
-import { billet, brass, ferrule, gunmetal, knurl, left, nickel, plate, rag, screw, turned, up, weld, wire } from '../machining';
+import { billet, brass, ferrule, gunmetal, knurl, left, nickel, plate, rag, screw, spring, turned, up, weld, wire } from '../machining';
+import { instrumentBatch } from './instruments';
 
 export function boltLever(k: ScrapKit, lever: ScrapKit) {
   // Dogleg and socket cut from one plate so they swing as one piece.
@@ -47,13 +48,71 @@ export function ratchetDetails(k: ScrapKit, wheel: ScrapKit) {
     }
   }
   if (k.detailed) {
-    billet(k, P.darkSteel, [-110,79,84], 32,48,47,7,[0,0,-0.58]);
-    screw(k, [-110,79,108],10);
     if (k.machined) {
       knurl(wheel, [0,0,58], 32, 12, 16);
       wire(k,P.oldOxide,[[-86,36,-72],[-127,61,-38],[-145,75,18],[-123,80,65]],7,16,8,surface.rust);
+    } else {
+      billet(k, P.darkSteel, [-110,79,84], 32,48,47,7,[0,0,-0.58]);
+      screw(k, [-110,79,108],10);
     }
   }
+}
+
+/** The yoke shudders with the journal but never rotates with the teeth.
+ * At lock the claw enters the first clockwise gap, 18° from vertical. */
+export function ratchetBrake(k: ScrapKit, wheel: ScrapKit) {
+  const yoke = k.moving('brake-yoke',0,0,0);
+  const arm = k.moving('ratchet-pawl',0,0,0);
+  const coil = k.moving('brake-spring',0,0,0);
+  const pivot = new T.Vector3(0.092,0.112,0.044);
+  // A sliding spindle, deep web and stepped pin back the red forging.
+  plate(k,P.darkSteel,[-100,80,36],[[-19,32],[-21,61],[7,67],[32,32],[42,-44],[-5,-46]],37,4);
+  k.pipe(gunmetal,-100,128,77,14,128,24);
+  plate(yoke,gunmetal,[0,0,-29],[[-20,8],[-13,20],[12,19],[27,2],[36,-51],
+    [25,-65],[3,-60],[-6,-27],[-20,-4]],24,3);
+  turned(yoke,[0,0,0],28,[[13,-34],[22,-31],[22,-16,nickel],[20,-14],[13,-14],
+    [13,14],[22,14],[22,19,nickel],[19,22],[0,22]],P.darkSteel);
+  screw(yoke,[0,0,22],13,undefined,brass);
+  // Chipped red edges, a raised spine and a recessed hot strip. Keep
+  // the heat mask off the hex, spring and bare impact face.
+  plate(arm,P.rail,[0,0,0],[[-76,3],[-66,21],[-55,26],[-26,20],[-7,20],
+    [11,13],[16,0],[10,-17],[-9,-18],[-29,-10],[-49,-7],[-59,-11],[-72,-8]],27,3);
+  plate(arm,0x602823,[0,0,14],[[-68,6],[-57,19],[-37,15],[-20,12],[-23,-3],[-49,-1]],4,1.2,undefined,surface.steel);
+  plate(arm,0xd63424,[0,0,16],[[-62,7],[-56,14],[-27,9],[-28,3],[-51,3]],3,0.6,undefined,surface.plain);
+  for (const x of [-53,-44,-35]) arm.rod(P.oil,[x,2,18],[x+4,15,18],1.4);
+  arm.rod(nickel,[-59,26,13],[-40,22,13],1.5,0.4);
+  // Soot-darkened shoulder with a single steel tooth reaching past the
+  // face plate and down between the gear teeth, clear of the 87 mm hub.
+  plate(arm,0x392b30,[0,0,-16],[[-76,3],[-68,16],[-53,12],[-51,-6],[-59,-14],[-73,-11]],
+    58,2.5,undefined,surface.steel);
+  plate(arm,nickel,[0,0,-17],[[-73,-6],[-55,-9],[-57,-24],[-63,-27],[-70,-24]],64,1.3,undefined,surface.polished);
+  plate(arm,gunmetal,[0,0,15],[[-71,-7],[-57,-9],[-60,-18],[-63,-15],[-68,-21]],2,0.45);
+  arm.rod(P.wornEdge,[-69,-23,15],[-64,-26,15],1.1,0.5);
+  arm.anchor('brake-tooth',-63,-24,-44);
+  screw(arm,[-65,1,15],5);
+
+  // The eye on the arm travels in an arc. Stretch the helix along its
+  // own axis between the two studs, keeping the diameter constant.
+  for (const [part,x,y] of [[arm,-32,-5],[yoke,18,-49]] as const) {
+    part.pipe(P.darkSteel,x,y,4,7,49,12);
+    screw(part,[x,y,29],6,undefined,nickel);
+  }
+  spring(coil,brass,[0,0,0],6,66,8,2);
+  const axis = new T.Vector3(0,0,1), span = new T.Vector3();
+  const animate = instrumentBatch(k,yoke,arm,coil);
+  const pose = (jammed: boolean, warning: boolean) => {
+    yoke.root.rotation.y = wheel.root.rotation.y;
+    yoke.root.position.copy(pivot).applyQuaternion(yoke.root.quaternion).add(wheel.root.position);
+    arm.root.position.copy(yoke.root.position);
+    arm.root.rotation.set(0,yoke.root.rotation.y,jammed ? 0 : warning ? -0.36 : -0.53);
+    coil.root.position.set(-0.032,-0.005,0.025).applyQuaternion(arm.root.quaternion).add(arm.root.position);
+    span.set(0.018,-0.049,0.025).applyQuaternion(yoke.root.quaternion).add(yoke.root.position).sub(coil.root.position);
+    coil.root.scale.z = span.length()/0.066;
+    coil.root.quaternion.setFromUnitVectors(axis,span.normalize());
+    animate();
+  };
+  pose(false,false);
+  return pose;
 }
 
 // The plain atlas cell is the heat mask for the ratchet pawl. Derive its

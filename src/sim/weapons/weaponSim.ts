@@ -14,6 +14,7 @@ const remaining = (end: number, tick: number) => Math.max(0, end - tick);
 // The last ejector click (170 ms) releases the spent cases, even if the
 // player subsequently cancels before a single new round is seated.
 export const EJECT_TICKS = 10;
+export const PISTOL_RESERVE_CAPACITY = 24;
 type Reload = { weapon: Firearm; seatAt: number; seated: number; ejected: number };
 type Kick = { tick: number; yaw: number; pitch: number };
 type Wheel = { config: Heat; heat: number; jam: number; vent: number; idle: number };
@@ -32,7 +33,7 @@ export class WeaponSim {
   private ammo: Record<PartId, number> = Object.assign(Object.create(null), {
     [this.plans.rifle.feedId]: 18, [this.plans.revolver.feedId]: 6,
   });
-  private reserve = { rifle: 54, revolver: 24 };
+  private reserve = { rifle: 54, revolver: PISTOL_RESERVE_CAPACITY };
   private readonly spent: Record<PartId, number> = Object.create(null);
   private active: WeaponId = 'rifle';
   private nextShot = { rifle: 0, revolver: 0, spear: 0 };
@@ -67,6 +68,12 @@ export class WeaponSim {
   get rifle() { return this.plans.rifle; }
   get movementLocked() { return this.clamped || this.rooted || (this.planted && !!this.rifle.plantOnGroundedAds?.lockMovement); }
   get reloading() { return this.reload !== null; }
+  // One accepted pulse feeds the plume through its entire interval,
+  // including the last fraction of a tank, unless the fitting is interrupted.
+  get flamePulseActive() {
+    return this.active === 'rifle' && !this.reload && !this.fit && this.rifle.alt.action === 'flameCone'
+      && this.tick < (this.toolReady[this.rifle.partIds[6]] ?? 0);
+  }
   get absorbsBrake() { return this.clamped || this.planted || !this.rifle.retainBrake; }
   get busy() { return !!this.fit || this.tick < this.lockedUntil || this.tick < this.drawUntil; }
   private get chargeTicks() { return this.chargeStart === null ? 0 : this.tick - this.chargeStart + 1; }
@@ -87,6 +94,12 @@ export class WeaponSim {
   }
 
   releaseAnchor() { this.anchor = undefined; }
+
+  collectPistol(rounds: number) {
+    const taken = Math.min(rounds, PISTOL_RESERVE_CAPACITY - this.reserve.revolver);
+    this.reserve.revolver += taken;
+    return taken;
+  }
 
   collect(rounds: number) {
     const { feedId, capacity, magnetPickup, manualReload } = this.rifle;

@@ -2,14 +2,15 @@ import * as T from 'three';
 import { BITE_RAIL, type SimSnapshot } from '../../../sim';
 import { PALETTE as P, surface } from '../../lowPolyFactory';
 import type { ScrapKit } from '../frames';
-import { billet, brass, ferrule, gunmetal, nickel, plate, screw, spring, up } from '../machining';
+import { billet, brass, ferrule, gunmetal, nickel, plate, screw, spring, turned, up } from '../machining';
 import type { PartAnimHooks } from '../types';
 import { pawlMask } from './action';
 import { gauge, instrumentBatch } from './instruments';
 
 const { smoothstep } = T.MathUtils;
 const forward = new T.Vector3(0,0,-1);
-const rest = new T.Vector3(-0.36,-0.031,-0.26);
+const rest = new T.Vector3(-0.52,-0.031,-0.285);
+const jawBearing = new T.Vector3(0,0.097,0.078);
 const back = new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),Math.PI);
 
 // Peak force, pawl slip and recovery share the simulation's release deadline.
@@ -19,11 +20,61 @@ function wrench(t: number) {
     smoothstep(t,0.65,0.93)-smoothstep(t,0.94,1);
 }
 
+// The cheeks are two real half shells, open on the fore and aft faces.
+// Pinch studs bridge the saw cuts, with hexagonal heads on the upper ears.
+function ballMount(k: ScrapKit) {
+  const x = -282, y = 150, z = 0;
+  const socket = k.moving('clamp-socket',x,y,z);
+  const ball = k.moving('clamp-ball',x,y,z);
+  const r = 57;
+  ball.add(new T.SphereGeometry(r,36,24),0xd3d9d8,0,0,0,undefined,surface.polished);
+  // A recessed oil plug and two machined witness grooves make even pure
+  // pitch visible on the otherwise rotationally symmetric ball.
+  for (const u of [-23,23]) {
+    ball.add(new T.TorusGeometry(Math.sqrt(r*r-u*u),1.65,6,40),P.darkSteel,u,0,0,[0,Math.PI/2,0]);
+  }
+  screw(ball,[0,0,r-1],11,undefined,brass);
+  turned(ball,[0,0,0],24,[[19,-116],[24,-101],[24,-94,brass],[27,-85],
+    [21,-80],[17,-72,nickel],[16,-51]],gunmetal);
+  ball.anchor('clamp-knuckle',0,0,-129);
+  ball.add(new T.SphereGeometry(31,20,14),nickel,0,0,-129,undefined,surface.polished);
+  for (const side of [-1,1]) {
+    const seam = side < 0 ? Math.PI : 0;
+    const cheek = new T.Shape();
+    cheek.absarc(0,0,75,seam+0.05,seam+Math.PI-0.05,false);
+    cheek.absarc(0,0,58,seam+Math.PI-0.05,seam+0.05,true);
+    cheek.closePath();
+    socket.add(new T.ExtrudeGeometry(cheek,{depth:28,bevelSize:1.8,bevelThickness:2,bevelSegments:1,
+      curveSegments:20}).translate(0,0,-14),P.steel,0,0,0);
+    socket.add(new T.TorusGeometry(59,3,6,24,Math.PI-0.17),brass,0,0,14,[0,0,seam+0.085]);
+    for (const half of [-1,1]) {
+      billet(socket,gunmetal,[side*78,half*14,0],32,20,38,5);
+      screw(socket,[side*76,half*14,19],7,undefined,nickel);
+    }
+    socket.rod(P.darkSteel,[side*81,-27,0],[side*81,24,0],6);
+    screw(socket,[side*81,24,0],12,up,brass);
+  }
+
+  // Forked, boxed yoke outboard of the lever and above the gauge.
+  for (const offset of [-24,24]) {
+    plate(k,P.rail,[-177,0,z+offset],[[-24,166],[15,154],[39,13],[28,-23],[-34,-24],[-16,38]],20,4);
+    plate(k,gunmetal,[-177,0,z+offset],[[-8,119],[3,117],[18,23],[0,25]],23,2);
+  }
+  billet(k,P.darkSteel,[-169,y,z],42,57,76,10);
+  screw(k,[-169,y,z+39],15,undefined,brass);
+  screw(k,[-170,36,36],10);
+  k.rod(nickel,[-214,y,z],[-159,y,z],16,16,20);
+  return { socket, ball };
+}
+
 export class BarrierClamp implements PartAnimHooks {
   private readonly lever: T.Group;
   private readonly jaws: T.Group;
   private readonly lower: T.Group;
   private readonly link: T.Group;
+  private readonly ball: T.Group;
+  private readonly socket: T.Group;
+  private readonly bearing: T.Group;
   private readonly sparks: T.Group;
   private readonly tension: ReturnType<typeof gauge>;
   private readonly drawBase: () => void;
@@ -54,12 +105,18 @@ export class BarrierClamp implements PartAnimHooks {
     ferrule(lever,brass,[0,-9,12],47,10,32);
     lever.box(P.pipe,0,66,18,8,73,3);
     screw(k,[-92,4,85],19,undefined,nickel);
-    const link = k.moving('clamp-link',-171,-5,-35);
+    const {socket, ball} = ballMount(k);
+    this.ball = ball.root;
+    this.socket = socket.root;
+    const link = k.moving('clamp-link',0,0,0);
     this.link = link.root;
-    link.pipe(P.darkSteel,0,0,-115,26,230,16);
-    link.pipe(nickel,0,0,-247,17,162,16);
-    ferrule(link,brass,[0,0,-221],31,24,20);
-    spring(link,gunmetal,[0,0,-186],26,152,7,5);
+    // Only straight, parallel sections telescope. Both spherical ends and
+    // the retaining hardware keep their true dimensions at every reach.
+    link.pipe(nickel,0,0,-150,15,300,20);
+    link.pipe(P.darkSteel,0,0,-73,23,146,20);
+    ferrule(link,brass,[0,0,-141],25,12,24);
+    for (let i=0;i<4;i++) ferrule(link,gunmetal,[0,0,-26-i*28],25,7,20);
+    link.anchor('clamp-link-end',0,0,-300);
 
     // Upper teeth meet the rail top at local zero. The sliding lower pad
     // catches the underside of its 48 mm overhanging lip.
@@ -74,7 +131,15 @@ export class BarrierClamp implements PartAnimHooks {
       screw(jaws,[x,59,-55],10,up);
       jaws.rod(nickel,[x,-165,37],[x,5,37],11,11,14);
     }
-    jaws.pipe(P.darkSteel,0,25,73,29,22,20);
+    const bearing = jaws.moving('jaw-bearing',...jawBearing.clone().multiplyScalar(1000).toArray());
+    this.bearing = bearing.root;
+    bearing.add(new T.SphereGeometry(33,24,16),nickel,0,0,0,undefined,surface.polished);
+    ferrule(bearing,gunmetal,[0,0,37],21,26,24);
+    billet(jaws,P.darkSteel,[0,56,68],89,38,51,9);
+    for (const side of [-1,1]) {
+      billet(jaws,P.rail,[side*39,81,78],18,65,50,7);
+      screw(jaws,[side*39,96,103],9,undefined,brass);
+    }
     const lower = jaws.moving('moving-jaw',0,-128,0);
     this.lower = lower.root;
     billet(lower,P.darkSteel,[0,-31,12],125,39,124,9);
@@ -98,8 +163,8 @@ export class BarrierClamp implements PartAnimHooks {
     k.material.emissiveIntensity = 3.6;
     this.sparks.scale.setScalar(0);
     this.tension.set(0);
-    this.drawBase = instrumentBatch(k,lever,this.tension.needle,link);
-    this.drawJaws = instrumentBatch(jaws,lower,sparks);
+    this.drawBase = instrumentBatch(k,lever,this.tension.needle,socket,ball,link);
+    this.drawJaws = instrumentBatch(jaws,lower,sparks,bearing);
     this.sparks.visible = false;
     this.connect();
   }
@@ -141,9 +206,9 @@ export class BarrierClamp implements PartAnimHooks {
       contact.copy(p.railContact).sub(world.position).applyQuaternion(swivel);
       contact.x *= lens;
       contact.y *= lens;
-      // At the fixture the rail is about 0.8 m from the eye. Hold the
-      // pad at hand depth (1.6 m) while preserving its projected position.
-      contact.multiplyScalar(2);
+      // Extend along the same projection ray to keep the jaw end beyond
+      // the forearm during a cross-body pan. Bound the scale off screen.
+      contact.multiplyScalar(Math.max(2,1.93/Math.max(0.52,-contact.z)));
       this.k.root.worldToLocal(contact);
       if (p.railContact.z === BITE_RAIL.min.z) swivel.multiply(back);
       this.k.root.getWorldQuaternion(this.inverseMount).invert();
@@ -159,15 +224,27 @@ export class BarrierClamp implements PartAnimHooks {
     this.sparks.position.set(-0.026, -0.144*fly*fly,0.042);
     this.sparks.scale.setScalar(fly);
     this.sparks.visible = fly>0;
-    this.drawJaws();
     this.connect();
   }
 
   private connect() {
-    const { direction, jaws, link } = this;
-    direction.set(0,0.025,0.073).applyQuaternion(jaws.quaternion).add(jaws.position).sub(link.position);
-    link.scale.z = direction.length()/0.328;
+    const { direction, jaws, link, ball, bearing, socket } = this;
+    direction.copy(jawBearing).applyQuaternion(jaws.quaternion).add(jaws.position).sub(ball.position);
+    // Keep the shank inside the flared throat. The outer knuckle takes
+    // the extra bend when the fixed pad passes out of the field of view.
+    const reach = direction.length();
+    const neck = link.position.copy(direction);
+    neck.z = -0.83*reach+0.29*direction.z;
+    neck.normalize();
+    ball.quaternion.setFromUnitVectors(forward,neck);
+    socket.rotation.x = Math.atan2(neck.y,-neck.z);
+    neck.multiplyScalar(0.129);
+    direction.sub(neck);
+    link.position.add(ball.position);
+    link.scale.z = direction.length()/0.3;
     link.quaternion.setFromUnitVectors(forward,direction.normalize());
+    bearing.quaternion.copy(jaws.quaternion).invert().multiply(link.quaternion);
+    this.drawJaws();
     this.drawBase();
   }
 }

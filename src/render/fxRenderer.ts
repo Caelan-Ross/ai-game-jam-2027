@@ -2,7 +2,7 @@ import * as T from 'three';
 import { DEG, TABLE, VISE, direction, solidDistance, type SimEvent, type Vec3 } from '../sim';
 import { Ballistics, launch } from './ballistics';
 import { Combustion } from './combustion';
-import { LauncherFx } from './launcherFx';
+import { LauncherFx, type HookCue } from './launcherFx';
 import { COLOR_ONLY } from './post/rangeComposer';
 import type { RangeScene } from './rangeScene';
 import type { ViewmodelRenderer } from './viewmodelRenderer';
@@ -21,7 +21,7 @@ export class FxRenderer {
   private lastFlash = -Infinity;
 
   constructor(world: RangeScene, private weapon: ViewmodelRenderer, private camera: T.PerspectiveCamera,
-    private play: (cue: 'canHit' | 'brassClink' | 'metalHit') => void) {
+    private play: (cue: 'canHit' | 'brassClink' | 'metalHit' | HookCue) => void) {
     this.rounds = new Ballistics(world.scene);
     this.tools = new LauncherFx(world,weapon,camera);
     this.fire = new Combustion(world.scene);
@@ -151,10 +151,13 @@ export class FxRenderer {
       this.impact('can',hit.shotId,hit.point,hit.canId);
       this.play('canHit');
     }
-    this.tools.update(tick,dt,d => {
+    this.tools.update(tick,dt,reduced,d => {
       this.impact(d.kind,d.shotId,d.end,d.canId);
       if (d.canId !== null) this.play('canHit');
       else if (d.trayId !== null) this.play('metalHit');
+    }, (cue,d) => {
+      this.play(cue);
+      if (cue === 'hookRip') this.impact(cue,d.shotId,d.body.position,d.canId);
     });
     this.rounds.submit();
     this.fire.update(dt);

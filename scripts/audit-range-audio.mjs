@@ -29,7 +29,19 @@ scenes.busy = { ms: 1600, events: [
   ]).flat(),
   [980, 'weaponSwitch'], [1170, 'slag_three'], [1170, 'canHit'], [1170, 'footstep'],
 ] };
-scenes.audition = { ms: 9800, events: [
+scenes.flame = { ms: 2400, events: [
+  ...Array.from({ length: 20 }, (_, i) => [100 * i, 'flamePulse']), [2000, 'flameOff'],
+] };
+scenes.interrupt = { ms: 1000, events: [
+  [0, 'flamePulse'], [100, 'flamePulse'], [134, 'flameOff'], [134, 'weaponSwitch'],
+  [310, 'flamePulse'], [400, 'canHit'], [410, 'flamePulse'], [510, 'flameOff'], [510, 'boltShot'],
+] };
+scenes.hook = { ms: 3400, events: [
+  [0, 'altTowHook'], [400, 'canHit'], [1000, 'hookTug'], [1300, 'hookRip'],
+] };
+scenes.pistol = { ms: 500, events: [[0, 'pistolPickup']] };
+const segments = { flame: 9800, hook: 12200, pistol: 15600 };
+scenes.audition = { ms: 16100, events: [
   [0, 'uiDetent'], [95, 'weaponSwitch'], [240, 'boltShot'], [240, 'metalHit'],
   [850, 'reloadStart'], [2050, 'reloadSeat'], [2540, 'pileShot'], [2540, 'canHit'],
   [3210, 'slag_three'], [3210, 'metalHit'], [3750, 'gate_six'], [3750, 'canHit'],
@@ -38,6 +50,7 @@ scenes.audition = { ms: 9800, events: [
   [6320, 'flash_drum'], [6620, 'flash_drum'], [6920, 'flash_drum'],
   [7150, 'footstep'], [7460, 'footstep'], [7570, 'spearSwing'], [7640, 'spearHit'], [7890, 'spearGuard'],
   ...scenes.busy.events.map(([ms, id]) => [8100 + ms, id]),
+  ...Object.entries(segments).flatMap(([name, start]) => scenes[name].events.map(([ms, id]) => [start + ms, id])),
 ] };
 
 // Transfer the float output untouched so clipping and intersample peaks survive.
@@ -124,7 +137,8 @@ function truePeak(samples) {
 
 // Non-overlapping one-second FFTs. Zero-pad the last block, then use Parseval
 // to sum one-sided band powers relative to total signal power across both ears.
-const bands = { sub: [59, 82], body: [250, 600], scoop: [1000, 1400], breech: [2200, 2400], presence: [2500, 4500] };
+const bands = { sub: [59, 82], body: [250, 600], scoop: [1000, 1400], breech: [2200, 2400], presence: [2500, 4500],
+  hiss: [4500, 8500] };
 function powers(channels) {
   const totals = Object.fromEntries(Object.keys(bands).map(key => [key, 0]));
   const size = 65536;
@@ -174,6 +188,7 @@ function measure(channels) {
       sum += s * s;
     }
   }
+  if (!sum) throw new Error('Silent audit window');
   const rms = sum / (channels[0].length * 2);
   const bandDb = {};
   for (const [key, power] of Object.entries(powers(channels))) bandDb[key] = round(db(power / sum));
@@ -190,14 +205,25 @@ for (const [name, { channels, events }] of Object.entries(data)) {
     return new Float32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4);
   });
   results[name] = { ...measure(pcm), events };
+  if (name === 'flame') {
+    for (const [part, from, to] of [['valve', 1, 25], ['ignition', 28, 116], ['held', 300, 1980], ['off', 2020, 2180]]) {
+      results[part] = measure(pcm.map(channel => channel.subarray(from * rate / 1000, to * rate / 1000)));
+    }
+    if (pcm.some(channel => channel.subarray(2.3 * rate).some(x => Math.abs(x) > 1e-5))) {
+      throw new Error('Flame still audible 300 ms after release');
+    }
+  }
   if (name === 'audition') await writeFile(output + '.wav', wav(pcm));
 }
 const meanSub = ids => db(ids.reduce((sum, id) => sum + 10 ** (results[id].bandDb.sub / 10), 0) / ids.length);
 const subDeltaDb = round(meanSub(rapid) - meanSub(heavy));
 console.table(Object.entries(results).map(([name, { events, bandDb, ...stats }]) => ({ name, ...stats, ...bandDb })));
 console.log('Rapid minus heavy 59–82 Hz energy share (dB)', subDeltaDb);
-await writeFile(output + '.json', JSON.stringify({ rate, bandsHz: bands, subDeltaDb, results }, null, 2) + '\n');
+await writeFile(output + '.json', JSON.stringify({ rate, bandsHz: bands, subDeltaDb, segmentsMs: segments, results }, null, 2) + '\n');
 if (Object.values(results).some(r => r.clips || r.truePeakDbtp > -1) ||
+    results.ignition.rmsDbfs < results.held.rmsDbfs + 2 || results.held.rmsDbfs < -24 ||
+    results.held.bandDb.body < -9 || results.held.bandDb.hiss < -16 ||
+    [results.valve, results.off].some(r => r.bandDb.hiss < results.held.bandDb.hiss + 5) ||
     [results.audition, results.busy, results.spread].some(r => r.crestDb < 18 || r.crestDb > 22) ||
     results.reload.crestDb < 20 ||
     results.cylinder.crestDb < 20 || Math.abs(subDeltaDb + 7) > 1) process.exitCode = 1;

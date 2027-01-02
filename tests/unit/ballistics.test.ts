@@ -33,7 +33,7 @@ function fixture() {
     return frame();
   };
   const dispose = () => { world.dispose(); gun.dispose(); };
-  return { sim, world, gun, frame, run, sounds, dispose };
+  return { sim, world, gun, camera, frame, run, sounds, dispose };
 }
 
 describe('physical range projectiles', () => {
@@ -213,7 +213,11 @@ describe('physical range projectiles', () => {
     expect(contact.tools[0].latched).toBe(true);
     expect(contact.cable!.length).toBeGreaterThan(flying.cable!.length);
     expect(run(18).cable!.length).toBeLessThan(contact.cable!.length);
-    expect(run(31).cable).toBeNull();
+    const tug = run(31);
+    expect(tug.tools[0]).toMatchObject({ phase:'tug', latched:true });
+    expect(tug.cable!.links).toBeGreaterThan(1);
+    expect(run(8).impacts.at(-1)).toMatchObject({kind:'hookRip',canId:2});
+    expect(run(102)).toMatchObject({tools:[], cable:null, rustFlakes:0});
     expect(sim.getSnapshot().range.cans[2].position.z).toBeCloseTo(-2,8);
     dispose();
   });
@@ -241,12 +245,101 @@ describe('physical range projectiles', () => {
     expect(strike.tools[0].phase).toBe('latched');
     expect(strike.tools[0].end[2]).toBeCloseTo(-13.8645,3);
     expect(run(8).tools[0].position).toEqual(strike.tools[0].position);
-    const returnStroke = run(10);
+    const returnStroke = run(78-8-Math.round(shot.duration/FIXED_DT));
     expect(returnStroke.tools[0].phase).toBe('reeling');
     expect(returnStroke.cable!.length).toBeLessThan(strike.cable!.length);
-    // Allow one second after contact for the latch and full trip back from the far wall.
-    expect(run(60-18)).toMatchObject({ tools:[], cable:null });
+    expect(run(101).tools[0].phase).toBe('reeling');
+    expect(frame()).toMatchObject({ tools:[], cable:null });
     expect(sim.getSnapshot().range).toMatchObject({ trays, pickups, totalHits:0, knockedCount:0 });
+    dispose();
+  });
+
+  it('loads real interlocked links, tears once under tension and docks on the live guide after aiming', () => {
+    const { sim,gun,frame,run,sounds,world,camera,dispose } = fixture();
+    sim.reducedShake = false;
+    sim.equipFieldPart('rifle',7,'tow_hook');
+    run(18);
+    const tool = gun.assembly.parts.get(7)!.root;
+    const drum = tool.getObjectByName('cable-reel')!;
+    const loaded = tool.getObjectByName('loaded-projectile')!;
+    const links = world.scene.getObjectByName('tow-links') as T.InstancedMesh;
+    const matrix = (i:number) => {
+      const m = new T.Matrix4();
+      links.getMatrixAt(i,m);
+      return m;
+    };
+    frame({altPressed:true});
+    const held = run(59);
+    expect(sounds).toEqual([]);
+    expect(held.cable!.links).toBe(links.count);
+    expect(links.count).toBeGreaterThan(100);
+    expect(new T.Vector3().setFromMatrixColumn(matrix(0),2)
+      .dot(new T.Vector3().setFromMatrixColumn(matrix(1),2))).toBeCloseTo(0,6);
+    expect(matrix(1).elements[13]-matrix(0).elements[13]).toBeCloseTo(0.096,5);
+    const payout = drum.rotation.z;
+    expect(payout).toBeGreaterThan(2*Math.PI);
+    const loadedTurn = new T.Quaternion(...held.tools[0].rotation);
+    let wave = 0, rocking = 0, rattle = 0;
+    for (let tick=60;tick<78;tick++) {
+      const t = frame();
+      expect(t.tools[0].phase).toBe('tug');
+      expect(t.rustFlakes).toBe(0);
+      wave = Math.max(wave,Math.abs(matrix(Math.round(links.count/4)).elements[12]));
+      rocking = Math.max(rocking,loadedTurn.angleTo(new T.Quaternion(...t.tools[0].rotation)));
+      rattle = Math.max(rattle,Math.abs(tool.rotation.z));
+    }
+    expect(wave).toBeGreaterThan(0.035);
+    expect(rocking).toBeGreaterThan(0.27);
+    expect(rattle).toBeGreaterThan(0.04);
+    expect(sounds).toEqual(['hookTug']);
+    const rip = frame();
+    expect(sounds).toEqual(['hookTug','hookRip']);
+    expect(rip.impacts.at(-1)).toMatchObject({kind:'hookRip',shotId:held.tools[0].shotId});
+    expect(rip.rustFlakes).toBeGreaterThan(20);
+    expect((world.scene.getObjectByName('tow-sparks') as T.InstancedMesh).count).toBeGreaterThan(20);
+    expect(tool.position.z).toBeGreaterThan(0.05);
+    expect(sim.getSnapshot().weapon.recoil).toEqual({yaw:0,pitch:0});
+    const spin = rip.tools[0].rotation;
+    let length = rip.cable!.length;
+    for (let tick=79;tick<=179;tick++) {
+      const t = frame({ads:tick>=134,lookYaw:tick>=140 ? 0.005 : 0});
+      expect(loaded.visible).toBe(false);
+      if (t.cable) {
+        expect(t.cable.length).toBeLessThan(length);
+        length = t.cable.length;
+      } else {
+        expect(tick).toBeGreaterThan(174);
+        expect(length).toBeLessThan(0.025);
+      }
+      expect(t.tools[0].rotation).not.toEqual(spin);
+      if (tick === 133) expect(drum.rotation.z).toBeLessThan(payout*0.42);
+    }
+    expect(length).toBeLessThan(0.06);
+    const anchor = tool.getObjectByName('launch-tip')!.getWorldPosition(new T.Vector3()).project(gun.camera);
+    const hook = world.scene.children.find(obj => obj.name === 'pull')!;
+    const landing = hook.position.clone().project(camera);
+    expect(Math.hypot(landing.x-anchor.x,landing.y-anchor.y)).toBeLessThan(0.015);
+    expect(frame({ads:true})).toMatchObject({tools:[], cable:null, rustFlakes:0});
+    expect(loaded.visible).toBe(true);
+    expect(drum.rotation.z).toBe(0);
+    expect(sounds).toEqual(['hookTug','hookRip']);
+    dispose();
+  });
+
+  it('does not tear out of open air or play a delayed rip after reset', () => {
+    const {sim,frame,run,sounds,dispose} = fixture();
+    sim.equipFieldPart('rifle',7,'tow_hook');
+    run(18);
+    frame({altPressed:true,lookPitch:1.3});
+    expect(run(78).tools[0].phase).toBe('reeling');
+    expect(run(102)).toMatchObject({tools:[], cable:null, rustFlakes:0});
+    expect(sounds).toEqual([]);
+    frame({altPressed:true,lookPitch:-1.3});
+    frame({},62);
+    expect(sounds).toEqual(['hookTug']);
+    frame({resetRange:true});
+    expect(run(34)).toMatchObject({tools:[],cable:null,rustFlakes:0});
+    expect(sounds).toEqual(['hookTug']);
     dispose();
   });
 

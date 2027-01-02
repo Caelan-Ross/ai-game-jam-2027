@@ -74,6 +74,8 @@ export type SimEvent = { tick: number; source: 'player' | 'range' } & (
       partIds: readonly PartId[]; damage: number; rust: boolean; scorch: boolean; interrupted: boolean; guardBroken: boolean; point: Vec3; weakPoint: false })
   | { type: 'anchorChange'; state: 'clamped' | 'ripping' | 'released' | 'miss' }
   | { type: 'ammoPickup'; rounds: number; magnet: boolean; points: Vec3[] }
+  | { type: 'pistolPickup'; box: number; rounds: number }
+  | { type: 'pistolRestock'; box: number }
   | { type: 'cansReset'; automatic: boolean }
   | Kind<'playerJump' | 'playerLand' | 'playerStep' | 'spearSwing' | 'spearGuard'>
 );

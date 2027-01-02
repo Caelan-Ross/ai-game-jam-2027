@@ -2,7 +2,7 @@ import * as T from 'three';
 import { PALETTE as P, surface } from '../../lowPolyFactory';
 import type { ScrapKit } from '../frames';
 import type { PartRegistrar } from '../types';
-import { boltLever, pawlMask, ramDetails, ratchetDetails } from './action';
+import { boltLever, pawlMask, ramDetails, ratchetBrake, ratchetDetails } from './action';
 import { billet, blade, brass, ferrule, gunmetal, knurl, left, nickel, plate, rag, screw, spring, turned, up, weld, wire } from '../machining';
 import { harpoon, towHook } from './launchers';
 import { BarrierClamp } from './barrierClamp';
@@ -100,24 +100,29 @@ export function registerRifleParts(part: PartRegistrar) {
     wheel.pipe(P.wornEdge, 0, 0, 56, 34, 29, 6);
     for (let i = 0; i < 10; i++) {
       const a = i * Math.PI / 5;
-      wheel.box(P.steel, -89 * Math.sin(a), 89 * Math.cos(a), 0, 32, 39, 51, [0, 0, a]);
+      if (k.machined) billet(wheel,P.steel,[-89*Math.sin(a),89*Math.cos(a),0],32,39,51,5,[0,0,a]);
+      else wheel.box(P.steel, -89 * Math.sin(a), 89 * Math.cos(a), 0, 32, 39, 51, [0, 0, a]);
     }
-    k.add(new T.BoxGeometry(24,75,30), copper, -120,96,85,[0,0,-0.58],surface.plain);
+    if (!k.machined) k.add(new T.BoxGeometry(24,75,30), copper, -120,96,85,[0,0,-0.58],surface.plain);
     if (k.enhanced) ratchetDetails(k, wheel);
     pawlMask(k);
     wheel.anchor('ratchet-vent', -46, 49, 64);
     let heat = 0, angle = 0;
     const chargingHandle = k.machined ? wheel.anchor('ratchet-grip', 0,0,54) : undefined;
+    const brake = k.machined ? ratchetBrake(k,wheel) : undefined;
     return { hooks: { chargingHandle, update(w, _dt, reduced) {
-      if (!w.jamTicks) {
+      // Complete the final tooth even if several firing ticks arrived in
+      // one frame. Never arrest the wheel mid-cycle under the steel claw.
+      if (!w.jamTicks || (brake && w.heat > heat)) {
         angle += Math.max(0, w.heat - heat) * Math.PI / 5;
-        wheel.root.rotation.z = angle + (w.cycleTicks ? 0.09 * w.cycleTicks : 0);
+        wheel.root.rotation.z = angle + (w.jamTicks ? 0 : 0.09*w.cycleTicks);
       } else angle = wheel.root.rotation.z;
       heat = w.heat;
       const slam = reduced ? 0 : jamShock(w);
       wheel.root.rotation.y = (w.jamTicks ? 0.116 : 0) + 0.18*slam;
       wheel.root.position.x = -0.192 - 0.015*slam;
       wheel.root.position.z = 0.095 + 0.046 * Math.sin(w.ventTicks * Math.PI / 6) + 0.036*slam;
+      brake?.(!!w.jamTicks,w.warning);
       k.material.emissive.setHex(w.jamTicks ? P.danger : P.flame);
       k.material.emissiveIntensity = w.ventTicks ? w.ventTicks / 3 : w.warning || w.jamTicks ? 2 : 0;
     } } };

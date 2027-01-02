@@ -19,8 +19,8 @@ describe('world-space outfit', () => {
   it('clears both forward lenses and never crosses the near plane at an 85° downward pitch', () => {
     const { body,frame,sim,dispose } = fixture();
     const { legs, hips } = frame();
-    expect(hips[2]).toBeGreaterThanOrEqual(0.12);
-    expect(hips[2]).toBeLessThanOrEqual(0.18);
+    expect(hips[2]).toBeGreaterThan(0.26);
+    expect(hips[2]).toBeLessThan(0.33);
     expect(legs[0].ankle[0]).toBeLessThan(0);
     expect(legs[1].ankle[0]).toBeGreaterThan(0);
     for (const leg of body.rig.legs) {
@@ -51,6 +51,41 @@ describe('world-space outfit', () => {
         expect(nearest).toBeGreaterThan(0.18);
         if (!degrees) expect(visible).toBe(0);
         else expect(visible).toBeGreaterThan(800);
+      }
+    }
+    dispose();
+  });
+
+  it('foreshortens the jacket below the lap while retaining real knees and boot silhouettes', () => {
+    const { body,frame,sim,dispose } = fixture();
+    const camera = new T.PerspectiveCamera(82,16/9,0.025,80);
+    for (const yaw of [0,1.28,-2.77]) {
+      const p = sim.getSnapshot().player;
+      sim.step({ lookYaw: yaw-p.yaw, lookPitch: -85*DEG-p.pitch });
+      frame();
+      camera.position.copy(sim.getSnapshot().player.eye);
+      body.rig.root.updateMatrixWorld();
+      for (const pitch of [0,-85*DEG]) {
+        camera.rotation.set(pitch,yaw,0,'YXZ');
+        camera.updateMatrixWorld();
+        const spans = body.projection(camera);
+        if (!pitch) {
+          expect(spans).toEqual({});
+          continue;
+        }
+        const belt = spans['cartridge-belt'], bib = spans['work-jacket'];
+        expect(belt.top).toBeGreaterThan(0.62);
+        expect(belt.top).toBeLessThan(0.72);
+        expect(bib.top).toBeGreaterThan(0.64);
+        expect(bib.top).toBeLessThan(belt.bottom);
+        expect(bib.bottom).toBeGreaterThan(0.99);
+        for (const side of ['left','right']) {
+          const boot = spans[side+'-boot'], knee = spans[side+'-shin'], leg = spans[side+'-thigh'];
+          expect(boot.top).toBeLessThan(knee.top);
+          expect(knee.top).toBeLessThan(leg.top);
+          expect(leg.top).toBeLessThan(belt.top-0.08);
+          expect(leg.bottom).toBeGreaterThan(belt.top);
+        }
       }
     }
     dispose();

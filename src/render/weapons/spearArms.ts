@@ -6,7 +6,7 @@ import type { WeaponAssembly } from './registry';
 // the same scale from the heel of the hand to the shoulder seam. Both arm
 // meshes run down their own +Z, with the next joint exactly on the end cap.
 export const FOREARM_MM = 680, UPPER_ARM_MM = 795;
-const GUIDE_TRAVEL = 0.238;
+const GUIDE_TRAVEL = 0.238, DRAW_BACK = 0.16, DRIVE = 0.27, SLIDE_TRAVEL = 0.7;
 
 const fore = FOREARM_MM/1000, upper = UPPER_ARM_MM/1000;
 const wrist = new Vector3(), shoulder = new Vector3(), elbow = new Vector3();
@@ -38,8 +38,8 @@ export function poseSpearArms(frame: WeaponFrame, guard: number) {
     wrist.setFromMatrixPosition(arm.matrixWorld);
     // Left shoulder leads. The driving shoulder sits back behind the eye,
     // opening the elbow on release while leaving a bend at full extension.
-    if (side < 0) shoulder.set(-0.37,-0.45,-0.195);
-    else shoulder.set(0.445,-0.621,0.18);
+    if (side < 0) shoulder.set(-0.37,-0.45,-0.26);
+    else shoulder.set(0.482,-0.5,0.24);
     direction.subVectors(wrist,shoulder);
     const d = direction.length();
     direction.divideScalar(d);
@@ -47,7 +47,7 @@ export function poseSpearArms(frame: WeaponFrame, guard: number) {
     const height = Math.sqrt(Math.max(0,upper*upper - along*along));
     // Flare the rear elbow in carry, then tuck it as the butt
     // sweeps across the cuff. The guide keeps its own pole throughout.
-    pole.set(side < 0 ? -0.64 : 1.06 - 0.6*guard,-1,0);
+    pole.set(side < 0 ? -0.64 : 0.915 - 0.45*guard,-1,0);
     pole.addScaledVector(direction,-pole.dot(direction)).normalize();
     elbow.copy(shoulder).addScaledVector(direction,along).addScaledVector(pole,height);
     aim(arm,wrist,elbow);
@@ -57,28 +57,49 @@ export function poseSpearArms(frame: WeaponFrame, guard: number) {
 
 const tip = new Vector3(), target = new Vector3(), aimRay = new Vector3();
 
-/** The rear hand drives the grip while the guide lets the shaft run through
- * it. Aim by the fitted tip (including a moving carrier), so a bent point
- * never drags the entire rig sideways or overextends the lead elbow. */
-export function driveSpear(kit: WeaponAssembly, extension: number, solo: boolean, contact: Vector3, aspect: number) {
+// Solve the line from the right hip to the fitted point at full reach.
+// Include the stroke in the point's local Z, so the same aim holds while
+// the shaft slides back on charge, forward on release and back to carry.
+export function driveSpear(kit: WeaponAssembly, windup: number, extension: number,
+  guard: number, contact: Vector3, aspect: number) {
   const { root } = kit.frame;
-  root.worldToLocal(kit.muzzleTip.getWorldPosition(tip));
   const guide = root.getObjectByName('hand-left')!;
-  if (!solo) guide.position.z += GUIDE_TRAVEL*extension;
-  target.set(solo ? 0.17 : 0.08,-0.27,solo ? -1.325 : -1.306);
-  // Intersect the target pixel's ray through the 60° weapon lens with
-  // the sphere swept by the fitted tip about the driven handle. This
-  // resolves forgiving side contacts without pulling the eye off target.
-  const spread = Math.tan(Math.PI/6);
+  const grip = root.getObjectByName('hand-right')!;
+  if (guide.visible) guide.position.z += GUIDE_TRAVEL*extension;
+  // Register the rear fist, including the solo grip's forward shift.
+  target.set(Math.min(1,aspect/1.65)*(guide.visible ? 0.187 : 0.207),-0.253,-0.830-grip.position.z);
+  root.worldToLocal(kit.muzzleTip.getWorldPosition(tip));
+  // Sight along the Slide Pole at full travel. During a heavy, the hook
+  // already supplies the extended fraction. A light jab converges on the
+  // shorter, retracted point as the hands approach contact.
+  const free = 1-extension;
+  tip.z -= DRIVE + (kit.parts.get(1)?.tipCarrier ? SLIDE_TRAVEL*free : 0);
+
+  // Intersect the contact ray through the 60° weapon lens with the sphere
+  // swept by the point. Only steer away from center for a glancing blow.
+  const spread = Math.tan(Math.PI/6)*extension;
   aimRay.set(contact.x*aspect*spread,contact.y*spread,-1).normalize();
+  // Follow a side hit with the grip as well as the point. Shorten the
+  // reach with the turn so the butt stays inside the crook of the elbow
+  // and both cuffs clear the shaft. A centered stroke has zero correction.
+  target.x += 0.58*aimRay.x;
+  target.y += 0.58*aimRay.y;
+  target.z += 1.95*(1+aimRay.z);
   const along = target.dot(aimRay);
   aimRay.multiplyScalar(along + Math.sqrt(Math.max(0,tip.lengthSq()-target.lengthSq()+along*along))).sub(target);
   const radius = Math.hypot(tip.y,tip.z);
   const pitch = Math.asin(aimRay.y/radius) - Math.atan2(tip.y,-tip.z);
   const depth = Math.sqrt(radius*radius-aimRay.y*aimRay.y);
   const yaw = Math.atan2(tip.x,depth)-Math.atan2(aimRay.x,-aimRay.z);
-  root.position.lerp(target,extension);
-  root.rotation.x += (pitch-root.rotation.x)*extension;
-  root.rotation.y += (yaw-root.rotation.y)*extension;
-  root.rotation.z *= 1-extension;
+
+  // Keep gait and breathing in carry. Draw the guard against the chest.
+  guard *= free;
+  root.position.multiplyScalar(free).add(target);
+  root.position.x -= guard*0.157;
+  root.position.y += guard*0.054;
+  root.position.z += guard*0.185;
+  root.rotation.x = pitch + (0.361-pitch)*guard + root.rotation.x*free;
+  root.rotation.y = yaw + (1.1-yaw)*guard + root.rotation.y*free;
+  root.rotation.z = -guard*0.635 + root.rotation.z*free;
+  root.translateZ(DRAW_BACK*windup*free - DRIVE*extension);
 }

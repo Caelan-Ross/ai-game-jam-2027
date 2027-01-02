@@ -115,6 +115,45 @@ describe('10× carry and kick', () => {
     view.dispose();
   });
 
+  it.each([1,4,13])('seats the brake between teeth even with %i ticks per frame', ticks => {
+    const { sim,view } = weapon('rifle','ratchet');
+    const frame = () => {
+      view.update(sim.getSnapshot(),16/9,ticks*FIXED_DT);
+      return instrumentSnapshot(view.assembly,view.camera)!;
+    };
+    const radius = (tooth: number[]) => Math.hypot(tooth[0],tooth[1]);
+    const spring = view.assembly.parts.get(1)!.root.getObjectByName('brake-spring')!;
+    const rest = frame();
+    const length = spring.scale.z;
+    expect(radius(rest.tooth!)).toBeGreaterThan(0.11);
+    let moving = rest;
+    for (let i=0; i<34; i++) {
+      sim.step({ primaryHeld:true });
+      if ((i+1)%ticks === 0 && i<33) {
+        moving = frame();
+        expect(radius(moving.tooth!)).toBeGreaterThan(0.11);
+      }
+    }
+    const jam = frame();
+    expect(jam.wheel).toBeGreaterThan(moving.wheel!);
+    expect(jam.pawl).toBe(0);
+    expect(spring.scale.z).toBeLessThan(length);
+    for (let t=0; t<48; t++) {
+      const { wheel, tooth } = frame();
+      expect(wheel).toBe(jam.wheel);
+      expect(radius(tooth!)).toBeGreaterThan(0.087);
+      expect(radius(tooth!)).toBeLessThan(0.108);
+      expect(Math.abs(tooth![2])).toBeLessThan(0.025);
+      // Ten teeth at 36° intervals. A full seat lies at a half pitch.
+      const pitch = Math.atan2(tooth![0],tooth![1])/(Math.PI/5);
+      expect(Math.abs(pitch-Math.round(pitch))).toBeCloseTo(0.5,1);
+      sim.step();
+    }
+    expect(frame().pawl).toBe(rest.pawl);
+    expect(spring.scale.z).toBeCloseTo(length);
+    view.dispose();
+  });
+
   it('keeps the actual 45 mm ram inside the 46 mm bore throughout the full firing cycle', () => {
     const { view, tick } = weapon('rifle','pile_driver');
     const receiver = view.assembly.parts.get(1)!.root;

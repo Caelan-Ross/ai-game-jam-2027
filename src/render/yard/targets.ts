@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { AMMO_TRAYS, CAN_HEIGHT, CAN_RADIUS } from '../../sim';
+import { AMMO_TRAYS, CAN_HEIGHT, CAN_RADIUS, PISTOL_BOXES, type SimSnapshot } from '../../sim';
 import { PALETTE as P, createFacetedCylinder, createScrapMaterial, surface, weatheredMaterial } from '../lowPolyFactory';
 import { COLOR_ONLY } from '../post/rangeComposer';
 import { Steelwork } from './steelwork';
@@ -75,6 +75,81 @@ const slots = Array.from({length:6},(_,i) => new T.Matrix4().makeTranslation(
   (i%3 - 1)*0.098,0,i < 3 ? -0.051 : 0.051));
 
 export const racks = AMMO_TRAYS;
+
+/** Open enamel tins. A raised cylinder on the lid and short, round-nosed
+ * cartridges distinguish the sidearm supply from the tall rifle trays. */
+export function makePistolPickups(scene: T.Scene) {
+  const kit = new Steelwork();
+  const blue = 0x268eb1, trim = 0x6ecfdf, gold = 0xffc45b;
+  kit.box(0,0.037,0,0.44,0.074,0.244,blue,0,0,0,surface.steel);
+  kit.box(0,0.074,0,0.446,0.016,0.25,trim,0,0,0,surface.steel);
+  kit.box(0,0.082,0,0.416,0.012,0.224,P.oil,0,0,0,surface.leather);
+  kit.box(0,0.043,0.128,0.142,0.041,0.01,P.darkSteel);
+  kit.box(0,0.048,0.135,0.092,0.02,0.008,gold,0,0,0,surface.polished);
+  for (const side of [-1,1]) {
+    kit.box(side*0.19,0.042,0,0.027,0.08,0.252,P.gunmetal);
+    kit.rivet(side*0.19,0.04,0.126,0.009,2);
+    kit.rod([side*0.175,0.081,-0.123],[side*0.08,0.081,-0.123],0.014,P.nickel,10);
+  }
+  // Tilt the lid back on the hinge. Its ivory emblem is a six-chamber
+  // cylinder with a brass axle, readable from above or from the line.
+  const lean = 0.57, c = Math.cos(lean), s = Math.sin(lean);
+  const lid = (h: number, d: number) => [0.081 + c*h + s*d,-0.123 - s*h + c*d] as const;
+  kit.box(0,...lid(0.107,0),0.44,0.214,0.019,blue,-lean,0,0,surface.steel);
+  kit.box(0,...lid(0.107,0.01),0.398,0.177,0.005,0x163746,-lean,0,0,surface.steel);
+  const disc = (x: number,h: number,d: number,r: number,tint: number,n: number) =>
+    kit.add(new T.CylinderGeometry(r,r,0.004,n).rotateX(Math.PI/2-lean).translate(x,...lid(h,d)),
+      tint,surface.plain);
+  disc(0,0.107,0.014,0.073,P.ivory,24);
+  disc(0,0.107,0.018,0.012,gold,8);
+  for (let i=0; i<6; i++) {
+    const a = i*Math.PI/3;
+    disc(0.045*Math.sin(a),0.107+0.045*Math.cos(a),0.018,0.017,P.oil,10);
+  }
+  for (const side of [-1,1]) {
+    for (const h of [0.084,0.128]) {
+      kit.box(side*0.143,...lid(h,0.014),0.079,0.018,0.005,gold,-lean,0,0,surface.plain);
+    }
+  }
+
+  // Six columns of three with the two front corner rounds spilled beside
+  // the box. The rims, extractor grooves, primers and copper caps are real.
+  function round(x: number,y: number,z: number,yaw?: number) {
+    const cut = (profile: [number,number][], tint: number) => {
+      const g = lathe(profile,12);
+      if (yaw !== undefined) g.rotateX(-Math.PI/2).rotateY(yaw);
+      kit.add(g.translate(x,y,z),tint,surface.polished);
+    };
+    cut([[0.009,0],[0.03,0],[0.031,0.006],[0.024,0.009],[0.024,0.014],
+      [0.027,0.016],[0.027,0.082],[0.025,0.085],[0.023,0.085]],gold);
+    cut([[0.023,0.084],[0.023,0.094],[0.021,0.103],[0.015,0.111],[0.008,0.115],[0,0.116]],0xc57244);
+    if (yaw !== undefined) cut([[0,0.001],[0.009,0]],P.nickel);
+  }
+  for (let i = 0; i < 18; i++) {
+    const x = (i%6-2.5)*0.066, z = (Math.floor(i/6)-1)*0.068;
+    kit.add(new T.CylinderGeometry(0.032,0.032,0.004,12).translate(x,0.088,z),P.steel);
+    if (i !== 12 && i !== 17) round(x,0.068,z);
+  }
+  round(0.268,0.031,0.132,-0.28);
+  round(0.388,0.031,-0.104,2.57);
+
+  const tins = new T.InstancedMesh(kit.finishGeometry(),weatheredMaterial(),PISTOL_BOXES.length);
+  tins.name = 'six-shooter-boxes';
+  tins.castShadow = tins.receiveShadow = true;
+  scene.add(tins);
+  const bases = PISTOL_BOXES.map(({ x,z,yaw }) => new T.Matrix4().makeRotationY(yaw).setPosition(x,0,z));
+  let last: boolean[] = [];
+  return (boxes: SimSnapshot['range']['pistolBoxes']) => {
+    if (boxes.every((box,i) => last[i] === !box.respawnTicks)) return false;
+    last = boxes.map(box => !box.respawnTicks);
+    tins.count = 0;
+    for (const [i,full] of last.entries()) if (full) tins.setMatrixAt(tins.count++,bases[i]);
+    tins.visible = tins.count > 0;
+    tins.instanceMatrix.needsUpdate = true;
+    tins.computeBoundingSphere();
+    return true;
+  };
+}
 
 export function makePickups(scene: T.Scene) {
   const kit = new Steelwork();

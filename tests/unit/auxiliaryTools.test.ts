@@ -2,6 +2,7 @@ import * as T from 'three';
 import { describe, expect, it } from 'vitest';
 import { BITE_RAIL, CAN_HEIGHT, EYE_HEIGHT, FIELD_SWAP_TICKS, FIXED_DT, GameSim, TABLE } from '../../src/sim';
 import { buildPartModel } from '../../src/render/weapons';
+import { TowWinch } from '../../src/render/weapons/parts/launchers';
 import { ViewmodelRenderer } from '../../src/render/viewmodelRenderer';
 
 function run(sim: GameSim, ticks: number) {
@@ -46,17 +47,23 @@ describe('machined auxiliary rail mechanisms', () => {
     expect(node('launch-tip').position).toEqual(rest);
     update(31);
     expect(projectile.visible).toBe(false);
-    expect(needle.rotation.z).toBeGreaterThan(ready+3);
     if (id === 'tow_hook') {
+      // LauncherFx supplies the changing span from actual moving anchors.
+      const drive = part.hooks as TowWinch;
+      drive.wind(8);
+      expect(needle.rotation.z).toBeGreaterThan(ready+3);
       expect(node('tow-eye').getWorldPosition(new T.Vector3()).distanceTo(node('cable-guide').position)).toBeLessThan(1e-6);
       const reel = node('cable-reel');
       const payout = reel.rotation.z;
       expect(payout).toBeGreaterThan(2*Math.PI);
       update(80);
-      expect(reel.rotation.z).toBeLessThan(payout);
+      drive.wind(1.5);
+      expect(reel.rotation.z).toBeCloseTo(payout*1.5/8);
+      expect(needle.rotation.z).toBeLessThan(ready+3);
       update(68);
       expect(projectile.visible).toBe(false);
     } else {
+      expect(needle.rotation.z).toBeGreaterThan(ready+3);
       update(100);
       expect(projectile.visible).toBe(true);
       expect(projectile.position.z-rest.z).toBeGreaterThan(0.3);
@@ -92,8 +99,10 @@ describe('machined auxiliary rail mechanisms', () => {
     expect(new T.Box3().setFromObject(part.root,true).min.z).toBeCloseTo(tip.position.z,6);
     expect(tip.quaternion.equals(new T.Quaternion())).toBe(true);
     expect(column.scale.y).toBe(1);
+    expect(sim.flamePulseActive).toBe(false);
     for (let i=0; i<120;i++) {
       sim.step({ altHeld:true });
+      expect(sim.flamePulseActive).toBe(true);
       update();
       if (i===59) {
         expect(column.scale.y).toBe(0.5);
@@ -103,6 +112,8 @@ describe('machined auxiliary rail mechanisms', () => {
     }
     expect(column.scale.y).toBeLessThan(0.01);
     expect(needle.rotation.z).toBeGreaterThan(2);
+    sim.step({ altHeld:true });
+    expect(sim.flamePulseActive).toBe(false);
     update(120);
     expect(column.scale.y).toBe(0.5);
     expect(heat.userData.heat).toBeLessThan(0.01);
@@ -114,6 +125,57 @@ describe('machined auxiliary rail mechanisms', () => {
 });
 
 describe('barrier clamp', () => {
+  it('keeps the jaws, fixed-size ball and sliding arm joined across a full pan and pitch sweep', () => {
+    const { sim, part } = fit('barrier_clamp');
+    part.dispose();
+    sim.jumpToState('at-bite-rail');
+    const yaw = Math.atan2(2,7.6);
+    sim.step({altPressed:true,lookYaw:yaw});
+    run(sim,22);
+    const view = new ViewmodelRenderer('10x');
+    const world = new T.PerspectiveCamera(82,16/9,0.025,80);
+    const node = (name: string) => view.assembly.parts.get(7)!.root.getObjectByName(name)!;
+    const position = (name: string) => node(name).getWorldPosition(new T.Vector3());
+    let drift = 0, step = 0, turn = 0;
+    let previous: T.Quaternion | undefined;
+    const rest = new T.Quaternion();
+    const check = (x:number, y:number) => {
+      const before = sim.getSnapshot().player;
+      sim.step({lookYaw:yaw+x-before.yaw,lookPitch:y-before.pitch});
+      const s = sim.getSnapshot(), p = s.player;
+      world.position.copy(p.eye);
+      world.rotation.set(p.pitch,p.yaw,0,'YXZ');
+      world.updateMatrixWorld();
+      view.lightFrom(world);
+      view.update(s,world.aspect,FIXED_DT);
+      const ball = node('clamp-ball'), arm = node('clamp-link');
+      if (previous) step = Math.max(step,previous.angleTo(ball.quaternion));
+      else rest.copy(ball.quaternion);
+      previous = ball.quaternion.clone();
+      turn = Math.max(turn,rest.angleTo(ball.quaternion));
+      expect(ball.scale.toArray()).toEqual([1,1,1]);
+      expect(arm.scale.z).toBeGreaterThan(0.2);
+      drift = Math.max(drift,position('clamp-ball').distanceTo(position('clamp-socket')),
+        position('clamp-link').distanceTo(position('clamp-knuckle')),
+        position('clamp-link-end').distanceTo(position('jaw-bearing')));
+      const pad = position('jaw-contact').project(view.camera);
+      const lip = new T.Vector3().copy(p.railContact!).project(world);
+      expect(Math.hypot(pad.x-lip.x,pad.y-lip.y)).toBeLessThan(1e-6);
+      return p;
+    };
+    for (let i=0;i<=80;i++) check(Math.PI*i/320,0);
+    expect(check(0.94,0).yaw-yaw).toBeCloseTo(Math.PI/4);
+    for (let i=80;i>=-80;i--) check(Math.PI*i/320,0);
+    expect(check(-0.94,0).yaw-yaw).toBeCloseTo(-Math.PI/4);
+    for (let i=-80;i<=0;i++) check(Math.PI*i/320,0);
+    for (let i=0;i<=100;i++) check(0,-1.53*i/100);
+    for (let i=-100;i<=100;i++) check(0,1.53*i/100);
+    expect(turn).toBeGreaterThan(0.86);
+    expect(step).toBeLessThan(0.13);
+    expect(drift).toBeLessThan(1e-7);
+    view.dispose();
+  });
+
   it('lowers the firing origin, keeps the contact planted while aiming and prying, then releases on tick 120', () => {
     const { sim, part } = fit('barrier_clamp');
     part.dispose();
@@ -151,6 +213,15 @@ describe('barrier clamp', () => {
     expect(contact.y).toBe(BITE_RAIL.max.y);
     const node = (name:string) => view.assembly.parts.get(7)!.root.getObjectByName(name)!;
     const verifyContact = () => {
+      const joint = (name: string) => node(name).getWorldPosition(new T.Vector3());
+      expect(joint('clamp-ball').distanceTo(joint('clamp-socket'))).toBeLessThan(1e-7);
+      expect(joint('clamp-ball').distanceTo(joint('clamp-knuckle'))).toBeCloseTo(0.129,7);
+      expect(joint('clamp-link').distanceTo(joint('clamp-knuckle'))).toBeLessThan(1e-7);
+      expect(joint('clamp-link-end').distanceTo(joint('jaw-bearing'))).toBeLessThan(1e-7);
+      const axis = new T.Vector3(0,0,-1);
+      const aim = (name:string) => axis.clone().applyQuaternion(node(name).getWorldQuaternion(new T.Quaternion()));
+      expect(aim('jaw-bearing').dot(aim('clamp-link'))).toBeCloseTo(1,7);
+      expect(aim('clamp-ball').dot(aim('clamp-socket'))).toBeGreaterThan(0.59);
       const pad = node('jaw-contact').getWorldPosition(new T.Vector3()).project(view.camera);
       const lip = new T.Vector3().copy(contact).project(camera);
       expect(Math.hypot(pad.x-lip.x,pad.y-lip.y)).toBeLessThan(1e-6);

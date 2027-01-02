@@ -2,7 +2,7 @@ import * as T from 'three';
 import { expect, it } from 'vitest';
 import { RangeScene } from '../../src/render/rangeScene';
 import { GameSim, MovementSim, PLAYER_RADIUS, SCRAP_BINS, SHED, solidDistance, TABLE, VISE } from '../../src/sim';
-import { makePickups, racks } from '../../src/render/yard/targets';
+import { makePickups, makePistolPickups, racks } from '../../src/render/yard/targets';
 import { disposeObjectTree } from '../../src/render/lowPolyFactory';
 
 it('meets the shed and scrap bins at the same wall on foot, in a shot and on screen', () => {
@@ -48,6 +48,34 @@ it('spends individual instanced cartridges, including partial trays and reset', 
   expect(update(amounts.fill(6))).toBe(true);
   expect(rounds.visible && trays.visible).toBe(true);
   expect(trays.count).toBe(racks.length);
+  disposeObjectTree(scene);
+});
+
+it('shows each stocked pistol tin on its ground marker and only rebakes when visibility changes', () => {
+  const scene = new T.Scene();
+  const update = makePistolPickups(scene);
+  const tins = scene.getObjectByName('six-shooter-boxes') as T.InstancedMesh;
+  const boxes = new GameSim().getSnapshot().range.pistolBoxes;
+  const m = new T.Matrix4();
+  expect(update(boxes)).toBe(true);
+  expect(tins.count).toBe(2);
+  expect(tins.castShadow && tins.receiveShadow).toBe(true);
+  boxes[0].respawnTicks = 2;
+  expect(update(boxes)).toBe(true);
+  expect(tins.count).toBe(1);
+  tins.getMatrixAt(0,m);
+  expect(m.elements[12]).toBeCloseTo(boxes[1].x,6);
+  expect(m.elements[14]).toBeCloseTo(boxes[1].z,6);
+  boxes[0].respawnTicks--;
+  expect(update(boxes)).toBe(false);
+  boxes[1].respawnTicks = 1;
+  expect(update(boxes)).toBe(true);
+  expect(tins.visible).toBe(false);
+  boxes[0].respawnTicks--;
+  expect(update(boxes)).toBe(true);
+  expect(tins.visible).toBe(true);
+  tins.getMatrixAt(0,m);
+  expect(m.elements[12]).toBeCloseTo(boxes[0].x,6);
   disposeObjectTree(scene);
 });
 

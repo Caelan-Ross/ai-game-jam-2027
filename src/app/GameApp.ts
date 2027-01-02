@@ -30,7 +30,7 @@ const sounds: Partial<Record<SimEvent['type'], RangeSoundId>> = {
   playerJump: 'jump', playerLand: 'land', playerStep: 'footstep', reloadStart: 'reloadStart',
   dryClick: 'dryClick', weaponSwitch: 'weaponSwitch', ammoPickup: 'ammoPickup', cansReset: 'cansReset',
   ratchetJam: 'ratchetJam', ratchetVent: 'ratchetVent', spearSwing: 'spearSwing', spearGuard: 'spearGuard',
-  guardHit: 'spearGuard',
+  guardHit: 'spearGuard', pistolPickup: 'pistolPickup',
 };
 
 function sound(e: SimEvent) {
@@ -167,6 +167,7 @@ export class GameApp {
       mirror: this.mirror?.snapshot() ?? null,
       camera: { position: this.camera.position.toArray(), orientation: this.camera.quaternion.toArray() },
       lastSound: this.audio.lastPlayed, lastShot: this.audio.lastShot,
+      flameActive: this.audio.flameActive, soundsPlayed: this.audio.totalPlayed,
       fx: this.fx.snapshot(), flameParticles: this.fx.flameParticles,
       overlay: this.overlay, muted: this.audio.isMuted, fov: this.camera.fov }),
     jumpToState: (preset: Preset) => this.jump(preset),
@@ -194,6 +195,7 @@ export class GameApp {
       this.weapon.setDualWield(enabled);
       this.resizePending = true;
     },
+    getBodyProjection: () => this.body.projection(this.camera),
     getRenderMetrics: () => ({
       ...this.metrics.snapshot(this.tier, this.renderer, this.world.scene, this.weapon.scene),
       ...this.composer.renderSize,
@@ -253,6 +255,7 @@ export class GameApp {
   };
 
   private clearControls() {
+    this.audio.stopFlame();
     // Rebind at modal boundaries to discard even press/release edges queued between ticks.
     this.interruptIdle = true;
     this.redrawUntil = this.sim.ticks + 30;
@@ -401,6 +404,9 @@ export class GameApp {
       this.look = undefined;
     }
     const { events } = this.sim.step(input);
+    // Only accepted fuel pulses start the loop. Release, an interrupted
+    // action or an empty tank can shut the valve on an otherwise quiet tick.
+    if (this.audio.flameActive && (!input.altHeld || !this.sim.flamePulseActive)) this.audio.stopFlame();
     const remaining = this.sim.ripTicks;
     if (remaining === 96 || remaining === 54 || remaining === 9) this.audio.play('clampStrain');
     if (this.overlay === 'vise') {

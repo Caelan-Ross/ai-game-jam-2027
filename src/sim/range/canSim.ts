@@ -1,5 +1,5 @@
 import type { RifleShotPlan } from '../weapons/resolver';
-import { DEG, FIXED_DT, direction, type Attack, type SimEvent, type Trace, type Vec3 } from '../types';
+import { DEG, FIXED_DT, FIXED_HZ, direction, type Attack, type SimEvent, type Trace, type Vec3 } from '../types';
 import { BITE_RAIL, EYE_HEIGHT, GRAVITY, RAMPS, RANGE, SOLIDS, TABLE, rampHeight, type Box, type Ramp } from '../movement/movementSim';
 
 export const CAN_OFFSETS = [-1.7, -0.84, 0, 0.84, 1.7] as const;
@@ -25,6 +25,15 @@ const zero = (): Vec3 => ({ x: 0, y: 0, z: 0 });
 const along = (o: Vec3, d: Vec3, t: number): Vec3 => ({ x: o.x + d.x * t, y: o.y + d.y * t, z: o.z + d.z * t });
 
 export const AMMO_POSITIONS = [-2, -1.2, -0.4, 0.4, 1.2, 2].map(x => ({ x, y: 0.09, z: -2.8 - 0.06 * x * x }));
+
+// A separate supply on either side of the rifle trays. These stay on the
+// ground when a tray is hooked or the Magnet Mag pulls in rifle rounds.
+export const PISTOL_BOXES = [
+  { x: -0.38, y: 0.08, z: -0.94, yaw: 0.18 },
+  { x: 0.26, y: 0.08, z: -4.16, yaw: -0.23 },
+];
+export const PISTOL_RESTOCK_TICKS = 4 * FIXED_HZ;
+export const PISTOL_BOX_ROUNDS = 18;
 
 // Give the near rail crown room. The hook and the instanced cartridges
 // use the same tilted tray footprints, including the first offset tie.
@@ -186,6 +195,7 @@ const CONE = Math.tan(25 * DEG);
 
 export class CanSim {
   pickups = AMMO_POSITIONS.map(() => 6);
+  private pistolRestock = PISTOL_BOXES.map(() => 0);
   private trays = AMMO_TRAYS.map(t => ({...t}));
   private tow?: { id:number; from:Vec3; to:Vec3; contact:number };
   private centered = -1;
@@ -205,6 +215,7 @@ export class CanSim {
 
   getSnapshot() {
     return {
+      pistolBoxes: PISTOL_BOXES.map((box,i) => ({ ...box, respawnTicks: this.pistolRestock[i] })),
       pickups: [...this.pickups], trays: this.trays.map(t => ({...t})), mirror: this.mirror, guides: structuredClone(this.guides),
       thrustPoint: this.thrustPoint && { ...this.thrustPoint },
       cans: structuredClone(this.cans), knockedCount: this.knockedCount, hitCount: this.hitCount,
@@ -220,6 +231,7 @@ export class CanSim {
     this.tow = undefined;
     if (!automatic) {
       this.pickups.fill(6);
+      this.pistolRestock.fill(0);
       this.trays = AMMO_TRAYS.map(t => ({...t}));
     }
     this.centered = -1;
@@ -231,6 +243,12 @@ export class CanSim {
   }
 
   step(tick: number, events: SimEvent[]) {
+    for (let box = 0; box < this.pistolRestock.length; box++) {
+      if (this.pistolRestock[box] && --this.pistolRestock[box] === 0) {
+        // Wake the reduced-motion renderer even if the player is idle.
+        events.push({ type: 'pistolRestock', source: 'range', tick, box });
+      }
+    }
     if (this.autoResetEnabled && this.resetTimerTicks && --this.resetTimerTicks === 0) {
       this.reset(tick, events, true);
     }
@@ -249,6 +267,16 @@ export class CanSim {
       can.rust = can.rustUntil > tick;
       if (can.markedUntil <= tick) can.markedUntil = 0;
       if (tick >= can.pinnedUntil) advanceCan(can);
+    }
+  }
+
+  collectPistol(eye: Vec3, accept: (rounds: number) => number, tick: number, events: SimEvent[]) {
+    for (const [box, point] of PISTOL_BOXES.entries()) {
+      if (this.pistolRestock[box] || Math.hypot(point.x-eye.x, point.z-eye.z) > 0.56) continue;
+      const rounds = accept(PISTOL_BOX_ROUNDS);
+      if (!rounds) continue;
+      this.pistolRestock[box] = PISTOL_RESTOCK_TICKS;
+      events.push({ type: 'pistolPickup', source: 'range', tick, box, rounds });
     }
   }
 

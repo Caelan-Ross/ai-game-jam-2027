@@ -232,9 +232,82 @@ function gravel(): Layer[] {
     ...[7, 17, 36, 43, 67].map((at, i) => band(at, 11, 3050 + 470 * i, 0.046))];
 }
 
+// The valve and ignition play once. Only the turbulent plume loops, with
+// an equal-power crossfade into the 50 ms immediately before the loop start.
+const FLAME_START = 320;
+const FLAME_END = 1690;
+
+function flamePulse(): Layer[] {
+  const layers = [
+    ...latch(0, 1220, 0.22), band(1, 148, 6500, 0.29, 4), band(3, 158, 3540, 0.17, 9),
+    band(26, 41, 2260, 0.23, 0.4), band(28, 201, 370, 0.39, 8),
+    { ...punch(29, 183, 182, 55, 0.31), attack: 9 },
+    band(33, 220, 119, 0.31, 15),
+  ];
+  // Fuel droplets break up in uneven clusters, independent of damage ticks.
+  const random = noise(9511);
+  for (let at = 80; at < FLAME_END - 25; at += Math.round(48 + 39 * random())) {
+    const level = 0.14 + 0.10 * random();
+    layers.push(band(at, 17, 1600 + 850 * random(), level, 0.2, 1.3),
+      band(at + 3, 8, 4980, level * 0.72, 0.12));
+  }
+  return layers;
+}
+
+function burn(data: Float32Array) {
+  const gas = noise(811), fuel = noise(733), flutter = noise(397);
+  const rumble = filter('band', 128, 1.2), roar = filter('band', 390, 0.82);
+  const shear = filter('band', 2040, 0.75), hiss = filter('band', 6120, 1.1);
+  const billow = filter('band', 7), sputter = filter('band', 36);
+  for (let i = 26 * FRAMES_PER_MS; i < data.length; i++) {
+    const pressure = 1 + 0.26 * billow(flutter()) + 0.15 * sputter(flutter());
+    const air = gas(), fire = fuel();
+    const body = 0.19 * rumble(fire) + 0.17 * roar(fire);
+    const jet = 0.071 * shear(air) + 0.046 * hiss(air);
+    const rise = Math.min(1, (i / FRAMES_PER_MS - 26) / 54);
+    data[i] += rise * (pressure * body + jet);
+  }
+  const end = FLAME_END * FRAMES_PER_MS, fade = 50 * FRAMES_PER_MS;
+  for (let i = 0; i < fade; i++) {
+    const angle = i * Math.PI / (2 * fade);
+    data[end - fade + i] = Math.cos(angle) * data[end - fade + i] +
+      Math.sin(angle) * data[FLAME_START * FRAMES_PER_MS - fade + i];
+  }
+}
+
+function hookRip(): Layer[] {
+  // Tear at tick 78, recoil for five ticks, then wind into the cradle at 180.
+  const layers = [
+    punch(0, 148, 265, 63, 0.48), steel(0, 302, 438, 0.41), band(0, 48, 3610, 0.48),
+    band(4, 143, 1350, 0.24, 19, 3), steel(12, 172, 1106, 0.38),
+    ...[9, 21, 27, 49, 74].map((at, i) => steel(at, 97, 2223 - 285 * i, 0.29)),
+    ...latch(1700, 372, 0.41), punch(1701, 127, 192, 67, 0.33), ...latch(1746, 847, 0.19),
+  ];
+  // The line comes in fastest just after breakaway. Spread out the
+  // individual clanks as the winch brakes, then seat the hook at 1.70 s.
+  let phase = 0;
+  const grind = filter('band',820,1.6), grit = noise(487);
+  layers.push({ at: 83, duration: 1617, attack: 58, decayDb: 3, level: 0.087, sample(i) {
+    const t = i / (1617 * FRAMES_PER_MS);
+    const speed = sweep(t, 278, 206, 98);
+    phase += (speed + 16 * grit()) * RADIANS;
+    return 0.38 * Math.sin(phase) + 0.19 * Math.sin(phase * 2.05)
+      + (0.74 + 0.42 * Math.sin(phase * 0.147)) * grind(grit());
+  } });
+  const strike = noise(419);
+  for (let at = 83; at < 1640; at += Math.round(27 + 62 * (at / 1640) ** 2 + strike() * 5)) {
+    const hit = 1 + 0.32 * strike();
+    layers.push(steel(at, 74, 855 + Math.round(302 * strike()), 0.17 * hit),
+      band(at + 1, 23, 3450, 0.16 * hit), band(at + 7, 28, 439, 0.106 * hit));
+  }
+  return layers;
+}
+
 const cues = {
   ...shots,
-  flamePulse: () => [band(0, 178, 310, 0.21, 18), band(0, 153, 2160, 0.12, 26)],
+  flamePulse,
+  flameOff: () => [...latch(0, 768, 0.29), band(2, 207, 5810, 0.32, 7),
+    band(9, 246, 2890, 0.23, 23), band(3, 161, 177, 0.14, 6), ...latch(142, 1090, 0.12)],
   ratchetVent: () => [...latch(0, 720, 0.22), band(4, 264, 4700, 0.24, 12), band(17, 227, 1040, 0.13, 28)],
   ratchetJam: () => [
     band(0, 8, 4550, 1.08, 0.08), steel(0, 133, 427, 0.71),
@@ -258,6 +331,13 @@ const cues = {
   roundSeat: seat,
   reloadSeat: () => [...seat(), ...rack()],
   ammoPickup: () => [steel(0, 73, 1710, 0.23), steel(37, 84, 2420, 0.18)],
+  pistolPickup: () => [
+    punch(0, 74, 401, 123, 0.23), ...latch(0, 988, 0.21),
+    ...[13, 25, 47, 81, 92, 108].flatMap((at, i) => [
+      steel(at, 105, 2470 + (i % 3) * 523, 0.22), band(at, 7, 5130, 0.14, 0.12),
+    ]),
+    ...latch(154, 1420, 0.27), steel(156, 144, 3970, 0.23),
+  ],
   weaponSwitch: () => [band(0, 98, 480, 0.11, 19), ...latch(38, 682, 0.18)],
   fieldFit: () => [...latch(0, 810, 0.18), ...latch(31, 1290, 0.25)],
   benchClamp: () => [
@@ -273,6 +353,9 @@ const cues = {
   land: () => [punch(0, 156, 137, 57, 0.23), band(0, 131, 389, 0.18), ...gravel()],
   altHarpoon: () => [...latch(0, 449, 0.41), punch(0, 169, 201, 74, 0.39), band(7, 188, 3270, 0.23, 9)],
   altTowHook: () => [band(0, 210, 718, 0.17, 26), ...latch(0, 684, 0.26), ...latch(76, 823, 0.32)],
+  hookTug: () => [punch(0, 202, 226, 66, 0.37), ...latch(2, 498, 0.32),
+    band(8, 289, 850, 0.21, 209, 7), ...[42, 99, 148, 193, 228, 251].map(at => steel(at, 78, 405 + at, 0.2))],
+  hookRip,
 };
 
 export type RangeSoundId = keyof typeof cues;
@@ -306,7 +389,8 @@ function render(context: BaseAudioContext, id: RangeSoundId, zingPeak: number) {
   }
   const gun = Object.hasOwn(guns, id) ? guns[id as ShotId] : undefined;
   const slap = gun?.slapMs;
-  const length = Math.max(...layers.map(l => l.at + l.duration), slap ? slap + 27 : 0, zingPeak ? 194 : 0);
+  const length = id === 'flamePulse' ? FLAME_END + 1
+    : Math.max(...layers.map(l => l.at + l.duration), slap ? slap + 27 : 0, zingPeak ? 194 : 0);
   const buffer = context.createBuffer(slap ? 2 : 1, length * FRAMES_PER_MS, RATE);
   const data = buffer.getChannelData(0);
   for (const layer of layers) add(data, layer);
@@ -336,6 +420,11 @@ function render(context: BaseAudioContext, id: RangeSoundId, zingPeak: number) {
         for (let i = 0; i < data.length; i++) out[i] += tail[i];
       }
     }
+  } else if (id === 'flamePulse') {
+    burn(data);
+    normalize(data, 0.59);
+  } else if (id === 'hookRip') {
+    normalize(data, 0.59);
   } else if (id === 'ratchetJam') {
     normalize(data, 0.638);
   } else if (id === 'reloadStart' || id === 'reloadSeat' || id === 'roundSeat') {
@@ -363,6 +452,7 @@ export class RangeMix {
   private readonly voices = new Set<AudioBufferSourceNode>();
   private readonly pitch = noise(104729);
   private readonly impacts = noise(9070);
+  private flame?: { voice: AudioBufferSourceNode; gain: GainNode };
   private shotPeak = guns.boltShot.peak;
   private nextContact = 0;
 
@@ -379,7 +469,7 @@ export class RangeMix {
   // after a gesture if the browser has spare time. Never defer a real shot.
   warmShots() {
     if (!window.requestIdleCallback) return;
-    for (const id of ['boltShot', 'pileShot', 'slag_three'] as const) {
+    for (const id of ['boltShot', 'pileShot', 'slag_three', 'flamePulse', 'hookRip'] as const) {
       // The first idle deadline often coincides with pointer lock and
       // audio unlock. Retry briefly without stealing time from a busy frame.
       let tries = 12;
@@ -393,7 +483,19 @@ export class RangeMix {
     }
   }
 
+  get flameActive() { return !!this.flame; }
+
   start(id: RangeSoundId, when = this.context.currentTime) {
+    // Damage pulses can arrive together after a slow frame. Keep a single
+    // voice until the simulation stops the stream or controls are cleared.
+    if (id === 'flamePulse' && this.flame) return false;
+    if (id === 'flameOff') {
+      if (!this.flame) return false;
+      const { voice, gain } = this.flame;
+      gain.gain.setTargetAtTime(0, when, 0.009);
+      voice.stop(when + 0.06);
+      this.flame = undefined;
+    }
     const gun = Object.hasOwn(guns, id) ? guns[id as ShotId] : undefined;
     const impact = id === 'canHit' || id === 'metalHit';
     const zingPeak = impact && this.impacts() < -0.6 ? this.shotPeak : 0;
@@ -406,8 +508,17 @@ export class RangeMix {
     const voice = this.context.createBufferSource();
     voice.buffer = buffer;
     // Playback-rate variation moves both pitch and the baked filter centers.
-    voice.playbackRate.value = 1 + this.pitch() * (gun?.highpassHz ? 0.06 : 0.02);
-    voice.connect(this.safety);
+    if (id !== 'hookRip' && id !== 'hookTug') {
+      voice.playbackRate.value = 1 + this.pitch() * (gun?.highpassHz ? 0.06 : 0.02);
+    }
+    const gain = id === 'flamePulse' ? this.context.createGain() : undefined;
+    if (gain) {
+      voice.loop = true;
+      voice.loopStart = FLAME_START / 1000;
+      voice.loopEnd = FLAME_END / 1000;
+      voice.connect(gain);
+      gain.connect(this.safety);
+    } else voice.connect(this.safety);
     voice.onended = () => this.voices.delete(voice);
     // A single spread or piercing attack can touch several targets on one tick.
     // Stagger the impacts so identical crunches never sum in phase.
@@ -419,13 +530,16 @@ export class RangeMix {
     // Leave that crack intact instead of summing both attacks on one sample.
     if (id === 'ratchetJam') when += 0.019;
     voice.start(when);
+    if (gain) this.flame = { voice, gain };
     this.voices.add(voice);
     if (gun) this.shotPeak = gun.peak;
+    return true;
   }
 
   stop() {
     for (const voice of this.voices) voice.stop();
     this.voices.clear();
+    this.flame = undefined;
     this.nextContact = 0;
   }
 
@@ -469,6 +583,16 @@ export class RangeAudio {
     return this.latestShot;
   }
 
+  get flameActive(): boolean {
+    return this.mix?.flameActive ?? false;
+  }
+
+  stopFlame(): void {
+    if (!this.flameActive) return;
+    if (this.context?.state !== 'running') this.mix?.stop();
+    else this.play('flameOff');
+  }
+
   setMuted(muted: boolean): void {
     this.muted = muted;
     if (muted) this.mix?.stop();
@@ -498,7 +622,7 @@ export class RangeAudio {
   play(id: RangeSoundId): boolean {
     if (this.disposed || this.muted || this.context?.state !== 'running' || !this.mix) return false;
     try {
-      this.mix.start(id);
+      if (!this.mix.start(id)) return false;
       this.playedCount++;
       this.latest = id;
       if (Object.hasOwn(shots, id)) this.latestShot = id as ShotId;

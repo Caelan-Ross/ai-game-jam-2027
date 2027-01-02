@@ -222,6 +222,32 @@ function checkContact(hand: T.Object3D, handle: T.Object3D, start: T.Vector3, ou
   expect(compression, label).toBeLessThan(0.015);
 }
 
+it('continues the back of each 10× spear glove around the bend into its cuff', () => {
+  const kit = new WeaponAssembly(createSpearFrame('10x'));
+  kit.frame.root.updateMatrixWorld();
+  for (const side of ['left','right']) {
+    const hand = kit.frame.root.getObjectByName('hand-'+side)!;
+    // Probe the rigid glove alone. A sleeve overlapping the palm cannot
+    // substitute for leather spanning the heel and the wrist joint.
+    const glove = hand.children.find(node => node instanceof T.Mesh)!;
+    const wrist = hand.getObjectByName('wrist')!.getWorldPosition(new T.Vector3());
+    const palm = hand.getObjectByName('palm')!.getWorldPosition(new T.Vector3());
+    const inside = palm.clone().lerp(hand.position,0.28);
+    expect(wrist.z-palm.z).toBeGreaterThan(0.06);
+    expect(Math.abs(wrist.x-palm.x)).toBeGreaterThan(0.1);
+    for (const t of [0.2,0.4,0.6,0.8,1]) {
+      const center = inside.clone().lerp(wrist,t);
+      for (const out of [new T.Vector3(0,-1,0),new T.Vector3(0,0,1)]) {
+        const start = center.clone().addScaledVector(out,0.15);
+        const [hit] = new T.Raycaster(start,out.negate()).intersectObject(glove);
+        expect(hit,side+' glove at '+t).toBeDefined();
+        expect(0.15-hit.distance).toBeGreaterThan(0.025);
+      }
+    }
+  }
+  kit.dispose();
+});
+
 // Unlike the soft palm pads, neither wrist buckle can compress into a haft.
 // Probe the rigid cuffs and forearms in shaft space, allowing for the wider
 // band around the butt and the thinner guide on the other side of the grip.
@@ -239,6 +265,31 @@ function cuffClearance(hand: T.Object3D) {
   }
   return clearance;
 }
+
+it('keeps both 10× cuffs clear when tracking a glancing hit across the screen', () => {
+  const view = new ViewmodelRenderer('10x'), state = new GameSim().getSnapshot();
+  const plan = resolveWeapon('spear',['piston_haft','crook_barb']);
+  if (!plan.ok) throw new Error(plan.error);
+  state.weapon.active = 'spear';
+  state.weapon.plan = state.weapon.plans.spear = plan.value;
+  state.weapon.thrust = { heavy:false, contact:0, progress:1 };
+  const world = new T.PerspectiveCamera(82,16/9,0.025,80);
+  view.lightFrom(world);
+  for (const solo of [false,true]) {
+    view.setDualWield(solo);
+    for (const [x,y] of [[-0.33,0.36],[0.52,0.36],[-0.52,-0.15],[0.52,0.66]]) {
+      state.range.thrustPoint = new T.Vector3(x,y,0).unproject(world);
+      view.update(state,world.aspect,1/60);
+      expect(view.muzzle.x).toBeCloseTo(x,6);
+      expect(view.muzzle.y).toBeCloseTo(y,6);
+      for (const name of ['hand-left','hand-right']) {
+        const hand = view.assembly.frame.root.getObjectByName(name)!;
+        if (hand.visible) expect(cuffClearance(hand),name).toBeGreaterThan(0);
+      }
+    }
+  }
+  view.dispose();
+});
 
 // Project the entire sleeve end after deformation. Cache only the fixed
 // indices since the same hand is checked on every frame of a stroke.

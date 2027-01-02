@@ -117,7 +117,13 @@ function forearm(m: HandMesh, start: Vector3, elbow: Vector3, r: number, rolled 
     sections.push([center, up.clone().multiplyScalar(depth*r), across.clone().multiplyScalar(width*r), color]);
     return sections.length-1;
   }
-  fold(-0.48, 0.62, 0.8, suede);
+  if (rolled) {
+    // Round the rotating cuff inside the carpal arch, including the edge
+    // facing the player when the guide hand turns into a guard.
+    fold(-0.49, 0.12, 0.17, suede);
+    fold(-0.39, 0.45, 0.55, hide);
+    fold(-0.23, 0.68, 0.82, hide);
+  } else fold(-0.48, 0.62, 0.8, suede);
   fold(0, 0.81, 1.03, hide);
   if (m.rich) fold(0.16, 0.88, 1.02, suede);
   fold(0.31, 0.78, 0.97, suede);
@@ -496,6 +502,49 @@ function spearSleeve(k: ScrapKit, wrist: Vector3) {
   sleeve.anchor('shoulder',0,0,UPPER_ARM_MM);
 }
 
+// Let the back of the glove turn out of the palm and round over the
+// wrist before it disappears beneath the moving cuff. The little-finger
+// edge travels farther around this bend than the thumb-side crease.
+function spearWrist(m: HandMesh, rear: boolean, orient: (p: Vector3) => Vector3) {
+  const wrist = rear ? v(199,-26,88) : v(131,-99,79);
+  const curve = new CatmullRomCurve3(rear ? [
+    v(64,-76,12),v(102,-53,19),v(145,-30,33),v(176,-21,56),wrist,v(217,-43,114),
+  ] : [
+    v(32,-86,6),v(70,-84,14),v(95,-84,27),v(116,-89,52),wrist,v(151,-115,100),
+  ]);
+  const section = (t: number, depth: number, breadth: number, finish: Finish): Span => {
+    const along = curve.getTangent(t);
+    const across = unit(along,v(0.3+t*0.5,-1,0));
+    const back = unit(across,along);
+    return [orient(curve.getPoint(t)),orient(back.multiplyScalar(depth)),
+      orient(across.multiplyScalar(breadth)),finish];
+  };
+  const shell = m.loft([
+    section(0,26,54,suede), section(0.13,37,79,hide),
+    section(0.27,44,84,hide), section(0.42,48,83,hide),
+    section(0.53,51,79,hide), section(0.64,56,74,suede),
+    section(0.73,58,71,hide), section(0.8,55,68,hide),
+    section(0.91,46,56,suede), section(1,32,42,suede),
+  ],20,0.87);
+  // A shaped gusset over the prominent outer edge. Run the welt and
+  // stitching down the bend, fading into the leather under the strap.
+  m.patch(shell,[
+    [1.3,-1.68,-1.46,0.5,cut], [2.2,-2.08,-1.04,2.4,cut],
+    [3.5,-2.17,-0.86,4.7,welt], [5,-2.08,-0.74,5.3,hide],
+    [6.4,-1.93,-0.88,3.2,hide], [7.1,-1.63,-1.27,0.6,suede],
+  ],8);
+  for (let i=0; i<10; i++) {
+    const row = 2.36+i*0.38;
+    m.stroke(thread,shell.at(row,-1.85,5),shell.at(row+0.21,-1.82,5.4),1.14);
+  }
+  for (let i=0; i<3; i++) {
+    const a = -0.53+i*0.36;
+    m.stroke(welt,shell.at(2,a,1),shell.at(3.6,a+0.06,2),2.8,1.8);
+    m.stroke(cut,shell.at(3.6,a+0.11,1.6),shell.at(5.3,a+0.14,1),1.48,0.23);
+  }
+  return orient(wrist);
+}
+
 // Draw both palms from the thumb side towards the little-finger edge, in
 // section around the actual tube. A left hand mirrors X only: the index and
 // thumb of either hand lead along -Z. Undo the frame's resting roll here so
@@ -513,7 +562,7 @@ function spearCradle(k: ScrapKit, side: -1 | 1) {
   const band = (angle: number, lift: number, z: number, depth: number, width: number, finish: Finish): Span =>
     [at(angle,lift,z), radial(angle,depth), v(0,0,width), finish];
   const mark = (name: string, p: Vector3) => k.anchor(name,side*p.x,p.y,p.z);
-  const wrist = orient(rear ? v(120,-138,16) : v(119,-89,38));
+  const wrist = spearWrist(m,rear,orient);
   mark('wrist',wrist);
   spearSleeve(k,v(side*wrist.x,wrist.y,wrist.z));
 

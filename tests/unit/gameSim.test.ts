@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEG, GameSim, type SimEvent, type SimInput } from '../../src/sim';
+import { DEG, GameSim, PISTOL_RESTOCK_TICKS, type SimEvent, type SimInput } from '../../src/sim';
 
 const press = { primaryPressed: true };
 const hold = { primaryHeld: true };
@@ -31,6 +31,80 @@ function selectPistol() {
   run(sim, 8);
   return sim;
 }
+
+describe('Six-Shooter floor boxes', () => {
+  const walk = { moveZ: 1 };
+  const boxes = (sim: GameSim) => sim.getSnapshot().range.pistolBoxes;
+
+  it('recovers a dry cylinder, restocks on the exact live tick and caps a second pickup', () => {
+    const sim = selectPistol();
+    sim.setAutoReset(false);
+    const rifleBefore = rifle(sim);
+    for (let cylinder=0; cylinder<5; cylinder++) {
+      if (cylinder) {
+        sim.step(reload);
+        run(sim,6*24);
+      }
+      for (let i=0;i<6;i++) {
+        expect(sim.step(press).events[0]).toMatchObject({ type: 'shot', weapon: 'revolver' });
+        run(sim,20);
+      }
+    }
+    expect(pistol(sim)).toEqual({ loaded: 0, reserve: 0 });
+    expect(sim.step(press).events[0].type).toBe('dryClick');
+    const first = run(sim,18,walk).filter(e => e.type === 'pistolPickup');
+    expect(first).toMatchObject([{ box: 0, rounds: 18 }]);
+    expect(pistol(sim)).toEqual({ loaded: 0, reserve: 18 });
+    expect(rifle(sim)).toEqual(rifleBefore);
+    expect(boxes(sim)[1].respawnTicks).toBe(0);
+    sim.jumpToState('firing-line');
+    sim.setPaused(true);
+    const remaining = boxes(sim)[0].respawnTicks;
+    expect(remaining).toBe(first[0].tick + PISTOL_RESTOCK_TICKS - sim.ticks);
+    run(sim,60);
+    expect(boxes(sim)[0].respawnTicks).toBe(remaining);
+    sim.setPaused(false);
+    run(sim,remaining-1);
+    expect(boxes(sim)[0].respawnTicks).toBe(1);
+    expect(sim.step().events).toMatchObject([{ type: 'pistolRestock', box: 0 }]);
+    expect(boxes(sim)[0].respawnTicks).toBe(0);
+    expect(run(sim,18,walk).filter(e => e.type === 'pistolPickup')).toMatchObject([{ box: 0, rounds: 6 }]);
+    expect(pistol(sim)).toEqual({ loaded: 0, reserve: 24 });
+    sim.step({ resetRange: true });
+    expect(boxes(sim).every(b => !b.respawnTicks)).toBe(true);
+    sim.step(reload);
+    run(sim,24);
+    expect(pistol(sim).loaded).toBe(1);
+    expect(sim.step(press).events.some(e => e.type === 'shot')).toBe(true);
+  });
+
+  it('leaves a full reserve alone and keeps blue boxes independent of the Magnet Mag and jumps', () => {
+    const sim = selectPistol();
+    expect(run(sim,18,walk).some(e => e.type === 'pistolPickup')).toBe(false);
+    sim.jumpToState('firing-line');
+    sim.step(press);
+    sim.step(reload);
+    run(sim,24);
+    expect(pistol(sim)).toEqual({ loaded: 6, reserve: 23 });
+    expect(sim.equipFieldPart('rifle',3,'magnet_mag').ok).toBe(true);
+    run(sim,20);
+    sim.step({ switchTo: 'rifle' });
+    run(sim,18);
+    run(sim,3,walk);
+    expect(rifle(sim).loaded).toBeGreaterThan(0);
+    expect(pistol(sim).reserve).toBe(23);
+    sim.step({ ...walk, jumpPressed: true, jumpHeld: true });
+    run(sim,12,{ ...walk, jumpHeld: true });
+    expect(sim.getSnapshot().player.grounded).toBe(false);
+    expect(boxes(sim)[0].respawnTicks).toBe(0);
+    sim.jumpToState('firing-line');
+    expect(run(sim,18,walk).filter(e => e.type === 'pistolPickup')).toMatchObject([{ box: 0, rounds: 1 }]);
+    expect(pistol(sim).reserve).toBe(24);
+    expect(boxes(sim)[0].respawnTicks).toBeGreaterThan(0);
+    sim.resetRange();
+    expect(boxes(sim)[0].respawnTicks).toBe(0);
+  });
+});
 
 describe('weapon clocks', () => {
   it('fires on press, never repeats bolt and decays each kick over exactly 24 ticks', () => {

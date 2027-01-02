@@ -81,6 +81,7 @@ export class ViewmodelRenderer {
     const { rotation, position } = this.assembly.frame.root;
     return { ...this.stride.snapshot(), x: position.x, y: position.y, z: position.z,
       pitch: rotation.x, yaw: rotation.y, roll: rotation.z,
+      sleeveTravel: -(this.assembly.parts.get(1)?.tipCarrier?.position.z ?? 0),
       tipNdc: [this.muzzle.x,this.muzzle.y], contactNdc: [this.thrustTarget.x,this.thrustTarget.y] };
   }
 
@@ -149,15 +150,23 @@ export class ViewmodelRenderer {
     });
     const sidearm = w.active === 'revolver';
     const spear = w.active === 'spear';
+    const articulated = spear && kit.frame.tier === '10x';
     const scale = sidearm ? 0.68 : 1;
     root.scale.setScalar(scale);
     const reach = Math.min(aspect / 1.65, 1.07);
-    const carryX = spear ? Math.min(1,reach) * (this.dual ? 0.255 : 0.2) : reach * (sidearm ? 0.21 : 0.318);
-    root.position.set(carryX,
-      (sidearm ? -0.181 : spear ? (this.dual ? -0.266 : -0.275) : -0.36) - dip,
-      sidearm ? -0.92 : spear ? (this.dual ? -1.15 : -1.1) : -1.23);
-    root.rotation.set(0, (sidearm ? 0.08 : spear ? 0.49 : 0.103) + reload*0.23,
-      reload * (sidearm ? 0.96 : 0.67) - draw*0.39, 'YXZ');
+    // The articulated spear solves its carry from the fitted point below.
+    // Accumulate draw, footfall and idle offsets relative to that pose.
+    if (articulated) {
+      root.position.set(0,-dip,0);
+      root.rotation.set(0,0,-draw*0.39,'YXZ');
+    } else {
+      const carryX = spear ? Math.min(1,reach) * (this.dual ? 0.255 : 0.2) : reach * (sidearm ? 0.21 : 0.318);
+      root.position.set(carryX,
+        (sidearm ? -0.181 : spear ? (this.dual ? -0.266 : -0.275) : -0.36) - dip,
+        sidearm ? -0.92 : spear ? (this.dual ? -1.15 : -1.1) : -1.23);
+      root.rotation.set(0, (sidearm ? 0.08 : spear ? 0.49 : 0.103) + reload*0.23,
+        reload * (sidearm ? 0.96 : 0.67) - draw*0.39, 'YXZ');
+    }
     this.stride.apply(root, s, dt);
     // Let the stock follow the outside of the ribs when checking footing.
     // The subsequent sight solve still brings the bore onto the eye axis.
@@ -167,50 +176,18 @@ export class ViewmodelRenderer {
       root.rotation.z += down * 0.095;
     }
 
+    let carryOffset = 0;
     if (spear) {
       const charge = Math.min(1, w.chargeTicks / w.plans.spear.chargeTicks);
       const extension = spearExtension(w.thrust?.progress ?? 0);
-      const articulated = kit.frame.tier === '10x';
       // Hold the cocked pose as the start of the stroke. Releasing the
       // button must not snap the hands back to carry before the drive.
       if (!articulated || !w.thrust || s.tick >= w.thrust.contact) {
         this.windup = damp(this.windup, charge, w.thrust ? 32 : 15, dt);
       }
-      // The articulated arms drive from this stance to the point of
-      // contact below. Earlier rigs use their original axial translation.
-      const brace = articulated ? this.windup : this.windup*(1-extension);
-      const carry = (articulated ? 1 : 1-extension) * (1-this.guard) * (1-brace);
-      const fork = kit.parts.get(2)?.id === 'stove_fork';
-      const pitch = fork ? (this.dual ? -0.025 : 0) : (this.dual ? 0.081 : 0.06);
-      root.position.x -= this.guard*0.174;
-      root.position.y += this.guard*0.054;
-      root.rotation.x = lerp(0.071,pitch,carry) + this.guard*0.29;
-      root.rotation.y += this.guard*0.67 + (this.dual ? 0.04 : 0.22)*carry;
-      root.rotation.z += this.guard*0.19;
-      if (articulated) {
-        // Draw the crossguard into the chest. This keeps the trailing
-        // cuff below the butt as the wrist rolls up to meet a blow.
-        root.position.z += this.guard*0.29;
-        root.position.x += brace*0.04;
-        root.position.y -= brace*0.035;
-        root.position.z += brace*0.15;
-        root.rotation.x -= brace*0.052;
-        root.rotation.y -= brace*0.09;
-        root.rotation.z -= brace*0.145;
-      } else {
-        const armReach = kit.parts.get(1)?.tipCarrier ? w.plans.spear.range : w.effectiveRange;
-        root.position.x += brace*0.07;
-        root.position.y -= brace*0.046;
-        root.position.z += brace*0.201 - extension*(0.38 + (armReach - 2.8)*0.2);
-        root.rotation.x -= brace*0.065;
-        root.rotation.y -= extension*0.34;
-        root.rotation.z -= brace*0.215;
-      }
-      this.idle.apply(kit);
-      // Guide the actual point (or fork midpoint) onto the same axis as the contact sweep.
       this.thrustTarget.set(0,0,0);
-      if (articulated && extension) {
-        if (s.range.thrustPoint && this.worldCamera) {
+      if (articulated) {
+        if (extension && s.range.thrustPoint && this.worldCamera) {
           this.worldCamera.updateMatrixWorld();
           this.thrustTarget.copy(s.range.thrustPoint).project(this.worldCamera);
           // A turn after contact must not drag the arm behind the player.
@@ -218,11 +195,38 @@ export class ViewmodelRenderer {
           this.thrustTarget.x = T.MathUtils.clamp(this.thrustTarget.x,-0.52,0.52);
           this.thrustTarget.y = T.MathUtils.clamp(this.thrustTarget.y,-0.66,0.66);
         }
-        driveSpear(kit,extension,this.dual,this.thrustTarget,aspect);
-      } else if (extension) {
-        kit.muzzleTip.getWorldPosition(this.eye);
-        root.position.x -= this.eye.x * extension;
-        root.position.y -= this.eye.y * extension;
+        // The spear already points downrange. Only a small part of the
+        // running swing is needed to bring it level with the stride.
+        root.rotation.y *= 0.4;
+        this.idle.apply(kit);
+        driveSpear(kit,this.windup,extension,this.guard,this.thrustTarget,aspect);
+        // Frame the carried head below the target row. Ease along the
+        // projected shaft to the centered weapon lens on the contact beat.
+        const clearance = kit.parts.get(2)?.id === 'rusted_spike' ? 0.029 : 0.077;
+        carryOffset = clearance*(1-extension)*(1-this.guard)*(1-this.inspect);
+      } else {
+        const brace = this.windup*(1-extension);
+        const carry = (1-extension) * (1-this.guard) * (1-brace);
+        const fork = kit.parts.get(2)?.id === 'stove_fork';
+        const pitch = fork ? (this.dual ? -0.025 : 0) : (this.dual ? 0.081 : 0.06);
+        root.position.x -= this.guard*0.174;
+        root.position.y += this.guard*0.054;
+        root.rotation.x = lerp(0.071,pitch,carry) + this.guard*0.29;
+        root.rotation.y += this.guard*0.67 + (this.dual ? 0.04 : 0.22)*carry;
+        root.rotation.z += this.guard*0.19;
+        const armReach = kit.parts.get(1)?.tipCarrier ? w.plans.spear.range : w.effectiveRange;
+        root.position.x += brace*0.07;
+        root.position.y -= brace*0.046;
+        root.position.z += brace*0.201 - extension*(0.38 + (armReach - 2.8)*0.2);
+        root.rotation.x -= brace*0.065;
+        root.rotation.y -= extension*0.34;
+        root.rotation.z -= brace*0.215;
+        this.idle.apply(kit);
+        if (extension) {
+          kit.muzzleTip.getWorldPosition(this.eye);
+          root.position.x -= this.eye.x * extension;
+          root.position.y -= this.eye.y * extension;
+        }
       }
     } else {
       this.idle.apply(kit);
@@ -278,8 +282,9 @@ export class ViewmodelRenderer {
         this.eye.set(-0.024, 0.061, -0.677);
         this.inspectionRotation.set(-0.12, 1.124, -0.073);
       } else if (spear) {
-        this.eye.set(0.128, -0.055, -1.31);
-        this.inspectionRotation.set(-0.114, 1.22, -0.08);
+        if (articulated) this.eye.set(0.036,-0.078,-1.13);
+        else this.eye.set(0.128,-0.055,-1.31);
+        this.inspectionRotation.set(-0.114, 1.22, articulated ? -0.63 : -0.08);
       } else {
         this.eye.set(0.12, -0.123, -1.05);
         this.inspectionRotation.set(-0.11, 0.99, -0.12);
@@ -289,10 +294,12 @@ export class ViewmodelRenderer {
     }
     this.camera.aspect = aspect;
     this.camera.fov = lerp(60, kit.sight?.adsFov ?? 42, aim ** 2);
-    this.camera.updateProjectionMatrix();
+    if (carryOffset) this.camera.setViewOffset(aspect,1,-carryOffset,-carryOffset,aspect,1);
+    else if (this.camera.view?.enabled) this.camera.clearViewOffset();
+    else this.camera.updateProjectionMatrix();
     if (clamp instanceof BarrierClamp && this.worldCamera) clamp.seat(s,this.worldCamera,this.camera);
     root.updateMatrixWorld();
-    if (spear && kit.frame.tier === '10x') poseSpearArms(kit.frame,this.guard);
+    if (articulated) poseSpearArms(kit.frame,this.guard);
     else if (spear) this.idle.settleSleeves(kit, 1 / this.camera.projectionMatrix.elements[5]);
     this.muzzle.setFromMatrixPosition(kit.muzzleTip.matrixWorld).project(this.camera);
   }

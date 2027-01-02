@@ -102,6 +102,10 @@ export class RangeHud {
         this.message = e.type === 'ammoPickup' ? '+' + e.rounds + (e.magnet ? ' loaded' : ' reserve')
           : e.state === 'miss' ? 'Face the striped rail' : e.state === 'released' ? 'Released' : '';
       }
+      if (e.type === 'pistolPickup') {
+        this.feedbackUntil = e.tick + 54;
+        this.message = '+' + e.rounds + ' Six-Shooter reserve';
+      }
       if (e.type === 'dryClick' || e.type === 'partSwapped' || e.type === 'cansReset') {
         this.feedbackUntil = e.tick + 36;
         this.message = e.type === 'dryClick' ? 'Empty'
@@ -230,8 +234,14 @@ export class RangeHud {
     label(this.node('.status'), status || (ammo ? w.ads ? 'ADS ×' + w.zoom : ammo.loaded ? 'Loaded' : 'Empty' : 'Hold to charge'));
     const feedback = this.node('.hud-feedback');
     const empty = this.message === 'Empty' && w.active !== 'spear';
-    const hint = empty ? (w.active === 'rifle' && !w.plans.rifle.manualReload
-      ? 'Empty · move near loose rounds' : 'Empty • R to reload') : this.message;
+    let hint = this.message;
+    if (empty) {
+      hint = 'Empty • R to reload';
+      if (w.active === 'rifle' && !w.plans.rifle.manualReload) hint = 'Empty · move near loose rounds';
+      if (w.active === 'revolver' && w.ammo.revolver.reserve < w.plans.revolver.reservePerRound) {
+        hint = 'Empty · walk over a blue pistol box';
+      }
+    }
     const notice = jam || w.reloadTicks || w.fit ? status : this.feedbackUntil > s.tick ? hint : '';
     feedback.classList.toggle('visible', !!notice);
     feedback.classList.toggle('warn', jam);

@@ -84,8 +84,10 @@ export class PlayerBody {
     const phase = p.walkPhase;
     const weight = Math.sin(phase-0.24)*this.move;
     const crouch = EYE_HEIGHT - (p.eye.y-p.position.y);
+    // Set the belt behind the eye. Keep the feet planted under the new
+    // centre of mass and retain the existing forward drive when sprinting.
     hips.position.set(0.029*weight,0.874 - crouch - this.sink + this.move*(0.024*Math.cos(2*phase)-0.004),
-      0.179 + p.brace*0.095 - this.move*0.046);
+      0.308 + p.brace*0.043 - this.move*0.104);
     hips.rotation.set(0,-weight*(0.096+this.run*0.06),weight*0.053);
 
     for (const { boot, side, thigh: upper } of legs) {
@@ -93,7 +95,7 @@ export class PlayerBody {
       upper.position.set(side*0.115,0,0).applyQuaternion(hips.quaternion).add(hips.position);
       const reach = step.reach*this.move;
       const x = side*(0.254 - this.move*0.077 + p.brace*0.025) + this.direction.x*reach;
-      const z = (-0.192+side*0.029)*(1-this.move) + this.direction.z*reach + this.airborne*(0.245+0.091*side);
+      const z = (-0.118+side*0.029)*(1-this.move) + this.direction.z*reach + this.airborne*(0.245+0.091*side);
       const wx = root.position.x + cos*x + sin*z;
       const wz = root.position.z + cos*z - sin*x;
       const ground = floor(wx,wz);
@@ -141,5 +143,25 @@ export class PlayerBody {
       landing: this.sink, walk: this.move, sprint: this.run,
       legs: legs.map(l => ({ hip: at(l.thigh), knee: at(l.shin), ankle: at(l.boot), flex: l.boot.rotation.x })),
     };
+  }
+
+  // Sample the drawn geometry only on an explicit inspector request. Bounds
+  // are fractions of the viewport measured downward from the top edge.
+  projection(camera: T.Camera) {
+    const v = new T.Vector3();
+    const spans: Record<string, { top: number; bottom: number }> = {};
+    this.rig.root.traverseVisible(node => {
+      if (!(node instanceof T.Mesh)) return;
+      const points = node.geometry.getAttribute('position');
+      let top = 1, bottom = 0;
+      for (let i=0; i<points.count; i++) {
+        v.fromBufferAttribute(points,i).applyMatrix4(node.matrixWorld).project(camera);
+        if (Math.max(Math.abs(v.x),Math.abs(v.y),Math.abs(v.z)) > 1) continue;
+        top = Math.min(top,(1-v.y)/2);
+        bottom = Math.max(bottom,(1-v.y)/2);
+      }
+      if (bottom >= top) spans[node.parent!.name] = { top, bottom };
+    });
+    return spans;
   }
 }

@@ -3,7 +3,8 @@ import { RangeAudio, type RangeSoundId } from '../../src/audio/rangeAudio';
 
 const SHOTS = ['boltShot', 'ratchetShot', 'pileShot', 'gate_six', 'fan_wheel', 'slag_three', 'flash_drum'] as const;
 const OTHER = [
-  'flamePulse', 'ratchetVent', 'ratchetJam', 'spearSwing', 'spearHit', 'spearGuard',
+  'flamePulse', 'flameOff', 'hookTug', 'hookRip', 'pistolPickup',
+  'ratchetVent', 'ratchetJam', 'spearSwing', 'spearHit', 'spearGuard',
   'dryClick', 'reloadStart', 'reloadSeat', 'weaponSwitch', 'fieldFit', 'benchClamp',
   'canHit', 'metalHit', 'cansReset', 'jump', 'land', 'footstep', 'roundSeat', 'ammoPickup',
   'uiDetent', 'brassClink', 'brassSpill', 'clampStrain', 'altHarpoon', 'altTowHook',
@@ -14,6 +15,9 @@ type MissingCue = Exclude<RangeSoundId, typeof SHOTS[number] | typeof OTHER[numb
 class TestVoice {
   buffer!: { data: Float32Array; channels: Float32Array[]; sampleRate: number };
   playbackRate = { value: 1 };
+  loop = false;
+  loopStart = 0;
+  loopEnd = 0;
   start = vi.fn();
   stop = vi.fn();
   connect = vi.fn();
@@ -28,6 +32,7 @@ function installAudio() {
     currentTime: 0,
     destination: {},
     createWaveShaper: vi.fn(() => drive),
+    createGain: vi.fn(() => ({ gain: { setTargetAtTime: vi.fn() }, connect: vi.fn() })),
     createBuffer: vi.fn((count: number, frames: number, sampleRate: number) => {
       const channels = Array.from({ length: count }, () => new Float32Array(frames));
       return { numberOfChannels: count, data: channels[0], channels, sampleRate, getChannelData: (i: number) => channels[i] };
@@ -114,7 +119,7 @@ describe('RangeAudio', () => {
     expect(audio.play('boltShot')).toBe(true);
     expect(context.createBuffer).toHaveBeenCalledOnce();
     // An initially busy deadline left the Pile Driver for a later frame.
-    idle[3]({ didTimeout: false, timeRemaining: () => 20 });
+    idle.at(-1)!({ didTimeout: false, timeRemaining: () => 20 });
     expect(context.createBuffer).toHaveBeenCalledTimes(2);
     expect(audio.play('pileShot')).toBe(true);
     expect(context.createBuffer).toHaveBeenCalledTimes(2);
@@ -140,7 +145,11 @@ describe('RangeAudio', () => {
       expect(audio.play(id), id).toBe(true);
       const voice = voices.at(-1)!;
       expect(voice.start).toHaveBeenCalledOnce();
-      expect(voice.connect).toHaveBeenCalledWith(drive);
+      if (id === 'flamePulse') {
+        const gain = context.createGain.mock.results[0].value;
+        expect(voice.connect).toHaveBeenCalledWith(gain);
+        expect(gain.connect).toHaveBeenCalledWith(drive);
+      } else expect(voice.connect).toHaveBeenCalledWith(drive);
       const { data } = voice.buffer;
       expect(data.every(Number.isFinite), id).toBe(true);
       expect(data[0]).toBe(0);
@@ -150,6 +159,83 @@ describe('RangeAudio', () => {
     }
     expect(audio.totalPlayed).toBe(ALL.length);
     expect(voices).toHaveLength(ALL.length);
+  });
+
+  it('ignites once per hold, keeps an uninterrupted plume and hisses off exactly once', async () => {
+    const { voices, context } = installAudio();
+    const audio = new RangeAudio();
+    await audio.unlock();
+    expect(audio.flameActive).toBe(false);
+    for (let i = 0; i < 20; i++) {
+      context.currentTime = i / 10;
+      audio.play('flamePulse');
+    }
+    expect(voices).toHaveLength(1);
+    expect(audio.totalPlayed).toBe(1);
+    expect(audio.flameActive).toBe(true);
+    const [flame] = voices;
+    expect(flame.loop).toBe(true);
+    expect(flame.loopStart).toBeGreaterThan(0.23);
+    const levels = [];
+    for (let ms = flame.loopStart * 1000; ms <= flame.loopEnd * 1000 - 25; ms += 25) {
+      levels.push(rms(flame, ms, ms + 25));
+    }
+    expect(Math.min(...levels)).toBeGreaterThan(0.035);
+    expect(Math.max(...levels)).toBeGreaterThan(1.6 * Math.min(...levels));
+    expect(rms(flame, 29, 93)).toBeGreaterThan(1.3 * rms(flame, 320, 1690));
+    const { data, sampleRate } = flame.buffer;
+    expect(data[flame.loopEnd * sampleRate - 1]).toBeCloseTo(data[flame.loopStart * sampleRate - 1], 3);
+    context.currentTime = 2;
+    audio.stopFlame();
+    audio.stopFlame();
+    expect(context.createGain.mock.results[0].value.gain.setTargetAtTime).toHaveBeenCalledWith(0, 2, 0.009);
+    expect(flame.stop).toHaveBeenCalledWith(2.06);
+    expect(voices).toHaveLength(2);
+    expect(audio.flameActive).toBe(false);
+    expect(audio.lastPlayed).toBe('flameOff');
+    expect(rms(voices[1], 10, 95)).toBeGreaterThan(0.045);
+    expect(rms(voices[1], 255, 300)).toBe(0);
+    audio.play('flamePulse');
+    expect(voices[2].buffer).toBe(flame.buffer);
+    audio.setMuted(true);
+    expect(voices[2].stop).toHaveBeenCalledOnce();
+    expect(audio.flameActive).toBe(false);
+    audio.stopFlame();
+    expect(voices).toHaveLength(3);
+    audio.setMuted(false);
+    audio.play('flamePulse');
+    audio.dispose();
+    expect(voices[3].stop).toHaveBeenCalledOnce();
+    expect(audio.flameActive).toBe(false);
+  });
+
+  it('keeps hook tear, moving links and the docking strike on the winch clock', async () => {
+    const { voices } = installAudio();
+    const audio = new RangeAudio();
+    await audio.unlock();
+    audio.play('hookTug');
+    audio.play('hookRip');
+    const [tug, rip] = voices;
+    expect(tug.playbackRate.value).toBe(1);
+    expect(rip.playbackRate.value).toBe(1);
+    expect(rms(tug, 190, 250)).toBeGreaterThan(0.03);
+    expect(rms(rip, 0, 35)).toBeGreaterThan(2 * rms(rip, 280, 360));
+    for (let at = 100; at <= 1600; at += 100) expect(rms(rip, at, at + 100)).toBeGreaterThan(0.012);
+    expect(rms(rip, 1700, 1720)).toBeGreaterThan(2 * rms(rip, 1650, 1690));
+    expect(rms(rip, 1830, 1900)).toBe(0);
+  });
+
+  it('punctuates the pistol pickup with a second handful of brass and a final catch', async () => {
+    const { voices } = installAudio();
+    const audio = new RangeAudio();
+    await audio.unlock();
+    audio.play('ammoPickup');
+    audio.play('pistolPickup');
+    const [tray, pistol] = voices;
+    expect(rms(pistol, 0, 30)).toBeGreaterThan(0.035);
+    expect(rms(pistol, 80, 115)).toBeGreaterThan(0.02);
+    expect(rms(pistol, 154, 175)).toBeGreaterThan(0.025);
+    expect(rms(tray, 154, 175)).toBe(0);
   });
 
   it('keeps heavy cracks centered, delays stereo slap and cuts rapid sub energy by about 7 dB', async () => {

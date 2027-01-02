@@ -3,7 +3,7 @@ import { PARTS, type SimSnapshot } from '../../../sim';
 import { PALETTE as P, surface } from '../../lowPolyFactory';
 import type { ScrapKit } from '../frames';
 import { billet, blade, brass, ferrule, gunmetal, nickel, plate, screw, spring, turned, up, wire } from '../machining';
-import type { PartMounts } from '../types';
+import type { PartAnimHooks, PartMounts } from '../types';
 import { gauge, instrumentBatch } from './instruments';
 
 const { smoothstep } = T.MathUtils;
@@ -68,10 +68,23 @@ export function harpoon(k: ScrapKit): PartMounts {
   } } };
 }
 
+// Fixed-step contacts shared by the moving steel, ratchet and sound cues.
+const tow = PARTS.tow_hook.stats;
+if (!('action' in tow) || tow.action !== 'pull') throw new Error('Expected the tow hook to pull');
+export const winch = { tug: 60, rip: 78, dock: tow.resetTicks };
+
+export class TowWinch implements PartAnimHooks {
+  constructor(readonly update: NonNullable<PartAnimHooks['update']>,
+    readonly kick: (strain: number, snap: number) => void, readonly wind: (length: number) => void) {}
+}
+
 export function towHook(k: ScrapKit): PartMounts {
-  billet(k,P.steel,[-69,1,-56],142,70,179,11);
-  billet(k,P.pipe,[-115,-4,-58],100,107,67,14);
-  const reel = k.moving('cable-reel',-112,3,3);
+  // Carry the reel outboard of the support hand. Keep the open throat in
+  // view as a load drops under the bore, even on the last short pull.
+  billet(k,P.steel,[-136,1,-56],276,70,120,11);
+  for (const u of [-51,-145]) screw(k,[u,37,-54],12,up);
+  billet(k,P.pipe,[-267,-4,-58],100,107,67,14);
+  const reel = k.moving('cable-reel',-264,3,3);
   reel.pipe(P.darkSteel,0,0,0,69,94,24);
   spring(reel,gunmetal,[0,0,-39],69,78,6,6.5);
   for (const d of [-47,47]) {
@@ -86,17 +99,27 @@ export function towHook(k: ScrapKit): PartMounts {
   }
   reel.pipe(gunmetal,0,0,61,37,22,24);
   screw(reel,[0,0,72],19,undefined,brass);
-  billet(k,P.darkSteel,[-215,-17,-28],171,44,46,6);
-  const tension = gauge(k,'tension-needle',[-288,17,23],71);
+  // Asymmetric index and drive dogs keep rotation readable at speed.
+  for (let i=0;i<16;i++) {
+    const a = i*Math.PI/8;
+    billet(reel,i===0 ? P.ivory : gunmetal,[-Math.sin(a)*88,Math.cos(a)*88,47],14,11,15,3,[0,0,a]);
+  }
+  billet(reel,P.ivory,[0,54,66],9,21,4,2);
+  billet(k,P.darkSteel,[-367,-17,-28],171,44,46,6);
+  const tension = gauge(k,'tension-needle',[-440,17,23],71);
   // Fairlead and cable point at the swaged shank on the detachable hook.
-  const x = -113, y = 88;
-  wire(k,P.oil,[[-176,12,-21],[-179,72,-47],[x,88,-93],[x,y,-287]],13,17,10);
-  billet(k,gunmetal,[x,45,-226],56,87,52,10);
+  const x = -308, y = 123;
+  wire(k,gunmetal,[[-335,12,-21],[-339,72,-47],[x,y,-93],[x,y,-199]],14,17,10);
+  billet(k,gunmetal,[x,59,-226],56,116,52,10);
   billet(k,P.darkSteel,[x,0,-170],63,48,171,8);
-  k.pipe(P.pipe,x,y,-235,39,102,24);
-  ferrule(k,gunmetal,[x,y,-276],42,20,24);
+  k.ring(P.pipe,x,y,-235,47,37,102,32);
+  k.ring(nickel,x,y,-276,51,38,20,32);
+  for (const side of [-1,1]) {
+    billet(k,gunmetal,[x+side*44,y,-305],17,61,78,6);
+    screw(k,[x+side*44,y+31,-316],8,up,brass);
+  }
   k.anchor('cable-guide',x,y,-286);
-  const tip = [-220,102,-632] as const;
+  const tip = [x-107,y+14,-632] as const;
   k.anchor('launch-tip',...tip);
   const hook = k.moving('loaded-projectile',...tip);
   hook.anchor('tow-eye',107,-14,346);
@@ -108,14 +131,36 @@ export function towHook(k: ScrapKit): PartMounts {
     [-11,128,107],[-64,98,94],[-81,44,90],[-65,-15,82],[-44,-30,69]],26,34,12,surface.polished);
   blade(hook,P.wornEdge,[[[-61,-17,94],24,24],[[-42,-31,65],27,24],[[-28,-21,43],25,21]], [0,0,0]);
   plate(hook,P.pipe,[107,1,206],[[-24,-21],[24,-21],[30,6],[19,22],[-19,22],[-30,6]],36,4);
+  // Opposed ground flukes catch under the skin of the target.
+  for (const side of [-1,1]) {
+    blade(hook,P.oldOxide,[[[-17,-13,31],15,15],[[-14+side*23,-6,53],14,12]],
+      [-9+side*52,8,89]);
+  }
   const animate = instrumentBatch(k,reel,tension.needle);
-  return { hooks: { update(w) {
-    const t = recharge(w,'tow_hook');
-    const paidOut = smoothstep(t,0,0.18)-smoothstep(t,0.21,1);
-    reel.root.rotation.z = paidOut*5*Math.PI;
+  let strain = 0, snap = 0;
+  function kick(tug: number, recoil: number) {
+    strain = tug;
+    snap = recoil;
+    // Only the tool bucks on the side rail. Never kick the player's eye.
+    k.root.rotation.z = 0.058*strain - 0.165*snap;
+    k.root.position.z = -0.018*Math.abs(strain) + 0.067*snap;
+    k.root.updateMatrixWorld();
+  }
+  function wind(length: number) {
+    // The geared face turns with the actual measured payout, including
+    // when a target or the shooter moves during the haul.
+    const paidOut = length/(1.2+length);
+    reel.root.rotation.z = length/0.165 + strain*0.21 - snap*0.75;
     reel.root.userData.paidOut = paidOut;
-    tension.set(1-paidOut);
-    hook.root.visible = t === 1;
+    reel.root.position.z = 0.003 + snap*0.028;
+    tension.set(1-paidOut+paidOut*(Math.abs(strain)*0.23+Math.max(0,snap)*0.68));
     animate();
-  } } };
+  }
+  return { hooks: new TowWinch(w => {
+    hook.root.visible = !w.toolCooldowns.tow_hook;
+    if (hook.root.visible) {
+      kick(0,0);
+      wind(0);
+    }
+  },kick,wind) };
 }
