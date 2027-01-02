@@ -77,7 +77,7 @@ describe.each(['2x','3x','10x'] as const)('%s hand and tool clearance', tier => 
       // The opposed thumb takes the original pair of pressure points at
       // 10×. Also sample both edges of the new index pad on the near side.
       const points = [[0.21,0.061],[0.32,0.054]];
-      if (tier === '10x') points.push([-1.88,0.061],[-2,0.054]);
+      if (tier === '10x') points.push([-4.7,0.061],[-5,0.054]);
       for (const [x, offset] of points) {
         const start = new T.Vector3(0,0,hand.position.z - offset);
         const outward = new T.Vector3(x,1,0).normalize();
@@ -274,7 +274,7 @@ function sleeveTop(hand: T.Object3D, camera: T.Camera) {
 it.each([
   ['track_haft','rusted_spike'], ['piston_haft','crook_barb'],
   ['slide_pole','stove_fork'], ['dock_haft','breaker_wedge'],
-])('keeps both sleeve ends offscreen on every tick of a 10× %s stroke with %s', (haft,tip) => {
+])('keeps the rear cuff clear and sleeves offscreen through 10× %s guard and strokes with %s', (haft,tip) => {
   const sim = new GameSim(), view = new ViewmodelRenderer('10x');
   sim.jumpToState('at-vise');
   expect(sim.dockVise()).toBe(true);
@@ -290,7 +290,8 @@ it.each([
   for (let i = 0; i < plan.drawTicks; i++) sim.step();
   view.update(sim.getSnapshot(),16/9,0);
   const root = view.assembly.frame.root;
-  const rear = sleeveTop(root.getObjectByName('hand-right')!,view.camera);
+  const rearHand = root.getObjectByName('hand-right')!;
+  const rear = sleeveTop(rearHand,view.camera);
   const lead = sleeveTop(root.getObjectByName('hand-left')!,view.camera);
   for (const solo of [false,true]) {
     view.setDualWield(solo);
@@ -299,9 +300,12 @@ it.each([
       const snapshot = sim.getSnapshot();
       view.update(snapshot,16/9,1/60);
       expect(rear(), 'rear at tick ' + snapshot.tick).toBeLessThan(-1);
+      expect(cuffClearance(rearHand), 'rear cuff at tick ' + snapshot.tick).toBeGreaterThan(0);
       if (!solo) expect(lead(), 'support at tick ' + snapshot.tick).toBeLessThan(-1);
       return snapshot.weapon;
     };
+    for (let i=0; i<20; i++) step({ ads:true });
+    for (let i=0; i<20; i++) step();
     for (const heavy of [false,true]) {
       step({ primaryPressed: true, primaryHeld: true });
       if (heavy) for (let i = 0; i < plan.chargeTicks; i++) step({ primaryHeld: true });
@@ -355,9 +359,11 @@ describe.each(['1x','2x','3x','10x'] as const)('%s fitted grips', tier => {
           expect(sleeveTop(hand,view.camera)(), [id,pose,solo,hand.name].join(' ')).toBeLessThan(-1);
           if (tier === '10x') expect(cuffClearance(hand),[id,pose,solo,hand.name].join(' ')).toBeGreaterThan(0);
           // Sample the pad of each finger and thumb, including both edge
-          // fingers. The 10× palms face up and both index fingers lead.
+          // fingers. Check the underside of the 10× rear wrap as well as
+          // the tips so all four fingers must curl up from below the shaft.
           const pads = tier !== '10x' ? [[71,-65],[63,-20],[67,25],[79,66],[3,-67]]
-            : rear ? [[157,-65],[154,-20],[155,25],[161,66],[96,-83]]
+            : rear ? [[-110,-68],[-110,-23],[-110,22],[-110,63],
+              [173,-65],[170,-20],[173,25],[176,66],[94,-83]]
             : [[67,-65],[73,-20],[71,25],[54,66],[145,-45]];
           for (const [angle,mm] of pads) {
             const a = (angle - (solo ? 5 : 0))*Math.PI/180;

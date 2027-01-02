@@ -513,11 +513,16 @@ function spearCradle(k: ScrapKit, side: -1 | 1) {
   const band = (angle: number, lift: number, z: number, depth: number, width: number, finish: Finish): Span =>
     [at(angle,lift,z), radial(angle,depth), v(0,0,width), finish];
   const mark = (name: string, p: Vector3) => k.anchor(name,side*p.x,p.y,p.z);
-  const wrist = orient(rear ? v(103,-135,24) : v(119,-89,38));
+  const wrist = orient(rear ? v(120,-138,16) : v(119,-89,38));
   mark('wrist',wrist);
   spearSleeve(k,v(side*wrist.x,wrist.y,wrist.z));
 
-  const body = palm(m, [
+  const body = palm(m, rear ? [
+    band(2,42,35,24,50,cut), band(-15,45,27,41,73,suede),
+    band(-32,43,18,44,90,hide), band(-52,36,9,39,96,hide),
+    band(-70,33,4,36,94,suede), band(-88,30,0,31,87,hide),
+    band(-101,27,0,22,76,cut),
+  ] : [
     band(-18,42,17,24,50,cut), band(-36,44,14,41,73,suede),
     band(-54,42,9,44,90,hide), band(-73,36,4,39,96,hide),
     band(-91,33,2,36,94,suede), band(-109,30,0,31,87,hide),
@@ -534,15 +539,18 @@ function spearCradle(k: ScrapKit, side: -1 | 1) {
   const names = ['index','middle','ring','little'];
   for (let i=0; i<4; i++) {
     const z = [-65,-20,25,66][i], width = [23,24,22.5,20.5][i];
-    const end = rear ? [-218,-227,-221,-207][i] : [-262,-274,-269,-248][i];
-    const finger = [at(-100+3*i,31,z),at(-133+2*i,27,z-2),at(-169,23,z-4),
-      at((end-169)*0.5,width*(rear ? 0.74 : 0.86),z-(rear ? 1 : 3)),at(end,width*(rear ? 0.43 : 0.62),z)];
+    const end = rear ? [-205,-211,-206,-201][i] : [-262,-274,-269,-248][i];
+    const finger = rear
+      ? [at(-83+3*i,31,z),at(-111+2*i,width-1,z-2),at(-146,width,z-4),
+        at((end-146)*0.5,width*0.74,z-1),at(end,width*0.43,z)]
+      : [at(-100+3*i,31,z),at(-133+2*i,27,z-2),at(-169,23,z-4),
+        at((end-169)*0.5,width*0.86,z-3),at(end,width*0.62,z)];
     if (!i) mark('indexBase',finger[0]);
     mark(names[i]+'Tip',finger[4]);
     digit(m,finger,axis,width);
   }
   const thumb = rear
-    ? [at(-4,30,21),at(32,34,-2),at(61,27,-34),at(87,20.5,-63),at(104,16,-98)]
+    ? [at(-4,30,21),at(32,34,-2),at(63,27,-31),at(87,20.5,-60),at(99,16,-104)]
     : [v(87,-47,14),v(88,-7,-6),v(76,27,-29),v(59,53,-54),v(46,93,-77)];
   mark('thumbBase',thumb[0]);
   mark('thumbTip',thumb[4]);

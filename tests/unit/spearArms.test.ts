@@ -8,14 +8,19 @@ type Grips = NonNullable<ReturnType<typeof spearGripSnapshot>>;
 const point = (v: Grips['left']['wrist']) => new Vector3().copy(v);
 const reach = (h: Grips['left']) => point(h.wristWorld).distanceTo(h.shoulderWorld);
 
-function hasVertex(group: Object3D, marker: string) {
+// The center of each digit's end cap is a mesh vertex. Its face normal
+// measures the last phalanx, even when the fingertip sits above the palm
+// but curls back down or across the shaft.
+function markerNormal(group: Object3D, marker: string) {
   const mesh = group.children.find(child => child instanceof Mesh) as Mesh;
   const p = group.getObjectByName(marker)!.position;
   const v = new Vector3();
   for (let i=0; i<mesh.geometry.attributes.position.count; i++) {
-    if (mesh.getVertexPosition(i,v).distanceTo(p) < 1e-6) return true;
+    if (mesh.getVertexPosition(i,v).distanceTo(p) < 1e-6) {
+      return v.fromBufferAttribute(mesh.geometry.attributes.normal,i).applyQuaternion(group.quaternion);
+    }
   }
-  return false;
+  throw new Error(group.name+' has no vertex at '+marker);
 }
 
 it('measures the 10× cradle, opposed fingers and leading thumb on the actual glove and sleeve meshes', () => {
@@ -28,13 +33,13 @@ it('measures the 10× cradle, opposed fingers and leading thumb on the actual gl
   for (const side of ['left','right']) {
     const hand = frame.root.getObjectByName('hand-'+side)!;
     for (const id of ['palm','thumbBase','thumbTip','indexBase','indexTip','middleTip','ringTip','littleTip']) {
-      expect(hasVertex(hand,id),side+' '+id).toBe(true);
+      markerNormal(hand,id);
     }
     const forearm = hand.getObjectByName('forearm')!, upper = hand.getObjectByName('upper-arm')!;
     expect(forearm.position).toEqual(hand.getObjectByName('wrist')!.position);
     expect(upper.position).toEqual(forearm.getObjectByName('elbow')!.position);
-    expect(hasVertex(forearm,'elbow')).toBe(true);
-    expect(hasVertex(upper,'shoulder')).toBe(true);
+    markerNormal(forearm,'elbow');
+    markerNormal(upper,'shoulder');
     hand.traverse(node => {
       expect(node.scale.toArray()).toEqual([1,1,1]);
       if (node instanceof Mesh) expect(node.geometry.morphAttributes.position).toBeUndefined();
@@ -54,10 +59,20 @@ it('measures the 10× cradle, opposed fingers and leading thumb on the actual gl
     view.setDualWield(solo);
     view.update(sim.getSnapshot(),16/9,0);
     const hand = spearGripSnapshot(frame)!.right;
+    const glove = frame.root.getObjectByName('hand-right')!;
+    expect(hand.palm.x).toBeGreaterThan(0.025);
+    expect(hand.palm.y).toBeLessThan(-0.1);
+    expect(hand.indexBase.x).toBeGreaterThan(0);
+    expect(hand.indexBase.y).toBeLessThan(-0.09);
+    expect(hand.thumbTip.y).toBeGreaterThan(0.075);
+    expect(Math.abs(hand.thumbTip.x)).toBeLessThan(0.02);
+    expect(markerNormal(glove,'thumbTip').z).toBeLessThan(-0.9);
     expect(hand.thumbTip.z).toBeLessThan(hand.thumbBase.z-0.1);
     expect(hand.thumbTip.z).toBeLessThan(hand.indexTip.z-0.025);
-    for (const tip of [hand.indexTip,hand.middleTip,hand.ringTip,hand.littleTip]) {
-      expect(tip.x).toBeLessThan(-0.04);
+    for (const id of ['indexTip','middleTip','ringTip','littleTip'] as const) {
+      const tip = hand[id];
+      expect(markerNormal(glove,id).y).toBeGreaterThan(0.85);
+      expect(tip.x).toBeLessThan(-0.055);
       expect(tip.y-hand.indexBase.y).toBeGreaterThan(0.12);
     }
   }
@@ -96,6 +111,15 @@ it.each(fittings)('hinges the 10× %s arms about planted shoulders while %s slid
       view.update(s,16/9,1/60);
       const g = spearGripSnapshot(view.assembly.frame)!;
       expect(g.left.visible).toBe(!solo);
+      // Compare horizontal and vertical travel in pixels, including the
+      // effect of perspective as the elbow comes back towards the player.
+      const wrist = point(g.right.wristWorld).project(view.camera);
+      const elbow = point(g.right.elbowWorld).project(view.camera);
+      const drop = wrist.y-elbow.y;
+      const outward = (elbow.x-wrist.x)*view.camera.aspect;
+      expect(drop).toBeGreaterThan(0);
+      expect(outward).toBeGreaterThan(drop*0.45);
+      expect(outward).toBeLessThan(drop*1.3);
       if (solo) expect(g.guideSlide).toBe(0);
       for (const key of ['left','right'] as const) {
         const h = g[key];
@@ -114,6 +138,8 @@ it.each(fittings)('hinges the 10× %s arms about planted shoulders while %s slid
       return g;
     };
     for (let i=0; i<plan.drawTicks+10; i++) step();
+    for (let i=0; i<40; i++) step({ moveZ:1, sprint:i>=20 });
+    for (let i=0; i<28; i++) step();
     view.triggerIdleFlourish();
     for (let i=0; i<36; i++) step();
     expect(step().guideSlide).toBeCloseTo(solo ? 0 : -0.014,6);

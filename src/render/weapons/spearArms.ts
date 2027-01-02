@@ -29,7 +29,7 @@ function aim(segment: Object3D, from: Vector3, to: Vector3) {
 /** Solve in viewmodel space after the final tip alignment and inspection.
  * The shoulder is fixed to the player. The elbow swings down and out on the
  * circle where the two constant-length bones can meet. */
-export function poseSpearArms(frame: WeaponFrame) {
+export function poseSpearArms(frame: WeaponFrame, guard: number) {
   for (const side of [-1,1]) {
     const hand = frame.root.getObjectByName(side < 0 ? 'hand-left' : 'hand-right')!;
     if (!hand.visible) continue;
@@ -45,7 +45,9 @@ export function poseSpearArms(frame: WeaponFrame) {
     direction.divideScalar(d);
     const along = (d*d + upper*upper - fore*fore)/(2*d);
     const height = Math.sqrt(Math.max(0,upper*upper - along*along));
-    pole.set(side < 0 ? -0.64 : 0.28,-1,0);
+    // Flare the rear elbow in carry, then tuck it as the butt
+    // sweeps across the cuff. The guide keeps its own pole throughout.
+    pole.set(side < 0 ? -0.64 : 1.06 - 0.6*guard,-1,0);
     pole.addScaledVector(direction,-pole.dot(direction)).normalize();
     elbow.copy(shoulder).addScaledVector(direction,along).addScaledVector(pole,height);
     aim(arm,wrist,elbow);

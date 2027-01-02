@@ -292,7 +292,7 @@ export class ViewmodelRenderer {
     this.camera.updateProjectionMatrix();
     if (clamp instanceof BarrierClamp && this.worldCamera) clamp.seat(s,this.worldCamera,this.camera);
     root.updateMatrixWorld();
-    if (spear && kit.frame.tier === '10x') poseSpearArms(kit.frame);
+    if (spear && kit.frame.tier === '10x') poseSpearArms(kit.frame,this.guard);
     else if (spear) this.idle.settleSleeves(kit, 1 / this.camera.projectionMatrix.elements[5]);
     this.muzzle.setFromMatrixPosition(kit.muzzleTip.matrixWorld).project(this.camera);
   }
