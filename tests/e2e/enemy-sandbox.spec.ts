@@ -3,6 +3,7 @@ import { expect, test as base, type Page } from '@playwright/test';
 import type { GameApp } from '../../src/app/GameApp';
 import { ROLES, type Role } from '../../src/sim/enemies/types';
 import type { Vec3 } from '../../src/sim';
+import { checkLayout, expectClearView, hudSizes } from './hudLayout';
 import { monitorPage, restrictOrigin } from './helpers';
 
 type State = ReturnType<GameApp['debug']['getSnapshot']>;
@@ -103,6 +104,33 @@ test('the firing range stays empty, with all five can states and its kit intact 
   expect((await pit(page)).enemies).toHaveLength(0);
 });
 
+test('the annex switchboard and live instruments fit all four viewports', async ({ page }) => {
+  await enter(page);
+  await page.evaluate(() => document.fonts.ready);
+  for (const [width,height] of hudSizes) {
+    await page.setViewportSize({ width,height });
+    await expect.poll(() => page.evaluate(() => window.__RANGE_DEBUG__.getCanvasMetrics().width)).toBe(width);
+    await expectClearView(page);
+    await key(page,'KeyN');
+    const panel = page.getByRole('dialog');
+    await expect(panel).toHaveAccessibleName('Combat Annex');
+    await checkLayout(page,'.overlay-panel');
+    await checkLayout(page,'.board-head,.preset-row,.crew,.annex-filters,.overlay-actions');
+    await checkLayout(page,'.overlay-panel button');
+    const shield = panel.getByRole('button',{ name:'Invulnerable' });
+    await expect(shield).toHaveAttribute('aria-pressed','true');
+    await shield.click();
+    await expect(shield).toHaveAttribute('aria-pressed','false');
+    await key(page,'KeyN');
+    await expect(page.locator('.hud-value')).toHaveText('100 HP');
+    await expectClearView(page);
+    await key(page,'KeyN');
+    await shield.click();
+    await key(page,'KeyN');
+    await expect(page.locator('.hud-bottom-left .glyph-shield')).toBeVisible();
+  }
+});
+
 test('all nine role choices, captain duel, three factions and two rigs are live console options', async ({ page }) => {
   await enter(page);
   await key(page,'KeyN');
@@ -199,6 +227,8 @@ test('a hostile gunner takes cover, peeks, telegraphs, attacks and ducks to relo
   await key(page,'Enter');
   await until(page,s => s.annex?.enemies[0]?.state==='dead','second body hit kills');
   expect((await pit(page)).loot.kills).toBe(1);
+  await key(page,'KeyN');
+  await expect(page.getByTestId('loot-totals').locator('div').first()).toHaveText('1 Kill');
 });
 
 test('Pipe and Flame attack each other, Rail hunts Pipe, and the player can spectate', async ({ page }) => {
@@ -246,6 +276,8 @@ test('a weak hit bursts into two actual attachments and ammo, with Fit pickup an
     await aim(page,drop.position);
     await expect(card).toBeVisible();
     await expect(card.locator('b')).toHaveText(label);
+    await expect(card.locator('.salvage-stamp .glyph-'+label.toLowerCase())).toBeVisible();
+    await expectClearView(page);
     const separated = await card.evaluate(el => el.getBoundingClientRect().right <
       document.querySelector('.hud-feedback')!.getBoundingClientRect().left);
     expect(separated).toBe(true);
@@ -260,6 +292,8 @@ test('a weak hit bursts into two actual attachments and ammo, with Fit pickup an
   expect(result.annex?.loot.satchel).toEqual(['split_chute']);
   expect(result.weapon.plan.partIds[1]).toBe('welded_pipe');
   await expect(page.locator('.vise-bearing')).toBeVisible();
+  await expect(page.locator('.carry-slot.occupied')).toHaveAccessibleName(/Split Chute/);
+  await expectClearView(page);
   await place(page,28.7,2.65,Math.PI);
   await expect(page.getByTestId('vise-prompt')).toBeVisible();
   await key(page,'KeyE');

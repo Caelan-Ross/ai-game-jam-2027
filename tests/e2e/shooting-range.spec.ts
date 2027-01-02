@@ -2,6 +2,7 @@ import { expect, test as base, type Page } from '@playwright/test';
 import type { GameApp } from '../../src/app/GameApp';
 import { listParts, type Preset, type WeaponId } from '../../src/sim';
 import { monitorPage, restrictOrigin } from './helpers';
+import { checkLayout, expectClearView, hudSizes } from './hudLayout';
 import { checkContrast } from './rangeContrast';
 
 type State = ReturnType<GameApp['debug']['getSnapshot']>;
@@ -108,47 +109,26 @@ test('HUD and menus scale from 720p to 1440p without clipping or collisions', as
   const measurements: number[][] = [];
   await engage(page);
   await expect(page.locator('.lock-hint')).toBeHidden();
-  async function checkLayout(selector: string) {
-    const problems = await page.locator(selector).evaluateAll(nodes => {
-      const visible = nodes.filter(node => node.getClientRects().length);
-      const issues: string[] = [];
-      for (const [i, el] of visible.entries()) {
-        const a = el.getBoundingClientRect();
-        if (a.left < 0 || a.top < 0 || a.right > innerWidth || a.bottom > innerHeight
-          || el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1) {
-          issues.push(el.className + ' clipped');
-        }
-        for (const other of visible.slice(i + 1)) {
-          const b = other.getBoundingClientRect();
-          if (a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom) {
-            issues.push(el.className + ' overlaps ' + other.className);
-          }
-        }
-      }
-      return issues;
-    });
-    expect(problems).toEqual([]);
-  }
   await page.evaluate(() => document.fonts.ready);
-  for (const [width, height] of [[1280, 720], [2560, 1440], [1920, 1080], [1024, 768]]) {
+  for (const [width, height] of hudSizes) {
     await page.setViewportSize({ width, height });
     await expect.poll(() => page.evaluate(() => window.__RANGE_DEBUG__.getCanvasMetrics().width)).toBe(width);
     await jump(page, 'firing-line');
     await expect(page.getByTestId('vise-prompt')).toBeHidden();
-    await checkLayout('.hud-top,.hud-controls,.hud-bottom-left,.hud-bottom-right,.lock-hint,.reticle');
+    await expectClearView(page);
     const sizes = await page.locator('.hud-top,.hud-controls,.hud-bottom-left,.hud-bottom-right,.ammo-count,.part-chip:first-child')
       .evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().height));
     if (height === 720 || height === 1440) await capture(page, 'wave2-' + height + 'p');
     await jump(page, 'at-vise');
     await expect(page.getByTestId('vise-prompt')).toBeVisible();
-    await checkLayout('.hud-top,.hud-controls,.lock-hint');
+    await expectClearView(page);
     for (const code of ['KeyE', 'KeyQ', 'KeyP']) {
       await key(page, code);
       const panel = page.getByRole('dialog');
       await expect(panel).toBeVisible();
-      await checkLayout('.overlay-panel');
-      await checkLayout('.overlay-title,.overlay-subtitle,.kit-tabs,.swap-group,.overlay-actions');
-      await checkLayout('.overlay-panel button');
+      await checkLayout(page, '.overlay-panel');
+      await checkLayout(page, '.board-head,.inspection,.swap-group,.overlay-actions,.board-foot,.switch-row,.key-grid');
+      await checkLayout(page, '.overlay-panel button');
       sizes.push((await panel.boundingBox())!.width);
       await key(page, code);
       await expect(panel).toBeHidden();
@@ -163,6 +143,53 @@ test('HUD and menus scale from 720p to 1440p without clipping or collisions', as
     expect(medium[i]).toBeLessThan(large[i]);
     expect(small[i]).toBeLessThanOrEqual(value);
   }
+});
+
+test('the H plate opens a keyboard reference and restores aim without spending a shot', async ({ page }) => {
+  const controls = page.getByRole('button', { name:'Controls and pause (H)' });
+  await controls.click();
+  const menu = page.getByRole('dialog');
+  await expect(menu).toHaveAccessibleName('Range paused');
+  await expect(menu.locator('.key-grid')).toContainText('Field fit');
+  await expect(controls).toBeHidden();
+  await key(page, 'Tab');
+  const mute = menu.locator('[data-action=mute]');
+  await expect(mute).toBeFocused();
+  const before = await mute.getAttribute('aria-pressed');
+  await key(page, 'Space');
+  await expect(mute).toHaveAttribute('aria-pressed', String(before !== 'true'));
+  await expect(mute).toBeFocused();
+  await key(page, 'ArrowRight');
+  await expect(menu.locator('[data-action=shake]')).toBeFocused();
+  await key(page, 'KeyH');
+  await until(page, s => s.locked && !s.paused, 'return from help');
+  await key(page, 'KeyH');
+  await expect(menu).toBeVisible();
+  await key(page, 'KeyP');
+  await until(page, s => s.locked && !s.paused, 'return from pause');
+  expect((await snapshot(page)).range.totalShots).toBe(0);
+  await expectClearView(page);
+});
+
+test('the workbench previews socket changes on hover and keyboard focus before fitting', async ({ page }) => {
+  await engage(page);
+  await dock(page);
+  const sample = page.locator('.inspection');
+  await page.locator('[data-part=magnet_mag]').hover();
+  await expect(sample.locator('strong')).toHaveText('Open-Bottom Magnet Magazine');
+  await expect(sample.locator('.stat')).toHaveCount(4);
+  await page.locator('[data-part=ratchet]').focus();
+  await expect(sample.locator('strong')).toHaveText('Ratchet Core');
+  await key(page, 'ArrowRight');
+  await expect(sample.locator('strong')).toHaveText('Pile Driver');
+  expect((await snapshot(page)).weapon.plan.partIds[0]).toBe('bolt');
+  await key(page, 'Enter');
+  await until(page, s => s.weapon.plan.partIds[0] === 'pile_driver', 'keyboard fit');
+  await key(page, 'Digit2');
+  await until(page, s => s.weapon.plan.partIds[1] === 'split_chute', 'cycle barrel');
+  await expect(sample.locator('strong')).toHaveText('Split Chute');
+  await undock(page);
+  await expect(page.locator('.part-chip.core').nth(1)).toHaveAccessibleName(/Split Chute/);
 });
 
 test('a blocked overlay return retries pointer lock on each click without spending a shot', async ({ page }) => {
@@ -216,6 +243,8 @@ test('first click spends nothing and the next bolt hits only can 2', async ({ pa
   await expect(ammo(page)).toHaveText('17 / 54');
   const s = await snapshot(page);
   expect(s.range.cans.map(c => c.standing)).toEqual([true, true, false, true, true]);
+  await expect(score(page).locator('.glyph-can')).toHaveCount(5);
+  await expect(score(page).locator('.can-pip.down')).toHaveAttribute('data-can','2');
   expect(s.range.totalShots).toBe(1);
   expect(s.lastShot).toBe('boltShot');
   expect(s.lastSound).toBe('canHit');
@@ -242,6 +271,9 @@ test('reload seats one missing round and switching cancels a second reload witho
   await expect(ammo(page)).toHaveText('17 / 54');
   await key(page, 'KeyR');
   await until(page, s => s.weapon.reloadTicks > 0 && s.lastSound === 'reloadStart', 'reload begins with eject');
+  await expect(page.getByRole('meter', { name: 'reloading' })).toBeVisible();
+  await expect(page.locator('.ammo-card .glyph-reload')).toBeVisible();
+  await expectClearView(page);
   await expect(ammo(page)).toHaveText('18 / 53');
   expect((await snapshot(page)).lastSound).toBe('reloadSeat');
   await fire(page);
@@ -309,7 +341,7 @@ test.describe('split chute', () => {
 test('field menu locks cores, fits Sawblade and Scrap Brake, which pushes the player back', async ({ page }) => {
   await engage(page);
   await key(page, 'KeyQ');
-  await expect(page.getByRole('dialog')).toContainText('Field quick-swap');
+  await expect(page.getByRole('dialog')).toHaveAccessibleName('Field fit');
   for (const n of [1, 2]) {
     const group = page.locator(`[data-socket="${n}"]`);
     await expect(group).toContainText('AT VISE ONLY');
@@ -506,6 +538,8 @@ test('ADS, arrow look, wheel, guard and auxiliary tools respond to real inputs',
   await until(page, s => s.weapon.active === 'spear' && !s.weapon.drawTicks, 'scroll to spear');
   await page.mouse.down({ button: 'right' });
   await until(page, s => s.weapon.guarding && s.lastSound === 'spearGuard', 'guard clanks');
+  await expect(page.locator('.weapon-slot[aria-current=true] .glyph-spear')).toBeVisible();
+  await expect(page.getByRole('meter', { name: 'guard' })).toHaveAttribute('aria-valuenow','100');
   await page.mouse.up({ button: 'right' });
   await key(page, 'KeyQ');
   await expect(page.getByRole('dialog')).toBeVisible();
@@ -1248,6 +1282,8 @@ test.describe('attachment impact frames', () => {
     expect(jam.weapon.jamTicks).toBeGreaterThan(0);
     expect(jam.camera).toEqual(rest.camera);
     expect(jam.fx.ejected).toBe(12);
+    await expect(page.getByRole('meter',{ name:'jammed' })).toBeVisible();
+    await expect(page.locator('.ammo-mark .glyph-heat')).toBeVisible();
     expect(jam.fx.bursts.some(b => b.kind === 'jam')).toBe(true);
     expect(jam.instruments!.wheel).not.toBe(rest.instruments!.wheel);
     expect(rest.instruments!.pawl).toBeLessThan(-0.4);
@@ -1329,6 +1365,8 @@ test.describe('attachment impact frames', () => {
     expect(impact.weapon.recoil.pitch * 180 / Math.PI).toBeGreaterThan(0.3);
     expect(impact.weapon.recoil.pitch * 180 / Math.PI).toBeLessThanOrEqual(0.5);
     await expect(page.getByTestId('tool-state')).toContainText('Clamped');
+    await expect(page.locator('.ammo-card .glyph-clamp')).toBeVisible();
+    await expectClearView(page);
     await capture(page, '04-barrier-clamp-pile-driver');
     await key(page, 'KeyF');
     await page.clock.runFor(48);
@@ -1546,12 +1584,14 @@ test('sight previews the delayed split on the backstop and the two end cans exer
   await until(page, s => !s.range.cans[4].guard && !s.range.cans[4].standing, 'break guard and hit');
 });
 
-test('inspection clears center labels off the receiver and restores them at the hip', async ({ page }) => {
+test('inspection hides the reticle and tool indicator while keeping ammunition visible', async ({ page }) => {
   await engage(page);
   await key(page, 'KeyQ');
   await fit(page, 'magnet_mag');
   await key(page, 'KeyQ');
   await expect(page.getByTestId('tool-state')).toContainText('Move to collect');
+  await expect(page.locator('.tool-state .glyph-magnet')).toBeVisible();
+  await expectClearView(page);
   await page.evaluate(() => window.__RANGE_DEBUG__.setInspection(0.5));
   await expect(page.locator('.reticle')).toBeHidden();
   await expect(page.getByTestId('tool-state')).toBeHidden();
@@ -1565,6 +1605,9 @@ test('live detail changes preserve the fitted rifle, aim, ammunition and both fi
   test.setTimeout(100_000);
   const url = new URL(baseURL!);
   url.searchParams.set('detail','2x');
+  // The canvas is interactive before the first HUD finishes loading its fonts.
+  // Let that request batch finish before replacing the page with the 2× build.
+  await page.evaluate(() => document.fonts.ready);
   await page.goto(url.href);
   await expect(page.locator('#game-canvas')).toHaveAttribute('data-ready','true',{ timeout: 15_000 });
   expect((await snapshot(page)).detailTier).toBe('2x');
