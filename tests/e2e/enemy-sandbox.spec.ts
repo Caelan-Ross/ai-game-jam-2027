@@ -415,7 +415,7 @@ test('a marked enemy stays visible behind steel, then a real mirror tracks the n
 
 test.describe('precise physical contacts', () => {
   test.use({ fixed:true });
-  const freeze = async (page: Page) => page.clock.pauseAt(new Date(await page.evaluate(() => Date.now())+500));
+  const freeze = async (page: Page) => page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 5_000));
   const frames = async (page: Page, ms: number) => {
     if (process.env.CI && ms > 64) {
       // Advance in <=80ms steps (< FixedTimestepLoop's 100ms maxFrameDelta) so

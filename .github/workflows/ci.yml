@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     env:
       REQUIRE_GAME_EXPORT: ${{ vars.REQUIRE_GAME_EXPORT || 'false' }}
     steps:
@@ -56,7 +56,7 @@ jobs:
         run: npm run package:itch
       - run: npx playwright install --with-deps chromium
       - name: Browser smoke and resilience tests
-        run: npx playwright test --shard=${{ matrix.shard }}/6
+        run: npx playwright test --shard=${{ matrix.shard }}/8
 
   checks:
     needs: [e2e]
@@ -81,7 +81,7 @@ jobs:
       - run: npm test
       - name: Check utility script syntax
         run: |
-          for script in scripts/*.mjs; do node --check "$script"; done
+          find scripts -name '*.mjs' -print0 | xargs -0 -n1 node --check
 
       - name: Lint GitHub Actions workflows
         run: node scripts/lint-workflows.mjs

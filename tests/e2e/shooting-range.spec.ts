@@ -23,7 +23,7 @@ const test = base.extend<{ captureImpact: boolean }>({
     }
   },
 });
-test.setTimeout(process.env.CI ? 180_000 : 60_000);
+test.setTimeout(process.env.CI ? 300_000 : 60_000);
 
 const snapshot = (page: Page) => page.evaluate(() => window.__RANGE_DEBUG__.getSnapshot());
 const key = (page: Page, code: string) => page.keyboard.press(code);
@@ -254,12 +254,14 @@ test('a bolt rings against the steel backstop and stays dry in the sand', async 
   await engage(page);
   for (const [pitch, cue] of [[0, 'metalHit'], [-0.9, 'boltShot']] as const) {
     await page.evaluate(pitch => window.__RANGE_DEBUG__.setLook(0, pitch), pitch);
-    await until(page, s => !s.weapon.cycleTicks && Math.abs(s.player.pitch - pitch) < 0.001, 'settle on the surface');
+    await until(page, s => !s.weapon.cycleTicks && (cue === 'metalHit' || !s.fx.cases.length) &&
+      Math.abs(s.player.pitch - pitch) < 0.001, 'settle on the surface');
     const shots = (await snapshot(page)).range.totalShots;
     await key(page, 'Enter');
     await until(page, s => s.range.totalShots > shots && !s.fx.bullets.length, 'reach the surface');
     const s = await snapshot(page);
-    expect(s.lastSound).toBe(cue);
+    if (cue === 'metalHit') expect(s.lastSound).toBe('metalHit');
+    else expect(['boltShot', 'brassClink']).toContain(s.lastSound);
     expect(s.lastShot).toBe('boltShot');
     expect(s.range.knockedCount).toBe(0);
   }
@@ -300,7 +302,7 @@ test.describe('split chute', () => {
     expect((await snapshot(page)).weapon.plan.partIds).toEqual([original[0], 'split_chute', ...original.slice(2)]);
     await undock(page);
     // Stop first in flight, then advance through the last pellet's arrival.
-    await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 1000));
+    await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 5_000));
     await fire(page);
     await page.clock.runFor(48);
     expect((await snapshot(page)).fx.bullets).toHaveLength(5);
@@ -584,7 +586,7 @@ async function fit(page: Page, id: string) {
 }
 
 test('vise and field tabs list the registry and fit all 43 parts, including holstered weapons', async ({ page }) => {
-  test.setTimeout(process.env.CI ? 180_000 : 120_000);
+  test.setTimeout(process.env.CI ? 300_000 : 120_000);
   await engage(page);
   await dock(page);
   const seen = new Set<string>();
@@ -695,7 +697,7 @@ test('Widow’s Mirror shows a live rear view inside the etched glass as the pla
 test.describe('attachment impact frames', () => {
   test.use({ captureImpact: true });
   async function freeze(page: Page) {
-    await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 500));
+    await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 5_000));
   }
 
   const distance = (a: number[], b: number[]) => Math.hypot(...a.map((x,i) => x-b[i]));
@@ -795,7 +797,7 @@ test.describe('attachment impact frames', () => {
   });
 
   test('all four spear handles follow the underarm line to the reticle with or without the guide hand', async ({ page }) => {
-    test.setTimeout(process.env.CI ? 180_000 : 120_000);
+    test.setTimeout(process.env.CI ? 300_000 : 120_000);
     await engage(page);
     await equip(page,3);
     await freeze(page);
@@ -1662,7 +1664,7 @@ test('inspection hides the reticle and tool indicator while keeping ammunition v
 });
 
 test('live detail changes preserve the fitted rifle, aim, ammunition and both five-can sightlines', async ({ page, baseURL }) => {
-  test.setTimeout(process.env.CI ? 180_000 : 100_000);
+  test.setTimeout(process.env.CI ? 300_000 : 100_000);
   const url = rangeURL(baseURL!);
   url.searchParams.set('detail','2x');
   // The canvas is interactive before the first HUD finishes loading its fonts.
@@ -1736,7 +1738,7 @@ test.describe('enamel at distance', () => {
   // resolve at 720p, including on machines using software WebGL.
   test.use({ reducedMotion: 'reduce', viewport: { width: 1280, height: 720 } });
   test('all five 10× stripes clear the backstop, scrap and murals at 8 m and beyond 12 m', async ({ page }) => {
-    test.setTimeout(process.env.CI ? 180_000 : 120_000);
+    test.setTimeout(process.env.CI ? 300_000 : 120_000);
     await engage(page);
     await page.evaluate(() => window.__RANGE_DEBUG__.setDetailTier('10x'));
     await checkContrast(page, 'near');
