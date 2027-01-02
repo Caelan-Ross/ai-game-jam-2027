@@ -385,6 +385,7 @@ export class GameApp {
   }
 
   private action = (id: string) => {
+    if (id === 'help') return this.pause();
     if (id === 'shake' || id.startsWith('kit:')) this.audio.play('uiDetent');
     if (id === 'close' || id === 'resume') this.close();
     else if (id.startsWith('annex:') && this.overlay === 'console' && this.sim.annex) {
@@ -432,7 +433,7 @@ export class GameApp {
     if (event.repeat) return;
     this.count();
     if (code === 'KeyM') return this.action('mute');
-    if (code === 'KeyP' || code === 'Escape') {
+    if (code === 'KeyP' || code === 'Escape' || code === 'KeyH' && (!this.overlay || this.overlay === 'pause')) {
       if (this.overlay) this.close();
       else this.pause();
       return;
