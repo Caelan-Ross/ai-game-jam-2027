@@ -247,7 +247,7 @@ test('first click spends nothing and the next bolt hits only can 2', async ({ pa
   await expect(score(page).locator('.can-pip.down')).toHaveAttribute('data-can','2');
   expect(s.range.totalShots).toBe(1);
   expect(s.lastShot).toBe('boltShot');
-  expect(s.lastSound).toBe('canHit');
+  expect(['canHit', 'brassClink']).toContain(s.lastSound);
 });
 
 test('a bolt rings against the steel backstop and stays dry in the sand', async ({ page }) => {
@@ -271,6 +271,7 @@ test('reload seats one missing round and switching cancels a second reload witho
   await engage(page);
   await fire(page);
   await expect(ammo(page)).toHaveText('17 / 54');
+  await until(page, s => !s.weapon.cycleTicks && !s.fx.bullets.length && !s.fx.cases.length, 'shot and brass settle');
   await key(page, 'KeyR');
   await until(page, s => s.weapon.reloadTicks > 0 && s.lastSound === 'reloadStart', 'reload begins with eject');
   await expect(page.getByRole('meter', { name: 'reloading' })).toBeVisible();

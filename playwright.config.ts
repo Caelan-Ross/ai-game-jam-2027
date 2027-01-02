@@ -4,7 +4,8 @@ import { defineConfig } from '@playwright/test';
 // An explicit URL takes precedence over a local build. With neither, the spec runs in memory.
 const target = process.env.SMOKE_URL?.trim();
 const preview = !target && existsSync('dist/index.html');
-const previewURL = 'http://127.0.0.1:4173/';
+const previewPort = Number(process.env.PREVIEW_PORT) || 4173;
+const previewURL = `http://127.0.0.1:${previewPort}/`;
 const chrome = existsSync('/opt/google/chrome/chrome') && !process.env.CI;
 const channel = process.env.PLAYWRIGHT_CHANNEL ?? (chrome ? 'chrome' : 'chromium');
 const hardware = chrome && existsSync('/dev/dri/renderD128');
@@ -34,7 +35,7 @@ export default defineConfig({
   },
   webServer: preview
     ? {
-        command: 'npm run preview -- --host 127.0.0.1 --port 4173 --strictPort',
+        command: `npm run preview -- --host 127.0.0.1 --port ${previewPort} --strictPort`,
         url: previewURL,
         reuseExistingServer: false,
       }
