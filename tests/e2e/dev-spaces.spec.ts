@@ -31,7 +31,7 @@ async function expectSpace(page: Page, space: 'demo' | 'range' | 'annex') {
 }
 
 for (const path of ['/', '/?space=annex']) {
-  test(`${path} stays in the demo without admin UI or developer code`, async ({ page, gameURL }) => {
+  test(`${path} opens on the main menu without admin UI or developer code and enters play`, async ({ page, gameURL }) => {
     if (path !== '/') gameURL.searchParams.set('space', 'annex');
     const chunks: string[] = [];
     page.on('request', request => {
@@ -41,6 +41,11 @@ for (const path of ['/', '/?space=annex']) {
     const controls = page.locator('[data-admin-toggle], [data-admin-menu], [data-teleport], [data-admin-action]');
     await expectSpace(page, 'demo');
     await expect(controls).toHaveCount(0);
+    const menu = page.getByTestId('main-menu');
+    const play = page.getByTestId('main-menu-play');
+    await expect(menu).toBeVisible();
+    await expect(play).toBeVisible();
+    await expect(page.locator('#game-canvas')).toHaveAttribute('data-screen', 'menu');
     await page.locator('canvas').focus();
     for (const key of ['F9', 'Backquote', 'KeyG', 'KeyN', 'KeyI']) {
       await page.keyboard.press(key);
@@ -49,6 +54,15 @@ for (const path of ['/', '/?space=annex']) {
       await expect(controls).toHaveCount(0);
       await expect(page.getByRole('dialog')).toHaveCount(0);
     }
+    await play.click();
+    await expect(menu).toBeHidden();
+    await expect(page.locator('#game-canvas')).toHaveAttribute('data-screen', 'play');
+    await expect(page.getByTestId('demo-play-hud')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('demo-return-menu')).toBeVisible();
+    await page.getByTestId('demo-return-menu').click();
+    await expect(menu).toBeVisible();
+    await expect(page.locator('#game-canvas')).toHaveAttribute('data-screen', 'menu');
     expect(chunks).toEqual([]);
   });
 }

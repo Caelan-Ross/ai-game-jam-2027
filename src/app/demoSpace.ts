@@ -112,6 +112,30 @@ const landscape = `<svg class="basin-landscape" aria-hidden="true" viewBox="0 0 
   <path fill="#101a20" d="M0 705L174 738L511 765L599 754L752 800L871 790L998 811L1168 768L1289 788L1410 723L1424 747L1600 669V900H0Z"/>
 </svg>`;
 
+const controlsMarkup = `
+  <div class="demo-modal-card" role="dialog" aria-modal="true" aria-labelledby="demo-controls-title">
+    <header>
+      <h2 id="demo-controls-title">Controls</h2>
+      <button type="button" class="demo-btn" data-demo-action="close-controls"><kbd>Esc</kbd> Close</button>
+    </header>
+    <div class="demo-key-grid">
+      <div><kbd>WASD</kbd> Move</div>
+      <div><kbd>Shift</kbd> Sprint</div>
+      <div><kbd>Space</kbd> Jump</div>
+      <div><kbd>Mouse</kbd> Look</div>
+      <div><kbd>LMB</kbd> Fire · Thrust</div>
+      <div><kbd>RMB</kbd> Aim · Guard</div>
+      <div><kbd>F</kbd> Tool</div>
+      <div><kbd>R</kbd> Reload</div>
+      <div><kbd>1 2 3</kbd> Weapon</div>
+      <div><kbd>Q</kbd> Field fit</div>
+      <div><kbd>E</kbd> Use · Salvage</div>
+      <div><kbd>P / Esc</kbd> Pause · Menu</div>
+    </div>
+  </div>`;
+
+export type DemoScreen = 'menu' | 'play';
+
 export class DemoSpace {
   readonly id = 'demo';
   private readonly renderer: T.WebGLRenderer;
@@ -122,19 +146,142 @@ export class DemoSpace {
   private readonly overlay = document.createElement('div');
   private readonly observer = new ResizeObserver(() => this.draw());
   private readonly sky: T.DataTexture;
+  private readonly listeners = new AbortController();
+  private screen: DemoScreen = 'menu';
+  private controlsOpen = false;
+  private paused = false;
 
-  constructor(canvas: HTMLCanvasElement, sky: T.DataTexture) {
+  constructor(private readonly canvas: HTMLCanvasElement, sky: T.DataTexture) {
     this.sky = sky;
     this.renderer = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.material = basinSky(sky);
     this.scene.add(new T.Mesh(this.geometry, this.material));
     this.overlay.className = 'demo-basin';
     this.overlay.innerHTML = `${landscape}
-      <div class="basin-mark"><span>Rag &amp; Bone</span><h1>Demo Basin</h1></div>`;
+      <div class="basin-menu" data-testid="main-menu">
+        <div class="basin-mark">
+          <span>Rag &amp; Bone</span>
+          <h1>Demo Basin</h1>
+        </div>
+        <div class="basin-actions">
+          <button type="button" class="demo-btn primary" data-demo-action="play" data-testid="main-menu-play">Play</button>
+          <button type="button" class="demo-btn" data-demo-action="controls" data-testid="main-menu-controls">Controls</button>
+        </div>
+      </div>
+      <div class="basin-play-hud" data-testid="demo-play-hud" hidden>
+        <button type="button" class="demo-btn compact" data-demo-action="pause" data-testid="demo-menu-btn"><kbd>Esc</kbd> Menu</button>
+        <div class="basin-stage-tag" role="status">
+          <span>Demo Basin</span>
+          <strong>Campaign map staging · ready for deployment</strong>
+        </div>
+      </div>
+      <div class="demo-modal" data-demo-modal="controls" hidden>${controlsMarkup}</div>
+      <div class="demo-modal" data-demo-modal="pause" hidden>
+        <div class="demo-modal-card" role="dialog" aria-modal="true" aria-labelledby="demo-pause-title">
+          <header>
+            <h2 id="demo-pause-title">Paused</h2>
+          </header>
+          <div class="demo-pause-actions">
+            <button type="button" class="demo-btn primary" data-demo-action="resume" data-testid="demo-resume">Resume</button>
+            <button type="button" class="demo-btn" data-demo-action="controls">Controls</button>
+            <button type="button" class="demo-btn" data-demo-action="main-menu" data-testid="demo-return-menu">Main Menu</button>
+          </div>
+        </div>
+      </div>`;
     canvas.parentElement!.append(this.overlay);
+    const signal = this.listeners.signal;
+    this.overlay.addEventListener('click', this.onClick, { signal });
+    window.addEventListener('keydown', this.onKey, { signal });
+    canvas.addEventListener('pointerdown', this.onCanvasInput, { signal });
+    canvas.addEventListener('webglcontextrestored', this.draw, { signal });
     this.observer.observe(canvas);
-    canvas.addEventListener('webglcontextrestored', this.draw);
+    this.syncUi();
     this.draw();
+  }
+
+  private countInput() {
+    this.canvas.dataset.inputCount = String(Number(this.canvas.dataset.inputCount || 0) + 1);
+  }
+
+  private readonly onCanvasInput = () => {
+    this.countInput();
+  };
+
+  private readonly onClick = (event: MouseEvent) => {
+    const button = (event.target as Element).closest<HTMLButtonElement>('[data-demo-action]');
+    if (!button) return;
+    this.countInput();
+    switch (button.dataset.demoAction) {
+      case 'play':
+        this.screen = 'play';
+        this.controlsOpen = false;
+        this.paused = false;
+        this.syncUi();
+        this.canvas.focus({ preventScroll: true });
+        break;
+      case 'controls':
+        this.controlsOpen = true;
+        this.syncUi();
+        break;
+      case 'close-controls':
+        this.controlsOpen = false;
+        this.syncUi();
+        break;
+      case 'pause':
+        if (this.screen === 'play') {
+          this.paused = true;
+          this.controlsOpen = false;
+          this.syncUi();
+        }
+        break;
+      case 'resume':
+        this.paused = false;
+        this.controlsOpen = false;
+        this.syncUi();
+        this.canvas.focus({ preventScroll: true });
+        break;
+      case 'main-menu':
+        this.screen = 'menu';
+        this.paused = false;
+        this.controlsOpen = false;
+        this.syncUi();
+        break;
+    }
+  };
+
+  private readonly onKey = (event: KeyboardEvent) => {
+    if (event.repeat) return;
+    if (document.querySelector('[data-admin-menu][open]')) return;
+    if (event.code === 'Space' && this.screen === 'play' && !this.paused && !this.controlsOpen) {
+      this.countInput();
+      return;
+    }
+    if (event.code === 'Escape' || event.code === 'KeyP') {
+      if (this.controlsOpen) {
+        this.controlsOpen = false;
+        this.syncUi();
+      } else if (this.screen === 'play') {
+        this.paused = !this.paused;
+        this.syncUi();
+      }
+      return;
+    }
+    if (event.code === 'KeyH' && !this.paused) {
+      this.controlsOpen = !this.controlsOpen;
+      this.syncUi();
+    }
+  };
+
+  private syncUi() {
+    this.canvas.dataset.screen = this.screen;
+    const menu = this.overlay.querySelector<HTMLElement>('.basin-menu')!;
+    const hud = this.overlay.querySelector<HTMLElement>('.basin-play-hud')!;
+    const controls = this.overlay.querySelector<HTMLElement>('[data-demo-modal="controls"]')!;
+    const pause = this.overlay.querySelector<HTMLElement>('[data-demo-modal="pause"]')!;
+    menu.hidden = this.screen !== 'menu';
+    hud.hidden = this.screen !== 'play';
+    controls.hidden = !this.controlsOpen;
+    pause.hidden = !(this.screen === 'play' && this.paused && !this.controlsOpen);
   }
 
   private readonly draw = () => {
@@ -146,8 +293,9 @@ export class DemoSpace {
   };
 
   dispose() {
+    this.listeners.abort();
     this.observer.disconnect();
-    this.renderer.domElement.removeEventListener('webglcontextrestored', this.draw);
+    Reflect.deleteProperty(this.canvas.dataset, 'screen');
     this.overlay.remove();
     this.geometry.dispose();
     this.material.dispose();
