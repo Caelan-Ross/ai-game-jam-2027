@@ -4,10 +4,8 @@ import { BITE_RAIL, PLATFORM, RAMPS, RANGE, TABLE, VISE } from '../../sim';
 import { COLOR_ONLY } from '../post/rangeComposer';
 import { seeded, type Quality } from './steelwork';
 
-const width = RANGE.right - RANGE.left;
-const depth = RANGE.back - RANGE.front;
 const resolution = 2048;
-const pixels = resolution / width;
+type Bounds = { left: number; right: number; front: number; back: number };
 
 /** Bake all the soft and broken edges of static dirt into one transparent
  * layer. Work in world metres, looking down; positive Z goes down the page. */
@@ -18,14 +16,17 @@ export class YardDirt {
   private readonly blades: number[] = [];
   private readonly bladeColors: number[] = [];
 
-  constructor() {
+  constructor(private readonly bounds: Bounds = RANGE) {
     if (typeof document === 'undefined') return;
+    const { left, right, front, back } = bounds;
+    const width = right - left, depth = back - front, pixels = resolution / width;
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = resolution;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     this.context = ctx;
-    ctx.setTransform(pixels, 0, 0, pixels, -RANGE.left * pixels, -RANGE.front * pixels);
+    ctx.setTransform(pixels, 0, 0, resolution/depth, -left*pixels, -front*resolution/depth);
+    if (bounds !== RANGE) return;
 
     // Dry-brush the firing lane onto the floor before scuffing it. Leave
     // holes in the paint for the concrete to show through at grazing angles.
@@ -142,13 +143,15 @@ export class YardDirt {
 
   finish(parent: T.Group, q: Quality) {
     if (this.context) {
+      const { left, right, front, back } = this.bounds;
+      const width = right-left, depth = back-front;
       const map = new T.CanvasTexture(this.context.canvas);
       map.colorSpace = T.SRGBColorSpace;
       map.anisotropy = 2;
       const layer = new T.Mesh(new T.PlaneGeometry(width, depth),
         new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false }));
       layer.rotation.x = -Math.PI / 2;
-      layer.position.set(0, 0.001, (RANGE.front + RANGE.back) / 2);
+      layer.position.set((left+right)/2, 0.001, (front+back)/2);
       layer.name = 'baked-contact-dirt';
       layer.layers.set(COLOR_ONLY);
       layer.renderOrder = -1;

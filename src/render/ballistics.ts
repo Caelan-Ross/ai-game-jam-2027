@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { FIXED_DT, bulletFlightTicks, type SimEvent } from '../sim';
+import { FIXED_DT, bulletFlightTicks, type SimEvent, type Vec3 } from '../sim';
 import { COLOR_ONLY } from './post/rangeComposer';
 
 type Shot = Extract<SimEvent, { type: 'shot' }>;
@@ -128,8 +128,13 @@ export class Ballistics {
   private nextShell = 0;
   private clinkDelay = 0;
   private clinks = 0;
+  private vacuum?: ReturnType<typeof rack>;
+  private readonly attracted: { start: T.Vector3; age: number; index: number }[] = [];
+  private readonly mouth = new T.Vector3();
+  private readonly bend = new T.Vector3();
+  private readonly track = new T.Vector3();
 
-  constructor(scene: T.Scene) {
+  constructor(private readonly scene: T.Scene) {
     // A Ratchet with both split fittings can have the trunk and five
     // delayed branches outstanding across nine consecutive volleys.
     this.slugs = rack(scene, 'bullet-jackets', round(), 64);
@@ -138,7 +143,46 @@ export class Ballistics {
     this.shells = rack(scene,'spent-brass',shell(),24);
   }
 
-  get active() { return this.cases.length > 0 || this.bullets.length > 0; }
+  get active() { return this.cases.length > 0 || this.bullets.length > 0 || this.attracted.length > 0; }
+
+  // Only the Annex produces loose six-packs. Keep the original range tray
+  // motion separate. Feed the individual jackets into the projected ring.
+  attract(points: Vec3[], rounds: number) {
+    this.vacuum ??= rack(this.scene,'magnet-jackets',round(),18);
+    for (let i=0; i<rounds && this.attracted.length<18; i++) {
+      const start = new T.Vector3().copy(points[i%points.length]);
+      this.attracted.push({ start, age: -0.021*i, index: i });
+    }
+  }
+
+  advanceMagnet(dt: number, magazine: T.Object3D | undefined, gun: T.Camera, world: T.Camera) {
+    if (!this.attracted.length || !this.vacuum) return;
+    if (!magazine || magazine.name !== 'magnet_mag') {
+      this.attracted.length = 0;
+      for (const pose of this.vacuum.poses) pose.visible = false;
+      return;
+    }
+    this.mouth.set(0,-0.21,0).applyMatrix4(magazine.matrixWorld).applyMatrix4(gun.matrixWorldInverse);
+    this.mouth.z *= world.projectionMatrix.elements[5]/gun.projectionMatrix.elements[5];
+    this.mouth.applyMatrix4(world.matrixWorld);
+    const poses = this.vacuum.poses;
+    for (let i=this.attracted.length-1; i>=0; i--) {
+      const part = this.attracted[i];
+      const t = (part.age+=dt)/0.27;
+      if (t>=1) { this.attracted.splice(i,1); continue; }
+    }
+    for (let i=0; i<poses.length; i++) {
+      const part = this.attracted[i], pose = poses[i];
+      pose.visible = !!part;
+      if (!part) continue;
+      const t = Math.max(0,part.age/0.27);
+      this.bend.set((part.index%3-1)*0.22,0.36+0.114*(part.index%2),0).applyQuaternion(world.quaternion);
+      pose.position.lerpVectors(part.start,this.mouth,t).addScaledVector(this.bend,4*t*(1-t));
+      this.track.subVectors(this.mouth,part.start).addScaledVector(this.bend,4-8*t).normalize();
+      pose.quaternion.setFromUnitVectors(forward,this.track);
+      pose.scale.setScalar(0.64+0.27*(1-t));
+    }
+  }
 
   eject(o: Launch, shotId: number, reduced: boolean) {
     const mesh = this.shells.poses[this.nextShell++ % this.shells.poses.length];
@@ -155,6 +199,14 @@ export class Ballistics {
   clearFlight() {
     for (const b of this.bullets) b.mesh.visible = b.wake.visible = false;
     this.bullets.length = 0;
+  }
+
+  reset() {
+    this.clearFlight();
+    for (const c of this.cases) c.mesh.visible = false;
+    this.attracted.length = 0;
+    if (this.vacuum) for (const pose of this.vacuum.poses) pose.visible = false;
+    this.cases.length = this.nextRound = this.nextShell = this.clinks = this.clinkDelay = 0;
   }
 
   shoot(o: Launch, e: Shot, camera: T.Camera) {
@@ -250,11 +302,15 @@ export class Ballistics {
     this.slugs.submit();
     this.shells.submit();
     this.wakes.submit();
+    this.vacuum?.submit();
   }
 
   snapshot(camera: T.Camera) {
     return {
       ejected: this.nextShell, clinks: this.clinks,
+      vacuum: this.attracted.map((item,i) => ({
+        position:this.vacuum!.poses[i].position.toArray(), age:item.age, destination:this.mouth.toArray(),
+      })),
       bullets: this.bullets.filter(b => b.age >= 0).map(b => ({
         ...probe(b,b.mesh.position,b.velocity,camera), kind: 'bullet', shotId: b.shotId, age: b.age,
         end: b.end.toArray(), duration: b.duration, heavy: b.heavy,

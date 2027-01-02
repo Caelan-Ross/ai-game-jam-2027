@@ -112,8 +112,8 @@ export function wire(k: ScrapKit, color: number, points: Point[], radius: number
 }
 
 export function spring(k: ScrapKit, color: number, at: Point, radius: number, length: number,
-  turns: number, gauge: number, rotation?: Point) {
-  const steps = Math.ceil(turns * (k.machined ? 22 : k.detailed ? 16 : 10));
+  turns: number, gauge: number, rotation?: Point, stepsPerTurn = k.machined ? 22 : k.detailed ? 16 : 10) {
+  const steps = Math.ceil(turns * stepsPerTurn);
   const curve = new T.CatmullRomCurve3(Array.from({ length: steps+1 }, (_, i) => {
     const angle = i * tau * turns / steps;
     return new T.Vector3(radius*Math.cos(angle), radius*Math.sin(angle), length*i/steps);

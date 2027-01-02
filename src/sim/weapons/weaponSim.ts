@@ -65,6 +65,19 @@ export class WeaponSim {
   get ripTicks() { return remaining(this.anchor?.ripUntil ?? 0, this.tick); }
   get thrustContact() { return this.thrust?.contact; }
   get aiming() { return this.ads; }
+  get blocking() { return this.guarding; }
+  get installed() { return Object.values(this.plans).flatMap(p => p.partIds); }
+
+  /** Copy the fitted hardware on first entry. The two bays never share ammunition or timers. */
+  practiceCopy() {
+    const copy = new WeaponSim();
+    copy.active = this.active;
+    copy.plans = structuredClone(this.plans);
+    copy.ammo = Object.assign(Object.create(null), this.ammo);
+    copy.reserve = { ...this.reserve };
+    Object.assign(copy.spent, this.spent);
+    return copy;
+  }
   get rifle() { return this.plans.rifle; }
   get movementLocked() { return this.clamped || this.rooted || (this.planted && !!this.rifle.plantOnGroundedAds?.lockMovement); }
   get reloading() { return this.reload !== null; }

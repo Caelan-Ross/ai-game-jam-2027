@@ -6,6 +6,12 @@ import { Steelwork } from './yard/steelwork';
 import { buildYard } from './yard/buildYard';
 import { skyline } from './yard/skyline';
 import { makeCan, makePickups, makePistolPickups } from './yard/targets';
+import { AirlockYard } from './yard/airlock';
+import { buildCombatAnnex } from './yard/combatAnnex';
+import { annexDistance } from '../sim/range/annexGeometry';
+import { EnemyRenderer } from './enemies';
+import type { Zone } from '../sim/enemies/types';
+import { LootRenderer } from './lootRenderer';
 import { AMMO_TRAYS, BITE_RAIL, CAN_HEIGHT, CAN_OFFSETS, CAN_RADIUS, PLATFORM, RAMPS, RANGE, SOLIDS, TABLE, VISE,
   rampHeight, type Box, type Ramp, type SimSnapshot } from '../sim';
 import { PALETTE as P, createGroundMaterial, surface,
@@ -139,10 +145,18 @@ export class RangeScene {
   readonly canAnchors = this.cans.map(c => c.group);
   readonly trayAnchors = AMMO_TRAYS.map(tray => new T.Vector3().copy(tray));
   private readonly fixtures: T.Object3D[] = [];
-  private readonly updatePickups = makePickups(this.scene);
-  private readonly updatePistolBoxes = makePistolPickups(this.scene);
+  private readonly firingLine = new T.Group();
+  private readonly updatePickups = makePickups(this.firingLine);
+  private readonly updatePistolBoxes = makePistolPickups(this.firingLine);
   private guides = new T.Group();
   private decor?: T.Group;
+  private readonly horizon = new T.Group();
+  private readonly district: T.Mesh;
+  private readonly doors: AirlockYard;
+  private pit?: T.Group;
+  private crew?: EnemyRenderer;
+  private salvage?: LootRenderer;
+  private pitSerial = -1;
 
   constructor(tier: DetailTier = '1x') {
     const { scene, sun } = this;
@@ -164,7 +178,8 @@ export class RangeScene {
     sun.shadow.autoUpdate = false;
     sun.shadow.needsUpdate = true;
     scene.add(sun, sun.target);
-    skyline(scene);
+    this.district = skyline(this.horizon);
+    scene.add(this.horizon);
     scene.add(this.guides);
 
     const ground = createGroundMaterial();
@@ -174,7 +189,7 @@ export class RangeScene {
     floor.receiveShadow = true;
     floor.renderOrder = 1;
     this.fixtures.push(floor);
-    scene.add(floor);
+    this.firingLine.add(floor);
     const yard = new Steelwork();
     for (const b of SOLIDS) {
       if (b === BITE_RAIL) {
@@ -222,13 +237,15 @@ export class RangeScene {
       marker.layers.set(COLOR_ONLY);
       marker.rotation.x = -Math.PI / 2;
       marker.position.set(0, 0.013, 0);
-      scene.add(marker);
+      this.firingLine.add(marker);
     }
-    const fixtures = yard.build(scene);
+    const fixtures = yard.build(this.firingLine);
     fixtures.name = 'yard';
     this.fixtures.push(fixtures);
     this.setDetailTier(tier);
-    for (const can of this.cans) scene.add(can.group);
+    for (const can of this.cans) this.firingLine.add(can.group);
+    scene.add(this.firingLine);
+    this.doors = new AirlockYard(scene);
   }
 
   setDetailTier(tier: DetailTier) {
@@ -238,21 +255,64 @@ export class RangeScene {
       disposeObjectTree(this.decor);
     }
     this.decor = next;
-    this.scene.add(next);
+    this.firingLine.add(next);
     this.sun.shadow.needsUpdate = true;
   }
 
   // Only on a missed launcher shot. The movement boxes include empty
   // space under the benches, and don't include the raised backstop plates.
   launcherContact(origin: T.Vector3, direction: T.Vector3, range: number) {
+    if (!this.firingLine.visible) {
+      const d = annexDistance(origin, direction);
+      return d <= range ? origin.clone().addScaledVector(direction, d) : undefined;
+    }
     const ray = new T.Raycaster(origin, direction, 0, range);
     const solids = this.decor!.children.filter(child => child instanceof T.Mesh && child.castShadow);
     return ray.intersectObjects([...this.fixtures, ...solids], false)[0]?.point;
   }
 
+  enemyAnchor(id: number, zone: Zone) { return this.crew?.attachment(id,zone); }
+
+  prepareEnemy() { return this.crew?.prepareOne(); }
+
+  updateBay(s: SimSnapshot, alpha: number, camera: T.PerspectiveCamera) {
+    const pit = !!s.annex;
+    if (s.gate) this.doors.update(s.gate,pit);
+    if (this.firingLine.visible === pit) {
+      this.firingLine.visible = !pit;
+      if (!this.pit) {
+        this.pit = buildCombatAnnex();
+        this.crew = new EnemyRenderer(this.pit);
+        this.salvage = new LootRenderer(this.pit);
+        this.scene.add(this.pit);
+      }
+      this.pit.visible = pit;
+      this.horizon.position.set(pit ? 32 : 0, 0, pit ? -4.7 : 0);
+      // The old west lattice tower sits 18.2 m from the yard centre.
+      // Give the wider pit and its full elbow clearance, keeping the sky dome fixed.
+      this.district.scale.x = pit ? 1.39 : 1;
+      const target = this.sun.target.position;
+      target.set(pit ? 32 : 0,0,pit ? -6 : -4);
+      this.sun.position.copy(SUN).multiplyScalar(pit ? 26 : 21).add(target);
+      const span = pit ? 20 : 15;
+      Object.assign(this.sun.shadow.camera, { left: -span, right: span, top: span, bottom: -span, far: pit ? 52 : 42 });
+      this.sun.shadow.camera.updateProjectionMatrix();
+      this.sun.shadow.needsUpdate = true;
+    }
+    if (s.annex) {
+      if (this.pitSerial !== s.annex.serial) {
+        this.pitSerial = s.annex.serial;
+        this.crew!.reset();
+      }
+      this.crew!.update(s.annex,alpha,camera);
+      this.salvage!.update(s.annex.loot,alpha,s.tick,camera);
+    }
+    this.update(s.range,alpha,s.tick);
+  }
+
   update(range: SimSnapshot['range'], alpha: number, tick: number) {
-    if (this.updatePistolBoxes(range.pistolBoxes)) this.sun.shadow.needsUpdate = true;
-    if (this.updatePickups(range.pickups,range.trays)) {
+    if (this.firingLine.visible && this.updatePistolBoxes(range.pistolBoxes)) this.sun.shadow.needsUpdate = true;
+    if (this.firingLine.visible && this.updatePickups(range.pickups,range.trays)) {
       this.trayAnchors.forEach((anchor,i) => anchor.copy(range.trays[i]));
       this.sun.shadow.needsUpdate = true;
     }
@@ -292,6 +352,8 @@ export class RangeScene {
   }
 
   dispose() {
+    this.crew?.dispose();
+    this.salvage?.dispose();
     this.sun.dispose();
     disposeObjectTree(this.scene);
   }

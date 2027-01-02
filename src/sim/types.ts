@@ -1,4 +1,5 @@
 import type { PartId, Burst, SocketStats } from './weapons/catalog';
+import type { CombatCue } from './enemies/types';
 
 export const FIXED_HZ = 60;
 export const FIXED_DT = 1 / FIXED_HZ;
@@ -77,6 +78,9 @@ export type SimEvent = { tick: number; source: 'player' | 'range' } & (
   | { type: 'pistolPickup'; box: number; rounds: number }
   | { type: 'pistolRestock'; box: number }
   | { type: 'cansReset'; automatic: boolean }
+  | { type: 'combat'; cue: CombatCue }
+  | { type: 'salvage'; partId: string }
+  | Kind<'lootClatter' | 'respawn' | 'pitReset'>
   | Kind<'playerJump' | 'playerLand' | 'playerStep' | 'spearSwing' | 'spearGuard'>
 );
 

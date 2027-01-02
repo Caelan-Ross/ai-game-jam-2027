@@ -78,7 +78,7 @@ export const racks = AMMO_TRAYS;
 
 /** Open enamel tins. A raised cylinder on the lid and short, round-nosed
  * cartridges distinguish the sidearm supply from the tall rifle trays. */
-export function makePistolPickups(scene: T.Scene) {
+export function makePistolPickups(scene: T.Object3D) {
   const kit = new Steelwork();
   const blue = 0x268eb1, trim = 0x6ecfdf, gold = 0xffc45b;
   kit.box(0,0.037,0,0.44,0.074,0.244,blue,0,0,0,surface.steel);
@@ -151,7 +151,7 @@ export function makePistolPickups(scene: T.Scene) {
   };
 }
 
-export function makePickups(scene: T.Scene) {
+export function makePickups(scene: T.Object3D) {
   const kit = new Steelwork();
   kit.box(0,0.022,0,0.344,0.062,0.235,0x79553d,0,0,0,surface.girder);
   kit.box(0,0.057,0,0.335,0.014,0.224,0x605345,0,0,0,surface.leather);

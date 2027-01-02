@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { BITE_RAIL, type SimSnapshot } from '../../../sim';
+import { ANNEX_RAIL } from '../../../sim/range/annexGeometry';
 import { PALETTE as P, surface } from '../../lowPolyFactory';
 import type { ScrapKit } from '../frames';
 import { billet, brass, ferrule, gunmetal, nickel, plate, screw, spring, turned, up } from '../machining';
@@ -22,22 +23,24 @@ function wrench(t: number) {
 
 // The cheeks are two real half shells, open on the fore and aft faces.
 // Pinch studs bridge the saw cuts, with hexagonal heads on the upper ears.
-function ballMount(k: ScrapKit) {
+function ballMount(k: ScrapKit, skinned: boolean) {
   const x = -282, y = 150, z = 0;
   const socket = k.moving('clamp-socket',x,y,z);
   const ball = k.moving('clamp-ball',x,y,z);
   const r = 57;
-  ball.add(new T.SphereGeometry(r,36,24),0xd3d9d8,0,0,0,undefined,surface.polished);
+  // The captain's skinned gun uses fewer segments on the same round
+  // fittings. The player and loose salvage keep the full machining detail.
+  ball.add(new T.SphereGeometry(r,skinned ? 12 : 36,skinned ? 8 : 24),0xd3d9d8,0,0,0,undefined,surface.polished);
   // A recessed oil plug and two machined witness grooves make even pure
   // pitch visible on the otherwise rotationally symmetric ball.
   for (const u of [-23,23]) {
-    ball.add(new T.TorusGeometry(Math.sqrt(r*r-u*u),1.65,6,40),P.darkSteel,u,0,0,[0,Math.PI/2,0]);
+    ball.add(new T.TorusGeometry(Math.sqrt(r*r-u*u),1.65,skinned ? 3 : 6,skinned ? 12 : 40),P.darkSteel,u,0,0,[0,Math.PI/2,0]);
   }
   screw(ball,[0,0,r-1],11,undefined,brass);
   turned(ball,[0,0,0],24,[[19,-116],[24,-101],[24,-94,brass],[27,-85],
     [21,-80],[17,-72,nickel],[16,-51]],gunmetal);
   ball.anchor('clamp-knuckle',0,0,-129);
-  ball.add(new T.SphereGeometry(31,20,14),nickel,0,0,-129,undefined,surface.polished);
+  ball.add(new T.SphereGeometry(31,skinned ? 10 : 20,skinned ? 6 : 14),nickel,0,0,-129,undefined,surface.polished);
   for (const side of [-1,1]) {
     const seam = side < 0 ? Math.PI : 0;
     const cheek = new T.Shape();
@@ -45,8 +48,8 @@ function ballMount(k: ScrapKit) {
     cheek.absarc(0,0,58,seam+Math.PI-0.05,seam+0.05,true);
     cheek.closePath();
     socket.add(new T.ExtrudeGeometry(cheek,{depth:28,bevelSize:1.8,bevelThickness:2,bevelSegments:1,
-      curveSegments:20}).translate(0,0,-14),P.steel,0,0,0);
-    socket.add(new T.TorusGeometry(59,3,6,24,Math.PI-0.17),brass,0,0,14,[0,0,seam+0.085]);
+      curveSegments:skinned ? 6 : 20}).translate(0,0,-14),P.steel,0,0,0);
+    socket.add(new T.TorusGeometry(59,3,skinned ? 3 : 6,skinned ? 8 : 24,Math.PI-0.17),brass,0,0,14,[0,0,seam+0.085]);
     for (const half of [-1,1]) {
       billet(socket,gunmetal,[side*78,half*14,0],32,20,38,5);
       screw(socket,[side*76,half*14,19],7,undefined,nickel);
@@ -89,7 +92,7 @@ export class BarrierClamp implements PartAnimHooks {
   // skipped during a lock and an immediate second press to start the pry.
   engagement = 1;
 
-  constructor(private readonly k: ScrapKit) {
+  constructor(private readonly k: ScrapKit, skinned = false) {
     billet(k,P.steel,[-88,-11,-8],178,91,98,13);
     billet(k,P.rail,[-133,-28,-16],129,127,95,14);
     billet(k,P.oil,[-202,-55,-15],134,68,91,10);
@@ -105,7 +108,7 @@ export class BarrierClamp implements PartAnimHooks {
     ferrule(lever,brass,[0,-9,12],47,10,32);
     lever.box(P.pipe,0,66,18,8,73,3);
     screw(k,[-92,4,85],19,undefined,nickel);
-    const {socket, ball} = ballMount(k);
+    const {socket, ball} = ballMount(k,skinned);
     this.ball = ball.root;
     this.socket = socket.root;
     const link = k.moving('clamp-link',0,0,0);
@@ -133,7 +136,7 @@ export class BarrierClamp implements PartAnimHooks {
     }
     const bearing = jaws.moving('jaw-bearing',...jawBearing.clone().multiplyScalar(1000).toArray());
     this.bearing = bearing.root;
-    bearing.add(new T.SphereGeometry(33,24,16),nickel,0,0,0,undefined,surface.polished);
+    bearing.add(new T.SphereGeometry(33,skinned ? 10 : 24,skinned ? 6 : 16),nickel,0,0,0,undefined,surface.polished);
     ferrule(bearing,gunmetal,[0,0,37],21,26,24);
     billet(jaws,P.darkSteel,[0,56,68],89,38,51,9);
     for (const side of [-1,1]) {
@@ -150,7 +153,7 @@ export class BarrierClamp implements PartAnimHooks {
       lower.rod(P.wornEdge,[x,-14,0],[x,0,0],10,3);
     }
     jaws.rod(P.steel,[0,-172,47],[0,-9,47],17,17,14);
-    spring(jaws,brass,[0,-157,47],17,138,8,5,up);
+    spring(jaws,brass,[0,-157,47],17,138,8,5,up,skinned ? 8 : undefined);
     const sparks = jaws.moving('clamp-sparks',0,0,0);
     this.sparks = sparks.root;
     for (let i=0;i<19;i++) {
@@ -210,7 +213,7 @@ export class BarrierClamp implements PartAnimHooks {
       // the forearm during a cross-body pan. Bound the scale off screen.
       contact.multiplyScalar(Math.max(2,1.93/Math.max(0.52,-contact.z)));
       this.k.root.worldToLocal(contact);
-      if (p.railContact.z === BITE_RAIL.min.z) swivel.multiply(back);
+      if (p.railContact.z === (s.annex ? ANNEX_RAIL : BITE_RAIL).min.z) swivel.multiply(back);
       this.k.root.getWorldQuaternion(this.inverseMount).invert();
       swivel.premultiply(this.inverseMount);
     }

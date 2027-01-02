@@ -1,0 +1,224 @@
+.fight-captions {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.annex-interact, .vise-bearing, .salvage-card {
+  position: absolute;
+  padding: 8px 14px;
+  background: rgba(15, 23, 26, .94);
+  border: 1px solid var(--panel-border);
+  font: 700 13px var(--font-mono);
+  text-transform: uppercase;
+  color: var(--ivory);
+  box-shadow: 0 3px 10px #1118;
+}
+
+.annex-interact {
+  top: 61%;
+  left: 50%;
+  transform: translateX(-50%);
+  border-bottom: 3px solid var(--fit);
+}
+
+.vise-bearing {
+  left: 20px;
+  bottom: 158px;
+  color: var(--carry);
+}
+
+.health-rail {
+  margin: 6px 0;
+  height: 5px;
+  background: var(--oil);
+}
+
+.health-rail i {
+  display: block;
+  height: 100%;
+  background: var(--ivory);
+  transform: skew(-15deg);
+}
+
+.salvage-card {
+  --tag: var(--fit);
+  right: calc(50% + 44px);
+  top: 49%;
+  transform: translateY(-50%);
+  border-right: 5px solid var(--tag);
+  width: min(330px, 38%);
+  padding: 12px 16px;
+}
+
+.salvage-card.carry { --tag: var(--carry); }
+
+/* Keep the previous pickup confirmation legible beside the next card. */
+.hud-feedback.beside-loot {
+  left: calc(50% + 44px);
+  max-width: 38%;
+  transform: none;
+}
+
+.salvage-card small, .salvage-card em {
+  display: block;
+  color: var(--tag);
+  font: 700 12px/1.5 var(--font-mono);
+}
+
+.salvage-card small b {
+  color: var(--oil);
+  background: var(--tag);
+  padding: 1px 6px;
+  margin-right: 5px;
+}
+
+.salvage-card strong, .core-tray strong {
+  display: block;
+  margin: 7px 0 4px;
+  font: 700 20px/1.12 var(--font-display);
+}
+
+.salvage-card span, .core-tray span {
+  display: block;
+  margin-bottom: 9px;
+  color: var(--worn);
+  font: 400 14px/1.4 var(--font-sans);
+  text-transform: none;
+}
+
+.overlay-panel.console, .overlay-panel.annex-vise {
+  width: min(920px, calc(100% - 32px));
+  background: linear-gradient(149deg,#233137,#131c20 53%);
+  border: 2px solid #7c8982;
+  border-top: 5px solid var(--fit);
+  padding: 17px 22px 20px;
+}
+
+.overlay-panel.annex-vise {
+  width: min(740px, calc(100% - 32px));
+  border-top-color: var(--carry);
+}
+
+.pit-head, .loot-totals, .preset-row, .annex-filters, .annex-mode {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pit-head {
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.pit-head small {
+  font: 700 11px/1.6 var(--font-mono);
+  letter-spacing: .13em;
+  color: var(--worn);
+}
+
+.pit-head .overlay-title { margin: 0; font-size: 27px; }
+
+.loot-totals {
+  gap: 14px;
+  font-size: 11px;
+  color: var(--worn);
+  text-transform: uppercase;
+}
+
+.loot-totals div {
+  border-left: 1px solid var(--panel-border);
+  padding-left: 13px;
+}
+
+.loot-totals b {
+  display: block;
+  font: 700 20px var(--font-display);
+  color: var(--ivory);
+}
+
+.console .btn {
+  font-size: 12px;
+  letter-spacing: .01em;
+  padding: 9px 10px;
+}
+
+.preset-row .btn, .annex-mode .btn {
+  flex: 1 0 auto;
+  text-align: center;
+}
+
+.console .btn[aria-pressed="true"] {
+  border-color: var(--fit);
+  background: #433b28;
+  color: var(--fit);
+}
+
+.crew-grid, .core-trays {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(206px,100%),1fr));
+  gap: 12px;
+  margin: 17px 0;
+}
+
+.crew {
+  border-top: 5px solid var(--stripe);
+  padding: 8px 9px 10px;
+  background: #0f191e;
+}
+
+.crew strong {
+  display: block;
+  padding: 0 3px 3px;
+  text-transform: uppercase;
+  color: var(--ivory);
+  font: 700 16px var(--font-display);
+  letter-spacing: .09em;
+}
+
+.crew .role-choice {
+  display: block;
+  margin-top: 5px;
+  width: 100%;
+  padding: 7px 10px;
+  text-transform: none;
+}
+
+.role-choice b { font: 700 16px var(--font-display); }
+.role-choice small {
+  display: block;
+  margin-top: 1px;
+  color: var(--worn);
+  font: 500 11px var(--font-mono);
+}
+
+.annex-mode { flex: 1; }
+.console .toggle::before { content: '□ '; }
+.console .toggle[aria-pressed="true"]::before { content: '■ '; }
+.console .toggle[data-action="annex:damage"][aria-pressed="true"] { color: #ff95a8; border-color: var(--danger); background: #44232b; }
+.console-note { color: var(--worn); font: 400 13px/1.4 var(--font-sans); }
+.console .reset-pit { margin-right: auto; }
+.console .primary:hover:not(:disabled), .annex-vise .primary:hover:not(:disabled) { color: var(--ivory); }
+.core-trays { margin-bottom: 0; }
+.core-tray {
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+  background: #10191d;
+  border: 1px solid var(--panel-border);
+}
+
+.core-tray p { margin-top: auto; font-size: 12px; }
+.core-tray small { color: var(--carry); text-transform: uppercase; }
+.core-tray .btn { color: var(--oil); background: var(--carry); border-color: var(--carry); }
+
+@media (max-width: 800px) {
+  .loot-totals { gap: 8px; }
+  .annex-mode { flex-basis: 100%; }
+  .crew-grid { gap: 4px; }
+  .overlay-panel.console { padding: 10px; }
+  .crew .role-choice { padding: 4px 6px; }
+}

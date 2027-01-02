@@ -303,7 +303,7 @@ function hookRip(): Layer[] {
   return layers;
 }
 
-const cues = {
+const rangeCues = {
   ...shots,
   flamePulse,
   flameOff: () => [...latch(0, 768, 0.29), band(2, 207, 5810, 0.32, 7),
@@ -358,7 +358,65 @@ const cues = {
   hookRip,
 };
 
-export type RangeSoundId = keyof typeof cues;
+// Winches and bells, pressure hoses, heavy rail iron. Each mechanism
+// finishes its own phrase before its attack can deal damage.
+const annexCues = {
+  pipeTell: () => [
+    ...latch(0, 541, 0.23), band(8, 395, 2210, 0.13, 131, 3),
+    { ...punch(7, 391, 280, 1240, 0.13), attack: 116 },
+    ...[0,51,95,134,168,197,221,240].map(t => steel(t, 35, 1940 + t, 0.145)),
+  ],
+  bellTell: () => [...[0,64,112,148,174,192].map(t => steel(t,46,1184+t*4,0.24)),
+    steel(188,235,2166,0.28),band(22,206,2940,0.12,39)],
+  poleTell: () => [...latch(0,467,0.3),band(11,420,641,0.31,42,1.6),
+    ...latch(240,688,0.3),band(286,271,1774,0.21,52,4),...latch(533,436,0.38)],
+  barbTell: () => [band(0,137,1760,0.25,6),...latch(12,980,0.21),
+    ...latch(119,464,0.35),steel(147,199,953,0.31)],
+  flameTell: () => [band(0, 426, 440, 0.28, 139, 2), band(57, 309, 3460, 0.22, 96, 3),
+    punch(204, 166, 238, 74, 0.27), ...latch(266, 819, 0.24)],
+  fanTell: () => [band(0,266,1240,0.22,64),...[0,65,130,195,260].map(t=>steel(t,73,2251,0.2)),
+    ...latch(313,401,0.25)],
+  chokeTell: () => [band(0,502,640,0.26,133,2.5),punch(55,444,90,378,0.22),
+    ...latch(356,773,0.37),steel(402,213,486,0.27)],
+  punchTell: () => [...latch(0,927,0.36),band(68,116,1860,0.13,8),...latch(167,1216,0.34),
+    steel(197,181,2394,0.25)],
+  surveyTell: () => [punch(0,166,121,62,0.3),...latch(5,309,0.28),
+    { ...punch(79,510,1179,2085,0.15),attack:168 },steel(268,302,3202,0.134)],
+  railTell: () => [punch(0, 176, 121, 64, 0.29), ...latch(0, 441, 0.37),
+    band(61, 193, 779, 0.22, 47, 4), ...latch(191, 655, 0.4), steel(201, 233, 1526, 0.27)],
+  enemyShot: () => [body(421, 123, 0.29, 1.6), band(0, 22, 2100, 0.35),
+    punch(1, 168, 240, 69, 0.32), steel(16, 140, 793, 0.2), ...latch(88, 480, 0.15)],
+  enemyThrust: () => [band(0,162,524,0.34,34),band(27,105,2807,0.19,29),
+    steel(93,186,568,0.36),punch(95,107,216,84,0.25)],
+  enemyHook: () => [punch(0,116,387,80,0.34),...latch(0,875,0.28),band(6,236,1847,0.19,18),
+    ...[20,48,80,118,161].map(t=>steel(t,24,2124-t,0.16))],
+  enemyFlare: () => [band(0, 314, 256, 0.32, 12), band(9, 362, 1840, 0.19, 45), punch(1, 117, 205, 61, 0.27)],
+  armorHit: () => [body(663, 87, 0.29, 1.4), ...latch(1, 742, 0.24), steel(0, 105, 1260, 0.15)],
+  critPing: () => [punch(0, 104, 661, 109, 0.33), steel(1, 329, 1946, 0.52),
+    steel(27, 229, 3058, 0.36), band(0, 14, 4130, 0.23), ...latch(21, 980, 0.23)],
+  guardBlock: () => [band(0, 46, 910, 0.23), steel(0, 428, 363, 0.44),
+    steel(0, 222, 583, 0.28), punch(4, 172, 288, 84, 0.38)],
+  guardBreak: () => [body(387, 130, 0.38, 1.1), ...latch(0, 470, 0.41),
+    ...[16,49,72,113,205].map((t,i) => steel(t, 153, 1400-i*245, 0.36-i*0.038))],
+  rustTick: () => [band(1, 64, 1315, 0.13), ...[0,16,44].map(t => band(t, 18, 5310-31*t, 0.18))],
+  scorchTick: () => [band(0, 169, 4720, 0.15, 12), band(9, 119, 601, 0.15, 16), punch(3, 66, 190, 73, 0.095)],
+  shear: () => [steel(0, 267, 2791, 0.37), ...latch(69, 322, 0.31), steel(78, 207, 763, 0.28)],
+  collapse: () => [band(4, 203, 1120, 0.18, 16), ...latch(47, 402, 0.18), ...latch(168, 594, 0.27),
+    punch(219, 196, 151, 56, 0.43), body(260, 232, 0.19, 1.4), band(211, 316, 311, 0.27, 22),
+    ...[208,236,303,378].map((t,i) => steel(t, 124-i*11, 626+i*246, 0.26-i*0.04))],
+  salvageClatter: () => [...[0,39,94,146].map((t,i) => steel(t, 126-i*14, 449+i*334, 0.28-i*0.047)),
+    ...latch(2, 578, 0.14), band(8, 111, 360, 0.13)],
+  salvageTake: () => [...latch(0, 718, 0.24), steel(24, 123, 1211, 0.23), steel(69, 189, 1970, 0.26)],
+  hurt: () => [punch(0, 241, 219, 57, 0.43), band(6, 127, 283, 0.27, 7), ...latch(5, 517, 0.13)],
+  shutter: () => [band(0, 488, 199, 0.25, 62), band(11, 452, 788, 0.124, 144),
+    ...[0,48,102,165,237,318,402].map((t,i) => steel(t, 69, 548-i*38, 0.21)),
+    ...latch(461, 309, 0.38), punch(462, 189, 175, 61, 0.33)],
+};
+const cues = { ...rangeCues, ...annexCues };
+export type RangeSoundId = keyof typeof rangeCues;
+export type AnnexSoundId = keyof typeof annexCues;
+type SoundId = keyof typeof cues;
+export type SpatialCue = { pan: number; gain: number };
 
 function add(data: Float32Array, { at, duration, level, sample, attack = 0.25, decayDb }: Layer) {
   const start = at * FRAMES_PER_MS;
@@ -381,7 +439,7 @@ function normalize(data: Float32Array, target: number) {
   for (let i = 0; i < data.length; i++) data[i] *= gain;
 }
 
-function render(context: BaseAudioContext, id: RangeSoundId, zingPeak: number) {
+function render(context: BaseAudioContext, id: SoundId, zingPeak: number) {
   const layers = cues[id]();
   // Give the muzzle crack room before a same-tick trace reaches the target.
   if (id === 'canHit' || id === 'metalHit') {
@@ -450,6 +508,7 @@ export class RangeMix {
   private readonly safety: WaveShaperNode;
   private readonly buffers = new Map<string, AudioBuffer>();
   private readonly voices = new Set<AudioBufferSourceNode>();
+  private readonly ambient = new Set<AudioBufferSourceNode>();
   private readonly pitch = noise(104729);
   private readonly impacts = noise(9070);
   private flame?: { voice: AudioBufferSourceNode; gain: GainNode };
@@ -485,7 +544,7 @@ export class RangeMix {
 
   get flameActive() { return !!this.flame; }
 
-  start(id: RangeSoundId, when = this.context.currentTime) {
+  start(id: SoundId, when = this.context.currentTime, spatial?: SpatialCue) {
     // Damage pulses can arrive together after a slow frame. Keep a single
     // voice until the simulation stops the stream or controls are cleared.
     if (id === 'flamePulse' && this.flame) return false;
@@ -518,8 +577,25 @@ export class RangeMix {
       voice.loopEnd = FLAME_END / 1000;
       voice.connect(gain);
       gain.connect(this.safety);
+    } else if (spatial) {
+      const balance = this.context.createStereoPanner(), level = this.context.createGain();
+      level.gain.value = spatial.gain;
+      balance.pan.value = spatial.pan;
+      voice.connect(level).connect(balance).connect(this.safety);
     } else voice.connect(this.safety);
-    voice.onended = () => this.voices.delete(voice);
+    // Reserve room for incoming attacks and the player's own handling noises.
+    if (Object.hasOwn(annexCues,id) && !id.endsWith('Tell')) {
+      if (this.ambient.size >= 10) {
+        const oldest = this.ambient.values().next().value!;
+        oldest.stop();
+        this.ambient.delete(oldest);
+      }
+      this.ambient.add(voice);
+    }
+    voice.onended = () => {
+      this.voices.delete(voice);
+      this.ambient.delete(voice);
+    };
     // A single spread or piercing attack can touch several targets on one tick.
     // Stagger the impacts so identical crunches never sum in phase.
     if (impact || id === 'spearHit') {
@@ -540,6 +616,7 @@ export class RangeMix {
     for (const voice of this.voices) voice.stop();
     this.voices.clear();
     this.flame = undefined;
+    this.ambient.clear();
     this.nextContact = 0;
   }
 
@@ -560,7 +637,7 @@ export class RangeAudio {
   private mix?: RangeMix;
   private disposed = false;
   private playedCount = 0;
-  private latest: RangeSoundId | null = null;
+  private latest: SoundId | null = null;
   private latestShot: ShotId | null = null;
 
   constructor(options: RangeAudioOptions = {}) {
@@ -575,7 +652,7 @@ export class RangeAudio {
     return this.playedCount;
   }
 
-  get lastPlayed(): RangeSoundId | null {
+  get lastPlayed(): SoundId | null {
     return this.latest;
   }
 
@@ -619,10 +696,12 @@ export class RangeAudio {
     }
   }
 
-  play(id: RangeSoundId): boolean {
+  silence() { this.mix?.stop(); }
+
+  play(id: SoundId, spatial?: SpatialCue): boolean {
     if (this.disposed || this.muted || this.context?.state !== 'running' || !this.mix) return false;
     try {
-      if (!this.mix.start(id)) return false;
+      if (!this.mix.start(id, undefined, spatial)) return false;
       this.playedCount++;
       this.latest = id;
       if (Object.hasOwn(shots, id)) this.latestShot = id as ShotId;

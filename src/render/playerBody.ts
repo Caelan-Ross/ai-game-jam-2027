@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { EYE_HEIGHT, PLATFORM, WALK_RADIANS_PER_METRE, WALK_RAMP, rampHeight, type SimSnapshot } from '../sim';
 import { makeOutfit } from './playerOutfit';
+import { CATWALK, CATWALK_RAMP } from '../sim/range/annexGeometry';
 
 const { clamp, damp, euclideanModulo, lerp, smoothstep } = T.MathUtils;
 const down = new T.Vector3(0,-1,0);
@@ -25,6 +26,10 @@ export function gait(phase: number, run: number) {
 }
 
 function floor(x: number, z: number) {
+  if (x >= CATWALK.min.x && x <= CATWALK.max.x && z >= CATWALK.min.z) {
+    if (z <= CATWALK.max.z) return CATWALK.max.y;
+    if (x >= CATWALK_RAMP.min.x) return rampHeight(CATWALK_RAMP,z);
+  }
   if (x < WALK_RAMP.min.x || x > WALK_RAMP.max.x || z < PLATFORM.min.z) return 0;
   return rampHeight(WALK_RAMP,z);
 }
@@ -99,8 +104,9 @@ export class PlayerBody {
       const wx = root.position.x + cos*x + sin*z;
       const wz = root.position.z + cos*z - sin*x;
       const ground = floor(wx,wz);
-      const ramp = ground > 0 && ground < 1;
-      const slope = ramp ? Math.tan(WALK_RAMP.degrees*Math.PI/180) : 0;
+      const approach = wx >= CATWALK.min.x ? CATWALK_RAMP : WALK_RAMP;
+      const ramp = ground > 0 && ground < approach.max.y;
+      const slope = ramp ? Math.tan(approach.degrees*Math.PI/180) : 0;
       const lift = step.lift*this.move + (0.177-side*0.063)*this.airborne;
       const base = p.grounded ? clamp(ground-root.position.y,-0.19,0.24) : 0;
       const pitch = Math.atan(slope*cos) + step.flex*this.move - 0.47*this.airborne;

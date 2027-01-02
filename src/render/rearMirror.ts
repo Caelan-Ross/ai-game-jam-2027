@@ -1,4 +1,5 @@
 import * as T from 'three';
+import type { Vec3 } from '../sim';
 import { atlasRect, atlasSize, surface } from './materials/textures';
 import { makeMirrorBust, REFLECTION_ONLY } from './mirrorBust';
 import { COLOR_ONLY } from './post/rangeComposer';
@@ -9,6 +10,7 @@ import fragmentShader from './post/mirror.frag?raw';
 type MirrorMount = NonNullable<PartMounts['rearMirror']>;
 const resolution = 320;
 const radius = 0.0645;
+const faceNormal = new T.Vector3(0,0,1);
 
 /** A convex spoon has a wider field than its tiny angular size. Centre it
  * on the true reflected eye ray and let the hinge determine what it sees. */
@@ -24,6 +26,12 @@ export class RearMirror {
   private offset = new T.Vector3();
   private elapsed = Infinity;
   private updates = 0;
+  private trackedPoint = new T.Vector3();
+  private bisector = new T.Vector3();
+  private inverse = new T.Quaternion();
+  private base = new T.Quaternion();
+  private pose = new T.Quaternion();
+  private tracking = 0;
 
   constructor(readonly mount: MirrorMount, world: T.Scene, gun: T.Scene) {
     this.camera.layers.enable(REFLECTION_ONLY);
@@ -71,7 +79,30 @@ export class RearMirror {
     bust.quaternion.copy(eye.quaternion);
   }
 
-  render(renderer: T.WebGLRenderer, scene: T.Scene, eye: T.Camera, gunCamera: T.Camera, dt: number) {
+  // A slight hinge nudge signals the side. To actually reflect a flanker
+  // outside the spoon's narrow FOV, bisect the two rays at the moving glass.
+  // A second pass accounts for the offset between the pivot and the glass.
+  private track(eye: T.Camera, dt: number, target?: Vec3) {
+    const { hinge,face } = this.mount;
+    if (target) this.trackedPoint.copy(target);
+    this.tracking = T.MathUtils.damp(this.tracking,Number(!!target),25,dt);
+    if (this.tracking < 0.001) return;
+    this.base.copy(hinge.quaternion);
+    this.inverse.copy(eye.quaternion).invert();
+    for (let i=0; i<2; i++) {
+      face.getWorldPosition(this.center);
+      const outgoing = this.bisector.copy(this.trackedPoint).sub(eye.position).applyQuaternion(this.inverse)
+        .sub(this.center).normalize();
+      const normal = outgoing.sub(this.center.normalize()).normalize();
+      hinge.parent!.getWorldQuaternion(this.pose).invert();
+      normal.applyQuaternion(this.pose);
+      hinge.quaternion.setFromUnitVectors(faceNormal,normal).slerp(this.base,1-this.tracking);
+    }
+  }
+
+  render(renderer: T.WebGLRenderer, scene: T.Scene, eye: T.Camera, gunCamera: T.Camera, dt: number, target?: Vec3) {
+    this.track(eye,dt,target);
+    this.bust.visible = !target;
     this.align(eye,gunCamera);
     this.elapsed += dt;
     // The metal stays locked to its socket every frame, even on a display
